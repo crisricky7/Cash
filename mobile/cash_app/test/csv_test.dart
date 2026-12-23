@@ -1,4 +1,5 @@
-import 'package:cash_app/main.dart';
+import 'package:cash_app/models.dart';
+import 'package:cash_app/money.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 TxItem tx({String description = 'Plain description', int type = 2}) => TxItem(

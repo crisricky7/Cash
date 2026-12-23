@@ -1,15 +1,17 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:math';
-import 'package:cryptography/cryptography.dart';
-import 'package:flutter/foundation.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-late SharedPreferences globalPrefs;
+import 'api_client.dart';
+import 'household_actions.dart';
+import 'models.dart';
+import 'money.dart';
+import 'providers.dart';
+import 'storage.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -80,1014 +82,6 @@ Future<void> showAdaptiveSheetOrDialog({
   }
 }
 
-// ============================================================================
-// MODELOS DE DATOS CON SERIALIZACIÓN JSON REAL
-// ============================================================================
-enum SubscriptionTier {
-  personal(
-    code: 'personal',
-    title: 'Plan Personal',
-    subtitle: 'Finanzas individuales y control total',
-    maxUsers: 1,
-    monthlyPrice: 1.99,
-    annualPrice: 15.99,
-    annualMonthlyEquivalent: 1.33,
-    annualSavingsUsd: 7.89,
-    revenueCatMonthlySku: 'cash_personal_monthly_199',
-    revenueCatAnnualSku: 'cash_personal_annual_1599',
-  ),
-  familiar(
-    code: 'familiar',
-    title: 'Plan Familiar',
-    subtitle: 'Hogar compartido hasta 4 integrantes',
-    maxUsers: 4,
-    monthlyPrice: 4.99,
-    annualPrice: 39.99,
-    annualMonthlyEquivalent: 3.33,
-    annualSavingsUsd: 19.89,
-    revenueCatMonthlySku: 'cash_familiar_monthly_499',
-    revenueCatAnnualSku: 'cash_familiar_annual_3999',
-  ),
-  familiarPlus(
-    code: 'familiar_plus',
-    title: 'Plan Familiar Plus',
-    subtitle: 'Familias grandes hasta 7 integrantes',
-    maxUsers: 7,
-    monthlyPrice: 7.99,
-    annualPrice: 63.99,
-    annualMonthlyEquivalent: 5.33,
-    annualSavingsUsd: 31.89,
-    revenueCatMonthlySku: 'cash_familiar_plus_monthly_799',
-    revenueCatAnnualSku: 'cash_familiar_plus_annual_6399',
-  );
-
-  final String code;
-  final String title;
-  final String subtitle;
-  final int maxUsers;
-  final double monthlyPrice;
-  final double annualPrice;
-  final double annualMonthlyEquivalent;
-  final double annualSavingsUsd;
-  final String revenueCatMonthlySku;
-  final String revenueCatAnnualSku;
-
-  const SubscriptionTier({
-    required this.code,
-    required this.title,
-    required this.subtitle,
-    required this.maxUsers,
-    required this.monthlyPrice,
-    required this.annualPrice,
-    required this.annualMonthlyEquivalent,
-    required this.annualSavingsUsd,
-    required this.revenueCatMonthlySku,
-    required this.revenueCatAnnualSku,
-  });
-
-  static SubscriptionTier fromCode(String code) =>
-      SubscriptionTier.values.firstWhere((e) => e.code == code,
-          orElse: () => SubscriptionTier.personal);
-}
-
-class RegisteredUser {
-  final String id;
-  final String fullName;
-  final String email;
-  final String passwordHash;
-  final String role; // 'Usuario' | 'SuperAdmin'
-
-  RegisteredUser({
-    required this.id,
-    required this.fullName,
-    required this.email,
-    required this.passwordHash,
-    required this.role,
-  });
-
-  bool get isSuperAdmin => role == 'SuperAdmin';
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'fullName': fullName,
-        'email': email,
-        'passwordHash': passwordHash,
-        'role': role,
-      };
-
-  factory RegisteredUser.fromJson(Map<String, dynamic> j) => RegisteredUser(
-        id: j['id'] ?? '',
-        fullName: j['fullName'] ?? '',
-        email: j['email'] ?? '',
-        passwordHash: j['passwordHash'] ?? '',
-        role: j['role'] ?? 'Usuario',
-      );
-}
-
-class HouseholdMember {
-  final String id;
-  final String name;
-  final String email;
-  final bool isOwner;
-
-  HouseholdMember({
-    required this.id,
-    required this.name,
-    required this.email,
-    this.isOwner = false,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'email': email,
-        'isOwner': isOwner,
-      };
-
-  factory HouseholdMember.fromJson(Map<String, dynamic> j) => HouseholdMember(
-        id: j['id'] ?? '',
-        name: j['name'] ?? '',
-        email: j['email'] ?? '',
-        isOwner: j['isOwner'] ?? false,
-      );
-}
-
-class EmailInvitation {
-  final String id;
-  final String invitedName;
-  final String invitedEmail;
-  final String token;
-
-  EmailInvitation({
-    required this.id,
-    required this.invitedName,
-    required this.invitedEmail,
-    required this.token,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'invitedName': invitedName,
-        'invitedEmail': invitedEmail,
-        'token': token,
-      };
-
-  factory EmailInvitation.fromJson(Map<String, dynamic> j) => EmailInvitation(
-        id: j['id'] ?? '',
-        invitedName: j['invitedName'] ?? '',
-        invitedEmail: j['invitedEmail'] ?? '',
-        token: j['token'] ?? '',
-      );
-}
-
-class FinancialStoryTip {
-  final String id;
-  final String tag;
-  final String title;
-  final String body;
-  final String actionTip;
-  final int themeIndex;
-  final bool isSeen;
-
-  FinancialStoryTip({
-    required this.id,
-    required this.tag,
-    required this.title,
-    required this.body,
-    required this.actionTip,
-    this.themeIndex = 0,
-    this.isSeen = false,
-  });
-
-  List<Color> get gradientColors {
-    const palettes = [
-      [Color(0xFF0D6E6E), Color(0xFF064E3B)],
-      [Color(0xFF0369A1), Color(0xFF1E3A8A)],
-      [Color(0xFFB45309), Color(0xFF78350F)],
-      [Color(0xFF6D28D9), Color(0xFF4C1D95)],
-    ];
-    return palettes[themeIndex.clamp(0, palettes.length - 1)];
-  }
-
-  FinancialStoryTip copyWith({bool? isSeen}) => FinancialStoryTip(
-        id: id,
-        tag: tag,
-        title: title,
-        body: body,
-        actionTip: actionTip,
-        themeIndex: themeIndex,
-        isSeen: isSeen ?? this.isSeen,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'tag': tag,
-        'title': title,
-        'body': body,
-        'actionTip': actionTip,
-        'themeIndex': themeIndex,
-        'isSeen': isSeen,
-      };
-
-  factory FinancialStoryTip.fromJson(Map<String, dynamic> j) => FinancialStoryTip(
-        id: j['id'] ?? '',
-        tag: j['tag'] ?? 'TIP OFICIAL CASH • 5 SEG',
-        title: j['title'] ?? '',
-        body: j['body'] ?? '',
-        actionTip: j['actionTip'] ?? '',
-        themeIndex: j['themeIndex'] ?? 0,
-        isSeen: j['isSeen'] ?? false,
-      );
-}
-
-class AccountModel {
-  final String id;
-  final String name;
-  final String type; // Banco, Billetera Digital, Efectivo, Tarjeta de Crédito, Ahorro, Cooperativa
-  final double balance;
-
-  AccountModel({
-    required this.id,
-    required this.name,
-    required this.type,
-    required this.balance,
-  });
-
-  AccountModel copyWith({String? name, String? type, double? balance}) => AccountModel(
-        id: id,
-        name: name ?? this.name,
-        type: type ?? this.type,
-        balance: balance ?? this.balance,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'type': type,
-        'balance': balance,
-      };
-
-  factory AccountModel.fromJson(Map<String, dynamic> j) => AccountModel(
-        id: j['id'] ?? '',
-        name: j['name'] ?? '',
-        type: j['type'] ?? 'Banco',
-        balance: (j['balance'] as num?)?.toDouble() ?? 0.0,
-      );
-}
-
-class CategoryModel {
-  final String id;
-  final String name;
-  final int type; // 1 = Ingreso, 2 = Gasto
-  final double monthlyBudget;
-  final String bucket503020;
-
-  CategoryModel({
-    required this.id,
-    required this.name,
-    required this.type,
-    required this.monthlyBudget,
-    this.bucket503020 = 'Necesidades (50%)',
-  });
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'type': type,
-        'monthlyBudget': monthlyBudget,
-        'bucket503020': bucket503020,
-      };
-
-  factory CategoryModel.fromJson(Map<String, dynamic> j) => CategoryModel(
-        id: j['id'] ?? '',
-        name: j['name'] ?? '',
-        type: j['type'] ?? 2,
-        monthlyBudget: (j['monthlyBudget'] as num?)?.toDouble() ?? 0.0,
-        bucket503020: j['bucket503020'] ?? 'Necesidades (50%)',
-      );
-}
-
-class TxItem {
-  final String id;
-  final String description;
-  final double amount;
-  final int type; // 1 = Ingreso, 2 = Gasto, 3 = Transferencia / Recarga
-  final String categoryName;
-  final String accountName;
-  final String? destinationAccountName;
-  final String memberName;
-  final DateTime date;
-  final String? billId; // Pago fijo que cubre este movimiento
-  final String? installmentId; // Diferido cuya cuota paga este movimiento
-
-  TxItem({
-    required this.id,
-    required this.description,
-    required this.amount,
-    required this.type,
-    required this.categoryName,
-    required this.accountName,
-    this.destinationAccountName,
-    required this.memberName,
-    DateTime? date,
-    this.billId,
-    this.installmentId,
-  }) : date = date ?? DateTime.now();
-
-  TxItem copyWith({String? accountName, String? destinationAccountName}) => TxItem(
-        id: id,
-        description: description,
-        amount: amount,
-        type: type,
-        categoryName: categoryName,
-        accountName: accountName ?? this.accountName,
-        destinationAccountName:
-            destinationAccountName ?? this.destinationAccountName,
-        memberName: memberName,
-        date: date,
-        billId: billId,
-        installmentId: installmentId,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'description': description,
-        'amount': amount,
-        'type': type,
-        'categoryName': categoryName,
-        'accountName': accountName,
-        'destinationAccountName': destinationAccountName,
-        'memberName': memberName,
-        'date': date.toIso8601String(),
-        'billId': billId,
-        'installmentId': installmentId,
-      };
-
-  factory TxItem.fromJson(Map<String, dynamic> j) => TxItem(
-        id: j['id'] ?? '',
-        description: j['description'] ?? '',
-        amount: (j['amount'] as num?)?.toDouble() ?? 0.0,
-        type: j['type'] ?? 2,
-        categoryName: j['categoryName'] ?? '',
-        accountName: j['accountName'] ?? '',
-        destinationAccountName: j['destinationAccountName'],
-        memberName: j['memberName'] ?? '',
-        date: DateTime.tryParse(j['date'] ?? '') ?? DateTime.now(),
-        billId: j['billId'],
-        installmentId: j['installmentId'],
-      );
-}
-
-class CreditInstallmentModel {
-  final String id;
-  final String cardName;
-  final String description;
-  final double totalAmount;
-  final int totalMonths;
-  final int paidMonths;
-  final int cutOffDay;
-  final int paymentDueDay;
-
-  CreditInstallmentModel({
-    required this.id,
-    required this.cardName,
-    required this.description,
-    required this.totalAmount,
-    required this.totalMonths,
-    required this.paidMonths,
-    this.cutOffDay = 15,
-    this.paymentDueDay = 2,
-  });
-
-  double get monthlyQuota => totalMonths > 0 ? totalAmount / totalMonths : 0.0;
-  double get remainingBalance => (totalMonths - paidMonths) * monthlyQuota;
-
-  // La última cuota absorbe el redondeo para que los pagos sumen el total.
-  double get nextQuota {
-    final rounded = (monthlyQuota * 100).round() / 100;
-    return paidMonths == totalMonths - 1
-        ? ((totalAmount - rounded * (totalMonths - 1)) * 100).round() / 100
-        : rounded;
-  }
-
-  CreditInstallmentModel copyWith({int? paidMonths}) => CreditInstallmentModel(
-        id: id,
-        cardName: cardName,
-        description: description,
-        totalAmount: totalAmount,
-        totalMonths: totalMonths,
-        paidMonths: paidMonths ?? this.paidMonths,
-        cutOffDay: cutOffDay,
-        paymentDueDay: paymentDueDay,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'cardName': cardName,
-        'description': description,
-        'totalAmount': totalAmount,
-        'totalMonths': totalMonths,
-        'paidMonths': paidMonths,
-        'cutOffDay': cutOffDay,
-        'paymentDueDay': paymentDueDay,
-      };
-
-  factory CreditInstallmentModel.fromJson(Map<String, dynamic> j) =>
-      CreditInstallmentModel(
-        id: j['id'] ?? '',
-        cardName: j['cardName'] ?? '',
-        description: j['description'] ?? '',
-        totalAmount: (j['totalAmount'] as num?)?.toDouble() ?? 0.0,
-        totalMonths: j['totalMonths'] ?? 12,
-        paidMonths: j['paidMonths'] ?? 0,
-        cutOffDay: j['cutOffDay'] ?? 15,
-        paymentDueDay: j['paymentDueDay'] ?? 2,
-      );
-}
-
-class SavingsGoalModel {
-  final String id;
-  final String title;
-  final double targetAmount;
-  final double currentAmount;
-  final String deadline;
-
-  SavingsGoalModel({
-    required this.id,
-    required this.title,
-    required this.targetAmount,
-    required this.currentAmount,
-    required this.deadline,
-  });
-
-  SavingsGoalModel copyWith({double? currentAmount}) => SavingsGoalModel(
-        id: id,
-        title: title,
-        targetAmount: targetAmount,
-        currentAmount: currentAmount ?? this.currentAmount,
-        deadline: deadline,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'targetAmount': targetAmount,
-        'currentAmount': currentAmount,
-        'deadline': deadline,
-      };
-
-  factory SavingsGoalModel.fromJson(Map<String, dynamic> j) => SavingsGoalModel(
-        id: j['id'] ?? '',
-        title: j['title'] ?? '',
-        targetAmount: (j['targetAmount'] as num?)?.toDouble() ?? 0.0,
-        currentAmount: (j['currentAmount'] as num?)?.toDouble() ?? 0.0,
-        deadline: j['deadline'] ?? '',
-      );
-}
-
-class RecurringBillModel {
-  final String id;
-  final String title;
-  final String category;
-  final double amount;
-  final int dueDay;
-  final String? paidMonth; // Último mes pagado, 'yyyy-MM'
-
-  RecurringBillModel({
-    required this.id,
-    required this.title,
-    required this.category,
-    required this.amount,
-    required this.dueDay,
-    this.paidMonth,
-  });
-
-  static String monthKey(DateTime date) => DateFormat('yyyy-MM').format(date);
-
-  bool isPaidIn(DateTime date) => paidMonth == monthKey(date);
-
-  RecurringBillModel withPaidMonth(String? month) => RecurringBillModel(
-        id: id,
-        title: title,
-        category: category,
-        amount: amount,
-        dueDay: dueDay,
-        paidMonth: month,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'category': category,
-        'amount': amount,
-        'dueDay': dueDay,
-        'paidMonth': paidMonth,
-      };
-
-  factory RecurringBillModel.fromJson(Map<String, dynamic> j) => RecurringBillModel(
-        id: j['id'] ?? '',
-        title: j['title'] ?? '',
-        category: j['category'] ?? 'Servicios Básicos',
-        amount: (j['amount'] as num?)?.toDouble() ?? 0.0,
-        dueDay: j['dueDay'] ?? 15,
-        paidMonth: j['paidMonth'],
-      );
-}
-
-// ============================================================================
-// MOTOR DE BASE DE DATOS Y PERSISTENCIA REAL POR USUARIO (SHARED PREFERENCES)
-// ============================================================================
-class CashStorageEngine {
-  static const String _usersKey = 'cash_prod_users_v2';
-  static const String _lastBioEmailKey = 'cash_prod_last_bio_email_v2';
-  static const String _storiesKey = 'cash_prod_global_stories_v2';
-
-  static List<RegisteredUser> getRegisteredUsers() {
-    final raw = globalPrefs.getString(_usersKey);
-    if (raw == null) return [];
-    final list = jsonDecode(raw) as List<dynamic>;
-    return list.map((e) => RegisteredUser.fromJson(e as Map<String, dynamic>)).toList();
-  }
-
-  static Future<void> saveRegisteredUsers(List<RegisteredUser> users) async {
-    await globalPrefs.setString(
-        _usersKey, jsonEncode(users.map((e) => e.toJson()).toList()));
-  }
-
-  // Versiones anteriores guardaban la contraseña en texto plano.
-  static Future<void> migratePlainTextPasswords() async {
-    final raw = globalPrefs.getString(_usersKey);
-    if (raw == null) return;
-    final users = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-    if (!users.any((u) => u.containsKey('password'))) return;
-    for (final u in users) {
-      final plain = u.remove('password');
-      if (plain is String) u['passwordHash'] = await PasswordHasher.hash(plain);
-    }
-    await globalPrefs.setString(_usersKey, jsonEncode(users));
-  }
-
-  static String? getLastEmail() => globalPrefs.getString(_lastBioEmailKey);
-
-  static Future<void> setLastEmail(String email) async {
-    await globalPrefs.setString(_lastBioEmailKey, email.toLowerCase().trim());
-  }
-
-  static List<FinancialStoryTip> getGlobalStories() {
-    final raw = globalPrefs.getString(_storiesKey);
-    if (raw == null) {
-      return [
-        FinancialStoryTip(
-          id: 's1',
-          tag: 'TIP OFICIAL CASH • 5 SEG',
-          title: 'Regla de las 24 Horas',
-          body:
-              'Antes de realizar un gasto no planificado mayor a \$30 USD, espera 24 horas. El 70% de las compras impulsivas se evitan con esta pausa.',
-          actionTip: 'Registra hoy todos tus movimientos reales.',
-          themeIndex: 0,
-          isSeen: false,
-        ),
-      ];
-    }
-    final list = jsonDecode(raw) as List<dynamic>;
-    return list
-        .map((e) => FinancialStoryTip.fromJson(e as Map<String, dynamic>))
-        .toList();
-  }
-
-  static Future<void> saveGlobalStories(List<FinancialStoryTip> stories) async {
-    await globalPrefs.setString(
-        _storiesKey, jsonEncode(stories.map((e) => e.toJson()).toList()));
-  }
-
-  static String _userKey(String email, String suffix) =>
-      'cash_u_${email.toLowerCase().trim()}_$suffix';
-
-  // Inicializa un espacio de trabajo 100% limpio (Saldos en $0.00, 0 movimientos falsos)
-  static Future<void> initializeCleanWorkspaceForNewUser(RegisteredUser user) async {
-    final email = user.email;
-    if (globalPrefs.getString(_userKey(email, 'accounts')) != null) return;
-
-    final cleanAccounts = [
-      AccountModel(id: 'acc_1', name: 'Cuenta Bancaria Principal', type: 'Banco', balance: 0.00),
-      AccountModel(id: 'acc_2', name: 'Billetera Digital (Payphone / Deuna)', type: 'Billetera Digital', balance: 0.00),
-      AccountModel(id: 'acc_3', name: 'Efectivo Disponible', type: 'Efectivo', balance: 0.00),
-    ];
-
-    final defaultCategories = [
-      CategoryModel(id: 'cat_1', name: 'Supermercado y Alimentación', type: 2, monthlyBudget: 400.00, bucket503020: 'Necesidades (50%)'),
-      CategoryModel(id: 'cat_2', name: 'Servicios Básicos (Luz/Agua/Internet)', type: 2, monthlyBudget: 150.00, bucket503020: 'Necesidades (50%)'),
-      CategoryModel(id: 'cat_3', name: 'Educación y Salud', type: 2, monthlyBudget: 200.00, bucket503020: 'Necesidades (50%)'),
-      CategoryModel(id: 'cat_4', name: 'Transporte y Combustible', type: 2, monthlyBudget: 120.00, bucket503020: 'Necesidades (50%)'),
-      CategoryModel(id: 'cat_5', name: 'Restaurantes, Salidas y Ocio', type: 2, monthlyBudget: 100.00, bucket503020: 'Deseos / Estilo de Vida (30%)'),
-      CategoryModel(id: 'cat_6', name: 'Sueldo / Ingreso Principal', type: 1, monthlyBudget: 0.00),
-      CategoryModel(id: 'cat_7', name: 'Honorarios / Otros Ingresos', type: 1, monthlyBudget: 0.00),
-    ];
-
-    final initialMembers = [
-      HouseholdMember(id: user.id, name: user.fullName, email: user.email, isOwner: true),
-    ];
-
-    await saveAccounts(email, cleanAccounts);
-    await saveCategories(email, defaultCategories);
-    await saveTransactions(email, []); // 0 transacciones falsas
-    await saveInstallments(email, []); // 0 diferidos falsos
-    await saveGoals(email, []);        // 0 metas falsas
-    await saveBills(email, []);        // 0 pagos fijos falsos
-    await saveMembers(email, initialMembers);
-    await saveInvitations(email, []);
-    await saveTier(email, SubscriptionTier.personal, false, 'Plan Personal (\$1.99 USD/mes)');
-  }
-
-  static List<AccountModel> getAccounts(String email) {
-    final raw = globalPrefs.getString(_userKey(email, 'accounts'));
-    if (raw == null) return [];
-    return (jsonDecode(raw) as List).map((e) => AccountModel.fromJson(e)).toList();
-  }
-
-  static Future<void> saveAccounts(String email, List<AccountModel> list) async =>
-      globalPrefs.setString(_userKey(email, 'accounts'), jsonEncode(list.map((e) => e.toJson()).toList()));
-
-  static List<CategoryModel> getCategories(String email) {
-    final raw = globalPrefs.getString(_userKey(email, 'categories'));
-    if (raw == null) return [];
-    return (jsonDecode(raw) as List).map((e) => CategoryModel.fromJson(e)).toList();
-  }
-
-  static Future<void> saveCategories(String email, List<CategoryModel> list) async =>
-      globalPrefs.setString(_userKey(email, 'categories'), jsonEncode(list.map((e) => e.toJson()).toList()));
-
-  static List<TxItem> getTransactions(String email) {
-    final raw = globalPrefs.getString(_userKey(email, 'tx'));
-    if (raw == null) return [];
-    return (jsonDecode(raw) as List).map((e) => TxItem.fromJson(e)).toList();
-  }
-
-  static Future<void> saveTransactions(String email, List<TxItem> list) async =>
-      globalPrefs.setString(_userKey(email, 'tx'), jsonEncode(list.map((e) => e.toJson()).toList()));
-
-  static List<CreditInstallmentModel> getInstallments(String email) {
-    final raw = globalPrefs.getString(_userKey(email, 'installments'));
-    if (raw == null) return [];
-    return (jsonDecode(raw) as List).map((e) => CreditInstallmentModel.fromJson(e)).toList();
-  }
-
-  static Future<void> saveInstallments(String email, List<CreditInstallmentModel> list) async =>
-      globalPrefs.setString(_userKey(email, 'installments'), jsonEncode(list.map((e) => e.toJson()).toList()));
-
-  static List<SavingsGoalModel> getGoals(String email) {
-    final raw = globalPrefs.getString(_userKey(email, 'goals'));
-    if (raw == null) return [];
-    return (jsonDecode(raw) as List).map((e) => SavingsGoalModel.fromJson(e)).toList();
-  }
-
-  static Future<void> saveGoals(String email, List<SavingsGoalModel> list) async =>
-      globalPrefs.setString(_userKey(email, 'goals'), jsonEncode(list.map((e) => e.toJson()).toList()));
-
-  static List<RecurringBillModel> getBills(String email) {
-    final raw = globalPrefs.getString(_userKey(email, 'bills'));
-    if (raw == null) return [];
-    return (jsonDecode(raw) as List).map((e) => RecurringBillModel.fromJson(e)).toList();
-  }
-
-  static Future<void> saveBills(String email, List<RecurringBillModel> list) async =>
-      globalPrefs.setString(_userKey(email, 'bills'), jsonEncode(list.map((e) => e.toJson()).toList()));
-
-  static List<HouseholdMember> getMembers(String email) {
-    final raw = globalPrefs.getString(_userKey(email, 'members'));
-    if (raw == null) return [];
-    return (jsonDecode(raw) as List).map((e) => HouseholdMember.fromJson(e)).toList();
-  }
-
-  static Future<void> saveMembers(String email, List<HouseholdMember> list) async =>
-      globalPrefs.setString(_userKey(email, 'members'), jsonEncode(list.map((e) => e.toJson()).toList()));
-
-  static List<EmailInvitation> getInvitations(String email) {
-    final raw = globalPrefs.getString(_userKey(email, 'invites'));
-    if (raw == null) return [];
-    return (jsonDecode(raw) as List).map((e) => EmailInvitation.fromJson(e)).toList();
-  }
-
-  static Future<void> saveInvitations(String email, List<EmailInvitation> list) async =>
-      globalPrefs.setString(_userKey(email, 'invites'), jsonEncode(list.map((e) => e.toJson()).toList()));
-
-  static (SubscriptionTier, bool, String) getTierInfo(String email) {
-    final code = globalPrefs.getString(_userKey(email, 'tier_code')) ?? 'personal';
-    final isAnnual = globalPrefs.getBool(_userKey(email, 'tier_annual')) ?? true;
-    final label = globalPrefs.getString(_userKey(email, 'tier_label')) ?? 'Plan Personal (\$1.99 USD/mes)';
-    return (SubscriptionTier.fromCode(code), isAnnual, label);
-  }
-
-  static Future<void> saveTier(String email, SubscriptionTier tier, bool isAnnual, String label) async {
-    await globalPrefs.setString(_userKey(email, 'tier_code'), tier.code);
-    await globalPrefs.setBool(_userKey(email, 'tier_annual'), isAnnual);
-    await globalPrefs.setString(_userKey(email, 'tier_label'), label);
-  }
-}
-
-// ============================================================================
-// CONTRASEÑAS, MONTOS Y MOVIMIENTOS
-// ============================================================================
-class PasswordHasher {
-  static const _iterations = 100000;
-
-  static Future<String> hash(String password) async {
-    final random = Random.secure();
-    final salt = List<int>.generate(16, (_) => random.nextInt(256));
-    final key = await _derive(password, salt, _iterations);
-    return 'pbkdf2-sha256:$_iterations:${base64Encode(salt)}:${base64Encode(key)}';
-  }
-
-  static Future<bool> verify(String password, String stored) async {
-    final parts = stored.split(':');
-    if (parts.length != 4 || parts.first != 'pbkdf2-sha256') return false;
-    final key =
-        await _derive(password, base64Decode(parts[2]), int.parse(parts[1]));
-    return base64Encode(key) == parts[3];
-  }
-
-  static Future<List<int>> _derive(
-      String password, List<int> salt, int iterations) async {
-    final algorithm = Pbkdf2(
-        macAlgorithm: Hmac.sha256(), iterations: iterations, bits: 256);
-    final key =
-        await algorithm.deriveKeyFromPassword(password: password, nonce: salt);
-    return key.extractBytes();
-  }
-}
-
-/// Lee montos como "8.50", "8,50", "1,200.50" o "1.200,50". Devuelve null si no es un número.
-double? parseAmount(String raw) {
-  var text = raw.replaceAll(RegExp(r'[\s\$]'), '');
-  final lastSeparator = text.lastIndexOf(RegExp(r'[.,]'));
-  if (lastSeparator >= 0) {
-    final decimals = text.length - lastSeparator - 1;
-    final separators = RegExp(r'[.,]').allMatches(text).map((m) => m.group(0));
-    // "1.200" son mil doscientos. "1.200,50" y "0.125" usan el último separador como decimal.
-    final isThousands = decimals == 3 &&
-        separators.toSet().length == 1 &&
-        !RegExp(r'^-?0*[.,]').hasMatch(text);
-    final whole = text.substring(0, lastSeparator).replaceAll(RegExp(r'[.,]'), '');
-    final rest = text.substring(lastSeparator + 1);
-    text = isThousands ? '$whole$rest' : '$whole.$rest';
-  }
-  return double.tryParse(text);
-}
-
-List<TxItem> transactionsInMonth(List<TxItem> items, DateTime month) => items
-    .where((t) => t.date.year == month.year && t.date.month == month.month)
-    .toList();
-
-/// Aplica un movimiento a los saldos, o lo deshace con [revert].
-List<AccountModel> applyMovement(List<AccountModel> accounts, TxItem tx,
-    {bool revert = false}) {
-  final sign = revert ? -1 : 1;
-  return accounts.map((acc) {
-    var delta = 0.0;
-    if (acc.name == tx.accountName) {
-      delta += tx.type == 1 ? tx.amount : -tx.amount;
-    }
-    if (tx.type == 3 && acc.name == tx.destinationAccountName) {
-      delta += tx.amount;
-    }
-    if (delta == 0) return acc;
-    return acc.copyWith(
-        balance: ((acc.balance + sign * delta) * 100).round() / 100);
-  }).toList();
-}
-
-/// Los movimientos se vinculan a la cuenta por nombre, así que un cambio de nombre debe llegar a ellos.
-List<TxItem> renameAccountInTransactions(
-        List<TxItem> items, String oldName, String newName) =>
-    items
-        .map((t) => t.copyWith(
-              accountName: t.accountName == oldName ? newName : null,
-              destinationAccountName:
-                  t.destinationAccountName == oldName ? newName : null,
-            ))
-        .toList();
-
-Future<void> recordMovement(
-    WidgetRef ref, RegisteredUser user, TxItem tx) async {
-  final updatedTx = [tx, ...ref.read(transactionsListProvider)];
-  final updatedAcc = applyMovement(ref.read(accountsProvider), tx);
-  ref.read(transactionsListProvider.notifier).state = updatedTx;
-  ref.read(accountsProvider.notifier).state = updatedAcc;
-  await CashStorageEngine.saveTransactions(user.email, updatedTx);
-  await CashStorageEngine.saveAccounts(user.email, updatedAcc);
-}
-
-// ============================================================================
-// EXPORTACIÓN CSV (RFC 4180)
-// ============================================================================
-String escapeCsvField(String value) {
-  final needsQuotes = value.contains(',') ||
-      value.contains('"') ||
-      value.contains('\n') ||
-      value.contains('\r');
-  return needsQuotes ? '"${value.replaceAll('"', '""')}"' : value;
-}
-
-String generateTransactionsCsv(List<TxItem> items) {
-  final buffer = StringBuffer();
-  buffer.writeln(
-      'Fecha,Tipo,Categoria,Descripcion,Cuenta_Billetera,Miembro,Monto_USD');
-  for (final t in items) {
-    final tipo =
-        t.type == 1 ? 'INGRESO' : (t.type == 3 ? 'TRANSFERENCIA' : 'GASTO');
-    final fecha = DateFormat('yyyy-MM-dd').format(t.date);
-    buffer.writeln(
-        '$fecha,$tipo,${escapeCsvField(t.categoryName)},${escapeCsvField(t.description)},${escapeCsvField(t.accountName)},${escapeCsvField(t.memberName)},${t.amount.toStringAsFixed(2)}');
-  }
-  return buffer.toString();
-}
-
-// ============================================================================
-// MOTOR INTELIGENTE DE LENGUAJE NATURAL (REGISTRO EN 3 SEGUNDOS)
-// ============================================================================
-class SmartInputParser {
-  static String _normalize(String text) {
-    const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u'};
-    return text.toLowerCase().split('').map((c) => accents[c] ?? c).join();
-  }
-
-  // Con varios números gana el que lleva \$, luego el que tiene decimales y luego el último:
-  // en "Internet 2 meses 45" el monto es 45.
-  static RegExpMatch? _findAmount(String text) {
-    final numbers = RegExp(r'\d+(?:[.,]\d+)*').allMatches(text).toList();
-    if (numbers.isEmpty) return null;
-    return numbers
-            .where((m) => text.substring(0, m.start).trimRight().endsWith('\$'))
-            .firstOrNull ??
-        numbers.where((m) => m.group(0)!.contains(RegExp(r'[.,]'))).firstOrNull ??
-        numbers.last;
-  }
-
-  static ({
-    double amount,
-    String description,
-    String category,
-    String accountName,
-    int type,
-  })? parse(String rawText, List<AccountModel> accounts, List<CategoryModel> categories) {
-    final text = rawText.trim();
-    if (text.isEmpty || accounts.isEmpty) return null;
-
-    final match = _findAmount(text);
-    if (match == null) return null;
-    final amount = parseAmount(match.group(0)!) ?? 0.0;
-    if (amount <= 0) return null;
-
-    final cleanWords = text
-        .replaceRange(match.start, match.end, '')
-        .replaceAll('\$', '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-
-    final lower = _normalize(text);
-    final words = lower.split(RegExp(r'[^a-z0-9ñ]+')).toSet();
-    bool mentions(List<String> options) =>
-        options.any((o) => words.contains(o) || words.contains('${o}s'));
-
-    final isIncome = mentions(
-        ['sueldo', 'ingreso', 'abono', 'cobro', 'salario', 'honorario']);
-
-    // Buscar si el texto menciona el nombre de alguna cuenta creada por el usuario
-    final named =
-        accounts.where((a) => lower.contains(_normalize(a.name))).firstOrNull;
-    String selectedAccount = (named ?? accounts.first).name;
-    if (named == null) {
-      if (mentions(['deuna', 'payphone', 'billetera', 'qr'])) {
-        final wallet = accounts.where((a) => a.type == 'Billetera Digital').firstOrNull;
-        if (wallet != null) selectedAccount = wallet.name;
-      } else if (mentions(['efectivo', 'caja', 'cash'])) {
-        final cash = accounts.where((a) => a.type == 'Efectivo').firstOrNull;
-        if (cash != null) selectedAccount = cash.name;
-      }
-    }
-
-    final expenseCats = categories.where((c) => c.type == 2).toList();
-    final incomeCats = categories.where((c) => c.type == 1).toList();
-
-    String category = isIncome
-        ? (incomeCats.isNotEmpty ? incomeCats.first.name : 'Ingresos')
-        : (expenseCats.isNotEmpty ? expenseCats.first.name : 'General');
-
-    if (!isIncome) {
-      if (mentions(['taxi', 'uber', 'bus', 'gasolina'])) {
-        final matchCat = expenseCats.where((c) => c.name.toLowerCase().contains('transporte')).firstOrNull;
-        if (matchCat != null) category = matchCat.name;
-      } else if (mentions(['luz', 'agua', 'internet', 'plan'])) {
-        final matchCat = expenseCats.where((c) => c.name.toLowerCase().contains('servicio')).firstOrNull;
-        if (matchCat != null) category = matchCat.name;
-      } else if (mentions(['farmacia', 'medico', 'medicina', 'salud', 'colegio'])) {
-        final matchCat = expenseCats.where((c) => c.name.toLowerCase().contains('salud') || c.name.toLowerCase().contains('educa')).firstOrNull;
-        if (matchCat != null) category = matchCat.name;
-      } else if (mentions(['cafe', 'cine', 'almuerzo', 'cena', 'salida', 'restaurante', 'pizza'])) {
-        final matchCat = expenseCats.where((c) => c.name.toLowerCase().contains('restaurante') || c.name.toLowerCase().contains('ocio')).firstOrNull;
-        if (matchCat != null) category = matchCat.name;
-      }
-    }
-
-    final finalDesc = cleanWords.isEmpty
-        ? (isIncome ? 'Ingreso registrado' : category)
-        : '${cleanWords[0].toUpperCase()}${cleanWords.substring(1)}';
-
-    return (
-      amount: amount,
-      description: finalDesc,
-      category: category,
-      accountName: selectedAccount,
-      type: isIncome ? 1 : 2,
-    );
-  }
-}
-
-// ============================================================================
-// PROVIDERS GLOBALES SINCRONIZADOS CON PERSISTENCIA REAL
-// ============================================================================
-final authSessionProvider = StateProvider<RegisteredUser?>((ref) => null);
-final isDarkModeProvider = StateProvider<bool>((ref) => false);
-final navIndexProvider = StateProvider<int>((ref) => 0);
-final copilotSubTabProvider = StateProvider<int>((ref) => 0);
-final selectedMemberFilterProvider = StateProvider<String?>((ref) => null);
-final searchQueryProvider = StateProvider<String>((ref) => '');
-
-final storiesProvider = StateProvider<List<FinancialStoryTip>>(
-    (ref) => CashStorageEngine.getGlobalStories());
-
-final accountsProvider = StateProvider<List<AccountModel>>((ref) {
-  final user = ref.watch(authSessionProvider);
-  if (user == null) return [];
-  return CashStorageEngine.getAccounts(user.email);
-});
-
-final categoriesProvider = StateProvider<List<CategoryModel>>((ref) {
-  final user = ref.watch(authSessionProvider);
-  if (user == null) return [];
-  return CashStorageEngine.getCategories(user.email);
-});
-
-final transactionsListProvider = StateProvider<List<TxItem>>((ref) {
-  final user = ref.watch(authSessionProvider);
-  if (user == null) return [];
-  return CashStorageEngine.getTransactions(user.email);
-});
-
-final installmentsProvider = StateProvider<List<CreditInstallmentModel>>((ref) {
-  final user = ref.watch(authSessionProvider);
-  if (user == null) return [];
-  return CashStorageEngine.getInstallments(user.email);
-});
-
-final savingsGoalsProvider = StateProvider<List<SavingsGoalModel>>((ref) {
-  final user = ref.watch(authSessionProvider);
-  if (user == null) return [];
-  return CashStorageEngine.getGoals(user.email);
-});
-
-final recurringBillsProvider = StateProvider<List<RecurringBillModel>>((ref) {
-  final user = ref.watch(authSessionProvider);
-  if (user == null) return [];
-  return CashStorageEngine.getBills(user.email);
-});
-
-final householdMembersProvider = StateProvider<List<HouseholdMember>>((ref) {
-  final user = ref.watch(authSessionProvider);
-  if (user == null) return [];
-  return CashStorageEngine.getMembers(user.email);
-});
-
-final pendingInvitationsProvider = StateProvider<List<EmailInvitation>>((ref) {
-  final user = ref.watch(authSessionProvider);
-  if (user == null) return [];
-  return CashStorageEngine.getInvitations(user.email);
-});
-
-final subscriptionTierProvider = StateProvider<SubscriptionTier>((ref) {
-  final user = ref.watch(authSessionProvider);
-  if (user == null) return SubscriptionTier.personal;
-  return CashStorageEngine.getTierInfo(user.email).$1;
-});
-
-final isAnnualBillingSelectedProvider = StateProvider<bool>((ref) {
-  final user = ref.watch(authSessionProvider);
-  if (user == null) return true;
-  return CashStorageEngine.getTierInfo(user.email).$2;
-});
-
-final activeBillingCycleTextProvider = StateProvider<String>((ref) {
-  final user = ref.watch(authSessionProvider);
-  if (user == null) return 'Plan Personal (\$1.99 USD/mes)';
-  return CashStorageEngine.getTierInfo(user.email).$3;
-});
-
-// REGLA AUTOMÁTICA: 1 persona = Modo Personal (false) | >1 personas = Modo Familiar (true)
-final isFamilyModeProvider = Provider<bool>((ref) {
-  final members = ref.watch(householdMembersProvider);
-  return members.length > 1;
-});
-
 IconData getAccountTypeIcon(String type) {
   switch (type) {
     case 'Billetera Digital':
@@ -1103,531 +97,17 @@ IconData getAccountTypeIcon(String type) {
   }
 }
 
-// ============================================================================
-// COMPONENTE ICÓNICO: AVATAR CON ANILLO DE HISTORIAS ESTILO INSTAGRAM
-// ============================================================================
-class InstagramStoryLogoButton extends ConsumerWidget {
-  final VoidCallback onTap;
+class CashLogo extends StatelessWidget {
   final double size;
-
-  const InstagramStoryLogoButton({
-    super.key,
-    required this.onTap,
-    this.size = 44,
-  });
+  const CashLogo({super.key, required this.size});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final stories = ref.watch(storiesProvider);
-    final hasUnseen = stories.any((s) => !s.isSeen);
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: size,
-            height: size,
-            padding: const EdgeInsets.all(2.8),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: hasUnseen
-                  ? const LinearGradient(
-                      colors: [
-                        Color(0xFFF59E0B),
-                        Color(0xFFF43F5E),
-                        Color(0xFFD946EF),
-                      ],
-                      begin: Alignment.bottomLeft,
-                      end: Alignment.topRight,
-                    )
-                  : null,
-              border: hasUnseen
-                  ? null
-                  : Border.all(color: Colors.grey.withOpacity(0.45), width: 2),
-              boxShadow: hasUnseen
-                  ? [
-                      BoxShadow(
-                        color: const Color(0xFFF43F5E).withOpacity(0.35),
-                        blurRadius: 8,
-                        spreadRadius: 1,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Container(
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                color: Theme.of(context).scaffoldBackgroundColor,
-                shape: BoxShape.circle,
-              ),
-              child: CircleAvatar(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                child: const Icon(
-                  Icons.savings_outlined,
-                  color: Colors.white,
-                  size: 20,
-                ),
-              ),
-            ),
-          ),
-          if (hasUnseen)
-            Positioned(
-              bottom: -2,
-              right: -2,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF43F5E),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: Theme.of(context).scaffoldBackgroundColor,
-                    width: 1.5,
-                  ),
-                ),
-                child: const Text(
-                  '5s',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-// ============================================================================
-// VISOR DE HISTORIAS DE 5 SEGUNDOS (SOLO EL SUPERADMIN VE EL BOTÓN DE SUBIR)
-// ============================================================================
-class StoryViewerModal extends ConsumerStatefulWidget {
-  const StoryViewerModal({super.key});
-
-  @override
-  ConsumerState<StoryViewerModal> createState() => _StoryViewerModalState();
-}
-
-class _StoryViewerModalState extends ConsumerState<StoryViewerModal> {
-  int _currentIndex = 0;
-  double _progress = 0.0;
-  Timer? _timer;
-  bool _isPaused = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final stories = ref.read(storiesProvider);
-      final firstUnseen = stories.indexWhere((s) => !s.isSeen);
-      if (firstUnseen != -1) {
-        setState(() => _currentIndex = firstUnseen);
-      }
-      _markCurrentAsSeen();
-      _start5SecondTimer();
-    });
-  }
-
-  void _markCurrentAsSeen() {
-    final stories = ref.read(storiesProvider);
-    if (_currentIndex >= 0 && _currentIndex < stories.length) {
-      final targetId = stories[_currentIndex].id;
-      final updated = stories
-          .map((s) => s.id == targetId ? s.copyWith(isSeen: true) : s)
-          .toList();
-      ref.read(storiesProvider.notifier).state = updated;
-      CashStorageEngine.saveGlobalStories(updated);
-    }
-  }
-
-  void _start5SecondTimer() {
-    _timer?.cancel();
-    _progress = 0.0;
-    _timer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
-      if (_isPaused || !mounted) return;
-      setState(() {
-        _progress += 0.01;
-        if (_progress >= 1.0) {
-          _nextStory();
-        }
-      });
-    });
-  }
-
-  void _nextStory() {
-    final stories = ref.read(storiesProvider);
-    if (_currentIndex < stories.length - 1) {
-      setState(() {
-        _currentIndex++;
-        _progress = 0.0;
-      });
-      _markCurrentAsSeen();
-    } else {
-      _timer?.cancel();
-      if (mounted) Navigator.pop(context);
-    }
-  }
-
-  void _prevStory() {
-    if (_currentIndex > 0) {
-      setState(() {
-        _currentIndex--;
-        _progress = 0.0;
-      });
-      _markCurrentAsSeen();
-    } else {
-      setState(() => _progress = 0.0);
-    }
-  }
-
-  void _openAdminCreateStorySheet() {
-    setState(() => _isPaused = true);
-    showAdaptiveSheetOrDialog(
-      context: context,
-      child: _AdminCreateStoryTipForm(
-        onCreated: () {
-          final stories = ref.read(storiesProvider);
-          setState(() {
-            _currentIndex = stories.length - 1;
-            _progress = 0.0;
-            _isPaused = false;
-          });
-          _markCurrentAsSeen();
-        },
-      ),
-    ).then((_) {
-      if (mounted) setState(() => _isPaused = false);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final stories = ref.watch(storiesProvider);
-    final session = ref.watch(authSessionProvider);
-    final isSuperAdmin = session?.isSuperAdmin ?? false;
-
-    if (stories.isEmpty) return const SizedBox.shrink();
-
-    final story = stories[_currentIndex.clamp(0, stories.length - 1)];
-    final secondsLeft = ((1.0 - _progress) * 5).ceil().clamp(1, 5);
-
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SafeArea(
-        child: GestureDetector(
-          onLongPressStart: (_) => setState(() => _isPaused = true),
-          onLongPressEnd: (_) => setState(() => _isPaused = false),
-          onTapUp: (details) {
-            final screenWidth = MediaQuery.sizeOf(context).width;
-            if (details.globalPosition.dx < screenWidth * 0.35) {
-              _prevStory();
-            } else {
-              _nextStory();
-            }
-          },
-          child: Container(
-            width: double.infinity,
-            height: double.infinity,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: story.gradientColors,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: List.generate(stories.length, (index) {
-                          double barValue = 0.0;
-                          if (index < _currentIndex) {
-                            barValue = 1.0;
-                          } else if (index == _currentIndex) {
-                            barValue = _progress.clamp(0.0, 1.0);
-                          }
-                          return Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 3),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  value: barValue,
-                                  minHeight: 4,
-                                  backgroundColor: Colors.white.withOpacity(0.3),
-                                  valueColor:
-                                      const AlwaysStoppedAnimation<Color>(Colors.white),
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              const CircleAvatar(
-                                radius: 16,
-                                backgroundColor: Colors.white24,
-                                child: Icon(Icons.tips_and_updates,
-                                    color: Colors.amberAccent, size: 18),
-                              ),
-                              const SizedBox(width: 10),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    story.tag,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Cierra en ${secondsLeft}s',
-                                    style: const TextStyle(
-                                        color: Colors.white70, fontSize: 10),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          Row(
-                            children: [
-                              if (isSuperAdmin)
-                                FilledButton.tonalIcon(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: Colors.amber.shade700,
-                                    foregroundColor: Colors.white,
-                                    visualDensity: VisualDensity.compact,
-                                  ),
-                                  onPressed: _openAdminCreateStorySheet,
-                                  icon: const Icon(Icons.admin_panel_settings, size: 16),
-                                  label: const Text('+ Publicar Tip',
-                                      style: TextStyle(fontSize: 11)),
-                                ),
-                              IconButton(
-                                onPressed: () => Navigator.pop(context),
-                                icon: const Icon(Icons.close, color: Colors.white),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.all(28),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.25),
-                          borderRadius: BorderRadius.circular(28),
-                          border: Border.all(color: Colors.white24),
-                        ),
-                        child: Column(
-                          children: [
-                            const Icon(Icons.lightbulb_circle,
-                                color: Colors.amberAccent, size: 54),
-                            const SizedBox(height: 16),
-                            Text(
-                              story.title,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 25,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              story.body,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                height: 1.45,
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Text(
-                                '💡 ${story.actionTip}',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.amberAccent,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Spacer(),
-                      const Text(
-                        'Toca a la izquierda o derecha para cambiar de historia',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white60, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AdminCreateStoryTipForm extends ConsumerStatefulWidget {
-  final VoidCallback onCreated;
-  const _AdminCreateStoryTipForm({required this.onCreated});
-
-  @override
-  ConsumerState<_AdminCreateStoryTipForm> createState() =>
-      _AdminCreateStoryTipFormState();
-}
-
-class _AdminCreateStoryTipFormState extends ConsumerState<_AdminCreateStoryTipForm> {
-  final _titleCtrl = TextEditingController();
-  final _bodyCtrl = TextEditingController();
-  final _actionCtrl = TextEditingController(text: 'Aplícalo hoy en tus finanzas.');
-  int _selectedTheme = 0;
-
-  final _themeNames = const [
-    'Verde Salvia (Armonía Familiar)',
-    'Azul Océano (Control Personal)',
-    'Ámbar Dorado (Ahorro Inteligente)',
-    'Violeta Profundo (Inversión)',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.admin_panel_settings, color: Colors.amber.shade800),
-            const SizedBox(width: 8),
-            const Expanded(
-              child: Text(
-                'Publicar Nueva Historia Diaria (5s)',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _titleCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Título del Tip',
-            prefixIcon: Icon(Icons.title),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _bodyCtrl,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Consejo corto (Lectura de 5 segundos)',
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _actionCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Reto o acción sugerida',
-            prefixIcon: Icon(Icons.bolt),
-          ),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<int>(
-          value: _selectedTheme,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Color de Fondo'),
-          items: List.generate(
-            _themeNames.length,
-            (i) => DropdownMenuItem(value: i, child: Text(_themeNames[i])),
-          ),
-          onChanged: (v) => setState(() => _selectedTheme = v!),
-        ),
-        const SizedBox(height: 22),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () {
-                  if (_titleCtrl.text.trim().isEmpty || _bodyCtrl.text.trim().isEmpty) {
-                    return;
-                  }
-                  final current = ref.read(storiesProvider);
-                  final updated = [
-                    ...current,
-                    FinancialStoryTip(
-                      id: DateTime.now().millisecondsSinceEpoch.toString(),
-                      tag: 'TIP OFICIAL CASH • 5 SEG',
-                      title: _titleCtrl.text.trim(),
-                      body: _bodyCtrl.text.trim(),
-                      actionTip: _actionCtrl.text.trim(),
-                      themeIndex: _selectedTheme,
-                      isSeen: false,
-                    ),
-                  ];
-                  ref.read(storiesProvider.notifier).state = updated;
-                  CashStorageEngine.saveGlobalStories(updated);
-                  Navigator.pop(context);
-                  widget.onCreated();
-                },
-                icon: const Icon(Icons.publish, size: 18),
-                label: const Text('Publicar Historia'),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => CircleAvatar(
+        radius: size / 2,
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+        child: Icon(Icons.savings_outlined, size: size * 0.5),
+      );
 }
 
 // ============================================================================
@@ -1674,13 +154,13 @@ class CashApp extends ConsumerWidget {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
-      home: session == null ? const RealAuthScreen() : const CompleteHomeShell(),
+      home: session == null ? const RealAuthScreen() : const HouseholdSync(child: CompleteHomeShell()),
     );
   }
 }
 
 // ============================================================================
-// PANTALLA DE REGISTRO E INICIO DE SESIÓN REAL (CERO BOTONES DEMO)
+// PANTALLA DE REGISTRO E INICIO DE SESIÓN
 // ============================================================================
 class RealAuthScreen extends ConsumerStatefulWidget {
   const RealAuthScreen({super.key});
@@ -1694,12 +174,20 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   final _confirmPassCtrl = TextEditingController();
+  final _inviteCtrl = TextEditingController();
   bool _submitting = false;
   String? _errorMsg;
 
   @override
   void initState() {
     super.initState();
+    if (AppConfig.isShared) {
+      final link = Uri.base.queryParameters;
+      _inviteCtrl.text = link['invite'] ?? '';
+      _emailCtrl.text = link['email'] ?? '';
+      _isRegisterMode = _inviteCtrl.text.isNotEmpty;
+      return;
+    }
     final users = CashStorageEngine.getRegisteredUsers();
     if (users.isEmpty) {
       // Si aún no hay ningún usuario creado en el dispositivo, abre directo en "Crear Cuenta"
@@ -1722,6 +210,28 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
     }
   }
 
+  Future<void> _authenticateOnServer(String email, String pass) async {
+    if (_isRegisterMode && _nameCtrl.text.trim().isEmpty) {
+      setState(() => _errorMsg = 'Ingresa tu nombre completo.');
+      return;
+    }
+    if (_isRegisterMode && pass != _confirmPassCtrl.text) {
+      setState(() => _errorMsg = 'Las contraseñas no coinciden.');
+      return;
+    }
+    final api = ref.read(apiClientProvider);
+    try {
+      final session = _isRegisterMode
+          ? await api.register(_nameCtrl.text.trim(), email, pass,
+              invitationToken: invitationTokenFrom(_inviteCtrl.text))
+          : await api.login(email, pass);
+      await session.save();
+      ref.read(authSessionProvider.notifier).state = session.user;
+    } on CashActionException catch (e) {
+      if (mounted) setState(() => _errorMsg = e.message);
+    }
+  }
+
   Future<void> _authenticate() async {
     setState(() => _errorMsg = null);
     final email = _emailCtrl.text.trim().toLowerCase();
@@ -1735,6 +245,8 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
       setState(() => _errorMsg = 'La contraseña debe tener al menos 8 caracteres.');
       return;
     }
+
+    if (AppConfig.isShared) return _authenticateOnServer(email, pass);
 
     final users = CashStorageEngine.getRegisteredUsers();
 
@@ -1795,7 +307,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
               padding: const EdgeInsets.all(24),
               child: Column(
                 children: [
-                  InstagramStoryLogoButton(size: 64, onTap: () {}),
+                  const CashLogo(size: 64),
                   const SizedBox(height: 12),
                   const Text('Cash',
                       style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
@@ -1886,6 +398,18 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                                 prefixIcon: Icon(Icons.verified_user_outlined),
                               ),
                             ),
+                            if (AppConfig.isShared) ...[
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: _inviteCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Invitación (opcional)',
+                                  helperText:
+                                      'Pega el enlace o código para unirte a un hogar.',
+                                  prefixIcon: Icon(Icons.group_add_outlined),
+                                ),
+                              ),
+                            ],
                           ],
                           if (_errorMsg != null) ...[
                             const SizedBox(height: 10),
@@ -1913,9 +437,11 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                             icon: Icon(_isRegisterMode
                                 ? Icons.check_circle_outline
                                 : Icons.login),
-                            label: Text(_isRegisterMode
-                                ? 'Registrarme y Empezar en \$0.00'
-                                : 'Iniciar Sesión'),
+                            label: Text(_submitting
+                                ? 'Conectando...'
+                                : _isRegisterMode
+                                    ? 'Crear cuenta'
+                                    : 'Iniciar Sesión'),
                           ),
                         ],
                       ),
@@ -1932,34 +458,61 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
 }
 
 // ============================================================================
-// SHELL PRINCIPAL DE 4 PESTAÑAS CON PERSISTENCIA REAL
+// SHELL PRINCIPAL DE 4 PESTAÑAS
 // ============================================================================
+/// Trae los cambios de las demás personas al abrir la app, al volver a ella y cada minuto.
+class HouseholdSync extends ConsumerStatefulWidget {
+  final Widget child;
+  const HouseholdSync({super.key, required this.child});
+  @override
+  ConsumerState<HouseholdSync> createState() => _HouseholdSyncState();
+}
+
+class _HouseholdSyncState extends ConsumerState<HouseholdSync>
+    with WidgetsBindingObserver {
+  Timer? _timer;
+
+  void _refresh() => ref.read(householdActionsProvider).refresh();
+
+  void _start() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) => _refresh());
+    _refresh();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (!AppConfig.isShared) return;
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _start();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _start();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _timer?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 class CompleteHomeShell extends ConsumerWidget {
   const CompleteHomeShell({super.key});
-
-  void _openStoryViewer(BuildContext context) {
-    Navigator.of(context).push(
-      PageRouteBuilder(
-        opaque: false,
-        pageBuilder: (_, __, ___) => const StoryViewerModal(),
-      ),
-    );
-  }
-
-  void _openSuperAdminStoryCreator(BuildContext context) {
-    showAdaptiveSheetOrDialog(
-      context: context,
-      child: _AdminCreateStoryTipForm(
-        onCreated: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text(
-                    '✓ Historia publicada y guardada permanentemente.')),
-          );
-        },
-      ),
-    );
-  }
 
   void _openInvoiceScanner(BuildContext context) {
     showAdaptiveSheetOrDialog(
@@ -1982,15 +535,13 @@ class CompleteHomeShell extends ConsumerWidget {
     final isDark = ref.watch(isDarkModeProvider);
     final isFamily = ref.watch(isFamilyModeProvider);
     final members = ref.watch(householdMembersProvider);
-    final stories = ref.watch(storiesProvider);
-    final unseenCount = stories.where((s) => !s.isSeen).length;
-    final isSuperAdmin = session?.isSuperAdmin ?? false;
+    final sync = ref.watch(syncStatusProvider);
 
     final pages = [
       const TodayDashboardView(),
       const WalletsAndCatalogsView(),
       const CopilotCardsAndGoalsView(),
-      const FamilyInvitationsAndPlansView(),
+      const FamilyView(),
     ];
 
     return LayoutBuilder(
@@ -2002,54 +553,15 @@ class CompleteHomeShell extends ConsumerWidget {
             titleSpacing: 12,
             title: Row(
               children: [
-                InstagramStoryLogoButton(
-                  size: 42,
-                  onTap: () => _openStoryViewer(context),
-                ),
+                const CashLogo(size: 42),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: GestureDetector(
-                    onTap: () => _openStoryViewer(context),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            const Text('Cash',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.bold, fontSize: 18)),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: unseenCount > 0
-                                      ? const Color(0xFFF43F5E).withOpacity(0.14)
-                                      : Theme.of(context)
-                                          .colorScheme
-                                          .primaryContainer,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  unseenCount > 0
-                                      ? '● $unseenCount Tips de 5s'
-                                      : 'Tips del Día (5s)',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: unseenCount > 0
-                                        ? const Color(0xFFE11D48)
-                                        : Theme.of(context)
-                                            .colorScheme
-                                            .onPrimaryContainer,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                        const Text('Cash',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 18)),
                         Text(
                           isFamily
                               ? '${session?.fullName} • Modo Familiar (${members.length} miembros)'
@@ -2060,30 +572,23 @@ class CompleteHomeShell extends ConsumerWidget {
                         ),
                       ],
                     ),
-                  ),
                 ),
               ],
             ),
             actions: [
+              if (AppConfig.isShared)
+                IconButton(
+                  tooltip: 'Actualizar',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: sync.loading
+                      ? null
+                      : ref.read(householdActionsProvider).refresh,
+                ),
               IconButton(
                 tooltip: 'Lector de Facturas XML (SRI)',
                 icon: const Icon(Icons.document_scanner_outlined),
                 onPressed: () => _openInvoiceScanner(context),
               ),
-              if (isSuperAdmin)
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.amber.shade700,
-                      foregroundColor: Colors.white,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: () => _openSuperAdminStoryCreator(context),
-                    icon: const Icon(Icons.admin_panel_settings, size: 16),
-                    label: const Text('+ Tip 5s', style: TextStyle(fontSize: 11)),
-                  ),
-                ),
               IconButton(
                 tooltip: isDark ? 'Modo Claro' : 'Modo Oscuro',
                 icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode),
@@ -2093,8 +598,11 @@ class CompleteHomeShell extends ConsumerWidget {
               IconButton(
                 tooltip: 'Cerrar sesión',
                 icon: const Icon(Icons.logout),
-                onPressed: () =>
-                    ref.read(authSessionProvider.notifier).state = null,
+                onPressed: () async {
+                  await ApiSession.clear();
+                  ref.read(navIndexProvider.notifier).state = 0;
+                  ref.read(authSessionProvider.notifier).state = null;
+                },
               ),
             ],
           ),
@@ -2125,7 +633,7 @@ class CompleteHomeShell extends ConsumerWidget {
                     NavigationRailDestination(
                       icon: Icon(Icons.group_add_outlined),
                       selectedIcon: Icon(Icons.group_add),
-                      label: Text('Familia & Planes USD'),
+                      label: Text('Familia'),
                     ),
                   ],
                 ),
@@ -2134,7 +642,30 @@ class CompleteHomeShell extends ConsumerWidget {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1050),
-                    child: pages[navIdx],
+                    child: Column(
+                      children: [
+                        if (sync.loading) const LinearProgressIndicator(),
+                        if (sync.error != null)
+                          MaterialBanner(
+                            content: Text(sync.error!),
+                            actions: [
+                              TextButton(
+                                onPressed:
+                                    ref.read(householdActionsProvider).refresh,
+                                child: const Text('Reintentar'),
+                              ),
+                            ],
+                          ),
+                        Expanded(
+                          child: AppConfig.isShared && !sync.loadedOnce
+                              ? Center(
+                                  child: Text(sync.error == null
+                                      ? 'Cargando los datos de tu hogar...'
+                                      : 'Todavía no se cargaron tus datos.'))
+                              : pages[navIdx],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -2156,10 +687,12 @@ class CompleteHomeShell extends ConsumerWidget {
                         icon: Icon(Icons.insights_outlined), label: 'Copiloto'),
                     NavigationDestination(
                         icon: Icon(Icons.group_add_outlined),
-                        label: 'Familia & Plan'),
+                        label: 'Familia'),
                   ],
                 ),
-          floatingActionButton: FloatingActionButton.extended(
+          floatingActionButton: AppConfig.isShared && !sync.loadedOnce
+              ? null
+              : FloatingActionButton.extended(
             onPressed: () => _openManualForm(context),
             icon: const Icon(Icons.add),
             label: const Text('Registrar'),
@@ -2171,7 +704,7 @@ class CompleteHomeShell extends ConsumerWidget {
 }
 
 // ============================================================================
-// LECTOR REAL DE FACTURAS ELECTRÓNICAS XML (SRI ECUADOR) Y FACTURA MANUAL
+// LECTOR DE FACTURAS ELECTRÓNICAS XML (SRI ECUADOR) Y FACTURA MANUAL
 // ============================================================================
 class RealInvoiceScannerModal extends ConsumerStatefulWidget {
   const RealInvoiceScannerModal({super.key});
@@ -2187,22 +720,15 @@ class _RealInvoiceScannerModalState
   final _totalCtrl = TextEditingController();
   String? _selectedAccount;
   String? _selectedCategory;
+  double? _iva;
 
   void _parseSriXml(String xmlContent) {
-    final razonMatch =
-        RegExp(r'<razonSocial>(.*?)</razonSocial>', caseSensitive: false)
-            .firstMatch(xmlContent);
-    final importeMatch =
-        RegExp(r'<importeTotal>(.*?)</importeTotal>', caseSensitive: false)
-            .firstMatch(xmlContent);
-
-    setState(() {
-      if (razonMatch != null) {
-        _merchantCtrl.text = razonMatch.group(1)!.trim();
-      }
-      if (importeMatch != null) {
-        final total = double.tryParse(importeMatch.group(1)!.trim());
-        if (total != null) _totalCtrl.text = total.toStringAsFixed(2);
+    final invoice = SriInvoice.parse(xmlContent);
+        setState(() {
+      _iva = invoice.iva;
+      if (invoice.merchant != null) _merchantCtrl.text = invoice.merchant!;
+      if (invoice.total != null) {
+        _totalCtrl.text = invoice.total!.toStringAsFixed(2);
       }
     });
   }
@@ -2213,11 +739,8 @@ class _RealInvoiceScannerModalState
     final accounts = ref.watch(accountsProvider);
     final categories =
         ref.watch(categoriesProvider).where((c) => c.type == 2).toList();
-    final members = ref.watch(householdMembersProvider);
 
     final total = parseAmount(_totalCtrl.text) ?? 0.0;
-    final subTotal = total / 1.15;
-    final iva15 = total - subTotal;
 
     if (_selectedAccount == null ||
         !accounts.any((a) => a.name == _selectedAccount)) {
@@ -2313,6 +836,7 @@ class _RealInvoiceScannerModalState
             onChanged: (v) => setState(() => _selectedCategory = v),
           ),
         const SizedBox(height: 14),
+        if (_iva != null)
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -2320,7 +844,7 @@ class _RealInvoiceScannerModalState
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
-            'Desglose IVA (15%): Subtotal \$${subTotal.toStringAsFixed(2)} USD  +  IVA \$${iva15.toStringAsFixed(2)} USD',
+            'IVA según el XML: \$${_iva!.toStringAsFixed(2)} USD',
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
           ),
         ),
@@ -2338,53 +862,32 @@ class _RealInvoiceScannerModalState
             const SizedBox(width: 12),
             Expanded(
               flex: 2,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
+              child: SaveButton(
+                label: 'Guardar factura',
                 onPressed: () async {
                   if (total <= 0 ||
                       _selectedAccount == null ||
                       _selectedCategory == null ||
                       user == null) return;
-
                   final merchant = _merchantCtrl.text.trim().isEmpty
                       ? 'Factura Electrónica'
                       : _merchantCtrl.text.trim();
-
-                  final newTx = TxItem(
-                    id: DateTime.now().millisecondsSinceEpoch.toString(),
-                    description:
-                        '$merchant (IVA: \$${iva15.toStringAsFixed(2)})',
-                    amount: total,
-                    type: 2,
-                    categoryName: _selectedCategory!,
-                    accountName: _selectedAccount!,
-                    memberName: members.isNotEmpty
-                        ? members.first.name
-                        : user.fullName,
+                  final saved = await runAction(
+                    context,
+                    () => ref.read(householdActionsProvider).addMovement(TxItem(
+                          id: newLocalId(),
+                          description: _iva == null
+                              ? merchant
+                              : '$merchant (IVA: \$${_iva!.toStringAsFixed(2)})',
+                          amount: total,
+                          type: 2,
+                          categoryName: _selectedCategory!,
+                          accountName: _selectedAccount!,
+                          memberName: user.fullName,
+                        )),
                   );
-
-                  final updatedTx = [
-                    newTx,
-                    ...ref.read(transactionsListProvider)
-                  ];
-                  ref.read(transactionsListProvider.notifier).state = updatedTx;
-                  await CashStorageEngine.saveTransactions(
-                      user.email, updatedTx);
-
-                  final updatedAcc = accounts.map((acc) {
-                    if (acc.name == _selectedAccount) {
-                      return acc.copyWith(balance: acc.balance - total);
-                    }
-                    return acc;
-                  }).toList();
-                  ref.read(accountsProvider.notifier).state = updatedAcc;
-                  await CashStorageEngine.saveAccounts(user.email, updatedAcc);
-
-                  if (context.mounted) Navigator.pop(context);
+                  if (saved && context.mounted) Navigator.pop(context);
                 },
-                icon: const Icon(Icons.check, size: 18),
-                label: const Text('Guardar Factura Real'),
               ),
             ),
           ],
@@ -2395,7 +898,7 @@ class _RealInvoiceScannerModalState
 }
 
 // ============================================================================
-// PESTAÑA 1: "HOY" (DATOS REALES DEL USUARIO + OPCIÓN DE BORRAR MOVIMIENTOS)
+// PESTAÑA 1: "HOY" (RESUMEN Y MOVIMIENTOS)
 // ============================================================================
 class TodayDashboardView extends ConsumerStatefulWidget {
   const TodayDashboardView({super.key});
@@ -2406,13 +909,13 @@ class TodayDashboardView extends ConsumerStatefulWidget {
 class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
   final _magicInputCtrl = TextEditingController();
   String? _selectedAuthor;
+  bool _savingQuick = false;
 
   Future<void> _executeMagicInput(String rawInput) async {
     final user = ref.read(authSessionProvider);
     if (user == null) return;
     final accounts = ref.read(accountsProvider);
     final categories = ref.read(categoriesProvider);
-    final members = ref.read(householdMembersProvider);
     final parsed = SmartInputParser.parse(rawInput, accounts, categories);
 
     if (parsed == null) {
@@ -2425,77 +928,29 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
       return;
     }
 
-    final author = _selectedAuthor ??
-        (members.isNotEmpty ? members.first.name : user.fullName);
-    final txList = ref.read(transactionsListProvider);
-    final updatedTx = [
-      TxItem(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        description: parsed.description,
-        amount: parsed.amount,
-        type: parsed.type,
-        categoryName: parsed.category,
-        accountName: parsed.accountName,
-        memberName: author,
-      ),
-      ...txList,
-    ];
-    ref.read(transactionsListProvider.notifier).state = updatedTx;
-    await CashStorageEngine.saveTransactions(user.email, updatedTx);
-
-    final updatedAcc = accounts.map((acc) {
-      if (acc.name == parsed.accountName) {
-        final delta = parsed.type == 1 ? parsed.amount : -parsed.amount;
-        return acc.copyWith(balance: acc.balance + delta);
-      }
-      return acc;
-    }).toList();
-    ref.read(accountsProvider.notifier).state = updatedAcc;
-    await CashStorageEngine.saveAccounts(user.email, updatedAcc);
-
-    _magicInputCtrl.clear();
+    if (_savingQuick) return;
+    setState(() => _savingQuick = true);
+    final saved = await runAction(
+      context,
+      () => ref.read(householdActionsProvider).addMovement(TxItem(
+            id: newLocalId(),
+            description: parsed.description,
+            amount: parsed.amount,
+            type: parsed.type,
+            categoryName: parsed.category,
+            accountName: parsed.accountName,
+            memberName: _selectedAuthor ?? user.fullName,
+          )),
+    );
+    if (!mounted) return;
+    setState(() => _savingQuick = false);
+    if (saved) _magicInputCtrl.clear();
   }
 
   Future<void> _deleteTransactionAndRevertBalance(TxItem tx) async {
-    final user = ref.read(authSessionProvider);
-    if (user == null) return;
-
-    final updatedTx = ref
-        .read(transactionsListProvider)
-        .where((item) => item.id != tx.id)
-        .toList();
-    ref.read(transactionsListProvider.notifier).state = updatedTx;
-    await CashStorageEngine.saveTransactions(user.email, updatedTx);
-
-    final updatedAcc =
-        applyMovement(ref.read(accountsProvider), tx, revert: true);
-    ref.read(accountsProvider.notifier).state = updatedAcc;
-    await CashStorageEngine.saveAccounts(user.email, updatedAcc);
-
-    // Si pagaba un pago fijo o una cuota, vuelve a quedar pendiente.
-    if (tx.billId != null) {
-      final month = RecurringBillModel.monthKey(tx.date);
-      final updatedBills = ref
-          .read(recurringBillsProvider)
-          .map((b) => b.id == tx.billId && b.paidMonth == month
-              ? b.withPaidMonth(null)
-              : b)
-          .toList();
-      ref.read(recurringBillsProvider.notifier).state = updatedBills;
-      await CashStorageEngine.saveBills(user.email, updatedBills);
-    }
-    if (tx.installmentId != null) {
-      final updatedInstallments = ref
-          .read(installmentsProvider)
-          .map((i) => i.id == tx.installmentId && i.paidMonths > 0
-              ? i.copyWith(paidMonths: i.paidMonths - 1)
-              : i)
-          .toList();
-      ref.read(installmentsProvider.notifier).state = updatedInstallments;
-      await CashStorageEngine.saveInstallments(user.email, updatedInstallments);
-    }
-
-    if (mounted) {
+    final deleted = await runAction(
+        context, () => ref.read(householdActionsProvider).deleteMovement(tx));
+    if (deleted && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
             content: Text('Movimiento eliminado y saldo actualizado.')),
@@ -2564,7 +1019,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       children: [
-        // 1. TARJETA PRINCIPAL DE DISPONIBLE DIARIO Y SALDOS REALES
+        // 1. TARJETA PRINCIPAL DE DISPONIBLE DIARIO Y SALDOS
         Card(
           elevation: 0,
           color: Theme.of(context).colorScheme.primaryContainer,
@@ -2702,7 +1157,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (isFamily && members.isNotEmpty)
+                        if (!AppConfig.isShared && isFamily && members.isNotEmpty)
                           DropdownButton<String>(
                             value: _selectedAuthor,
                             underline: const SizedBox.shrink(),
@@ -2749,8 +1204,9 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                     ),
                     const SizedBox(width: 8),
                     FilledButton(
-                      onPressed: () =>
-                          _executeMagicInput(_magicInputCtrl.text),
+                      onPressed: _savingQuick
+                          ? null
+                          : () => _executeMagicInput(_magicInputCtrl.text),
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 14),
@@ -2765,11 +1221,11 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
         ),
         const SizedBox(height: 18),
 
-        // 3. HISTORIAL DE MOVIMIENTOS REALES DEL USUARIO
+        // 3. HISTORIAL DE MOVIMIENTOS
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('Mis Movimientos Reales',
+            const Text('Movimientos',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             Text('${filteredTx.length} registros',
                 style: const TextStyle(fontSize: 12, color: Colors.grey)),
@@ -3033,7 +1489,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    tooltip: 'Editar nombre o saldo de la cuenta',
+                    tooltip: 'Editar cuenta',
                     icon: const Icon(Icons.edit_outlined, color: Colors.teal),
                     onPressed: () => _openAccountForm(context,
                         defaultType: a.type, existing: a),
@@ -3043,14 +1499,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                     icon: const Icon(Icons.delete_outline, color: Colors.red),
                     onPressed: accounts.length <= 1 || user == null
                         ? null
-                        : () async {
-                            final updated = accounts
-                                .where((item) => item.id != a.id)
-                                .toList();
-                            ref.read(accountsProvider.notifier).state = updated;
-                            await CashStorageEngine.saveAccounts(
-                                user.email, updated);
-                          },
+                        : () => runAction(context, () => ref.read(householdActionsProvider).deleteAccount(a)),
                   ),
                 ],
               ),
@@ -3108,35 +1557,8 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                             title: 'Pagar ${b.title}',
                             amount: b.amount,
                             suggestedCategory: b.category,
-                            onPay: (user, account, category, amount) async {
-                              final date = DateTime.now();
-                              final updated = ref
-                                  .read(recurringBillsProvider)
-                                  .map((item) => item.id == b.id
-                                      ? item.withPaidMonth(
-                                          RecurringBillModel.monthKey(date))
-                                      : item)
-                                  .toList();
-                              ref.read(recurringBillsProvider.notifier).state =
-                                  updated;
-                              await CashStorageEngine.saveBills(
-                                  user.email, updated);
-                              await recordMovement(
-                                ref,
-                                user,
-                                TxItem(
-                                  id: date.millisecondsSinceEpoch.toString(),
-                                  description: b.title,
-                                  amount: amount,
-                                  type: 2,
-                                  categoryName: category,
-                                  accountName: account,
-                                  memberName: user.fullName,
-                                  date: date,
-                                  billId: b.id,
-                                ),
-                              );
-                            },
+                            onPay: (account, category, amount) =>
+                                ref.read(householdActionsProvider).payBill(b, account, category, amount),
                           ),
                         ),
                         child: const Text('Pagar'),
@@ -3144,14 +1566,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                     IconButton(
                       icon: const Icon(Icons.delete_outline,
                           size: 18, color: Colors.red),
-                      onPressed: () async {
-                        if (user == null) return;
-                        final updated =
-                            bills.where((item) => item.id != b.id).toList();
-                        ref.read(recurringBillsProvider.notifier).state =
-                            updated;
-                        await CashStorageEngine.saveBills(user.email, updated);
-                      },
+                      onPressed: () => runAction(context, () => ref.read(householdActionsProvider).deleteBill(b)),
                     ),
                   ],
                 ),
@@ -3216,14 +1631,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                 icon: const Icon(Icons.delete_outline, color: Colors.red),
                 onPressed: expenseCats.length <= 1 || user == null
                     ? null
-                    : () async {
-                        final updated = categories
-                            .where((item) => item.id != c.id)
-                            .toList();
-                        ref.read(categoriesProvider.notifier).state = updated;
-                        await CashStorageEngine.saveCategories(
-                            user.email, updated);
-                      },
+                    : () => runAction(context, () => ref.read(householdActionsProvider).deleteCategory(c)),
               ),
             ),
           );
@@ -3261,14 +1669,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                   icon: const Icon(Icons.delete_outline, color: Colors.red),
                   onPressed: incomeCats.length <= 1 || user == null
                       ? null
-                      : () async {
-                          final updated = categories
-                              .where((item) => item.id != c.id)
-                              .toList();
-                          ref.read(categoriesProvider.notifier).state = updated;
-                          await CashStorageEngine.saveCategories(
-                              user.email, updated);
-                        },
+                      : () => runAction(context, () => ref.read(householdActionsProvider).deleteCategory(c)),
                 ),
               ),
             )),
@@ -3291,7 +1692,8 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _balanceCtrl;
   late String _selectedType;
-  String? _nameError;
+  late final String _initialBalance;
+  String? _balanceError;
 
   @override
   void initState() {
@@ -3302,6 +1704,7 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
         text: widget.existing != null
             ? widget.existing!.balance.toStringAsFixed(2)
             : '0.00');
+    _initialBalance = _balanceCtrl.text;
   }
 
   @override
@@ -3338,7 +1741,6 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
         TextField(
           controller: _nameCtrl,
           decoration: InputDecoration(
-            errorText: _nameError,
             labelText: isDigital
                 ? 'Nombre de la Billetera Digital'
                 : 'Nombre de la Cuenta',
@@ -3351,9 +1753,10 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
         TextField(
           controller: _balanceCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
+            errorText: _balanceError,
             labelText: 'Saldo Disponible Actual (USD)',
-            prefixIcon: Icon(Icons.attach_money),
+            prefixIcon: const Icon(Icons.attach_money),
           ),
         ),
         const SizedBox(height: 22),
@@ -3370,57 +1773,32 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
             const SizedBox(width: 12),
             Expanded(
               flex: 2,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
+              child: SaveButton(
+                label: 'Guardar',
                 onPressed: () async {
-                  if (_nameCtrl.text.trim().isEmpty || user == null) return;
-                  final bal = parseAmount(_balanceCtrl.text) ??
-                      0.0;
-                  final current = ref.read(accountsProvider);
                   final name = _nameCtrl.text.trim();
-                  if (current.any((a) =>
-                      a.id != widget.existing?.id &&
-                      a.name.toLowerCase() == name.toLowerCase())) {
-                    setState(() => _nameError = 'Ya tienes una cuenta con ese nombre.');
+                  final balance = parseAmount(_balanceCtrl.text);
+                  if (name.isEmpty || user == null) return;
+                  if (balance == null) {
+                    setState(() => _balanceError = 'Escribe un saldo válido.');
                     return;
                   }
-                  List<AccountModel> updated;
-
-                  if (widget.existing != null) {
-                    updated = current
-                        .map((a) => a.id == widget.existing!.id
-                            ? a.copyWith(
-                                name: _nameCtrl.text.trim(),
-                                type: _selectedType,
-                                balance: bal)
-                            : a)
-                        .toList();
-                  } else {
-                    updated = [
-                      ...current,
-                      AccountModel(
-                        id: DateTime.now().millisecondsSinceEpoch.toString(),
-                        name: _nameCtrl.text.trim(),
-                        type: _selectedType,
-                        balance: bal,
-                      ),
-                    ];
-                  }
-
-                  ref.read(accountsProvider.notifier).state = updated;
-                  await CashStorageEngine.saveAccounts(user.email, updated);
-                  final oldName = widget.existing?.name;
-                  if (oldName != null && oldName != name) {
-                    final renamed = renameAccountInTransactions(
-                        ref.read(transactionsListProvider), oldName, name);
-                    ref.read(transactionsListProvider.notifier).state = renamed;
-                    await CashStorageEngine.saveTransactions(
-                        user.email, renamed);
-                  }
-                  if (context.mounted) Navigator.pop(context);
+                  final existing = widget.existing;
+                  final actions = ref.read(householdActionsProvider);
+                  final saved = await runAction(
+                    context,
+                    () => existing == null
+                        ? actions.addAccount(name, _selectedType, balance)
+                        : actions.updateAccount(
+                            existing,
+                            name,
+                            _selectedType,
+                            _balanceCtrl.text == _initialBalance
+                                ? null
+                                : balance),
+                  );
+                  if (saved && context.mounted) Navigator.pop(context);
                 },
-                child: const Text('Guardar'),
               ),
             ),
           ],
@@ -3441,10 +1819,18 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
   final _titleCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
   final _dueDayCtrl = TextEditingController(text: '10');
+  String? _category;
 
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authSessionProvider);
+    final categories =
+        ref.watch(categoriesProvider).where((c) => c.type == 2).toList();
+    _category ??= (categories
+                .where((c) => c.name.startsWith('Servicios'))
+                .firstOrNull ??
+            categories.firstOrNull)
+        ?.name;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -3477,6 +1863,19 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
             prefixIcon: Icon(Icons.calendar_today),
           ),
         ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _category,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Categoría'),
+          items: categories
+              .map((c) => DropdownMenuItem(
+                    value: c.name,
+                    child: Text(c.name, overflow: TextOverflow.ellipsis),
+                  ))
+              .toList(),
+          onChanged: (v) => setState(() => _category = v),
+        ),
         const SizedBox(height: 22),
         Row(
           children: [
@@ -3491,33 +1890,27 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
             const SizedBox(width: 12),
             Expanded(
               flex: 2,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
+              child: SaveButton(
+                label: 'Guardar Pago Fijo',
                 onPressed: () async {
-                  final amt =
-                      parseAmount(_amountCtrl.text) ??
-                          0.0;
+                  final amt = parseAmount(_amountCtrl.text) ?? 0.0;
                   final day = (int.tryParse(_dueDayCtrl.text) ?? 10).clamp(1, 31);
                   if (_titleCtrl.text.trim().isEmpty ||
                       amt <= 0 ||
+                      _category == null ||
                       user == null) return;
-
-                  final updated = [
-                    ...ref.read(recurringBillsProvider),
-                    RecurringBillModel(
-                      id: DateTime.now().millisecondsSinceEpoch.toString(),
-                      title: _titleCtrl.text.trim(),
-                      category: 'Servicios Básicos',
-                      amount: amt,
-                      dueDay: day,
-                    ),
-                  ];
-                  ref.read(recurringBillsProvider.notifier).state = updated;
-                  await CashStorageEngine.saveBills(user.email, updated);
-                  if (context.mounted) Navigator.pop(context);
+                  final saved = await runAction(
+                    context,
+                    () => ref.read(householdActionsProvider).addBill(RecurringBillModel(
+                          id: newLocalId(),
+                          title: _titleCtrl.text.trim(),
+                          category: _category!,
+                          amount: amt,
+                          dueDay: day,
+                        )),
+                  );
+                  if (saved && context.mounted) Navigator.pop(context);
                 },
-                child: const Text('Guardar Pago Fijo'),
               ),
             ),
           ],
@@ -3536,7 +1929,6 @@ class _AddCategoryForm extends ConsumerStatefulWidget {
 }
 
 class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
-  String? _nameError;
   final _nameCtrl = TextEditingController();
   late final TextEditingController _budgetCtrl;
   late int _selectedType;
@@ -3575,7 +1967,6 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
         TextField(
           controller: _nameCtrl,
           decoration: InputDecoration(
-            errorText: _nameError,
             labelText: _selectedType == 2
                 ? 'Nombre del Rubro de Gasto'
                 : 'Nombre del Rubro de Ingreso',
@@ -3619,35 +2010,25 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
             const SizedBox(width: 12),
             Expanded(
               flex: 2,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
+              child: SaveButton(
+                label: 'Guardar Rubro',
                 onPressed: () async {
-                  if (_nameCtrl.text.trim().isEmpty || user == null) return;
                   final name = _nameCtrl.text.trim();
-                  if (ref.read(categoriesProvider).any(
-                      (c) => c.name.toLowerCase() == name.toLowerCase())) {
-                    setState(() => _nameError = 'Ya tienes un rubro con ese nombre.');
-                    return;
-                  }
-                  final budget = _selectedType == 2
-                      ? (parseAmount(_budgetCtrl.text) ?? 0.0)
-                      : 0.0;
-                  final updated = [
-                    ...ref.read(categoriesProvider),
-                    CategoryModel(
-                      id: DateTime.now().millisecondsSinceEpoch.toString(),
-                      name: _nameCtrl.text.trim(),
-                      type: _selectedType,
-                      monthlyBudget: budget,
-                      bucket503020: _selectedBucket,
-                    ),
-                  ];
-                  ref.read(categoriesProvider.notifier).state = updated;
-                  await CashStorageEngine.saveCategories(user.email, updated);
-                  if (context.mounted) Navigator.pop(context);
+                  if (name.isEmpty || user == null) return;
+                  final saved = await runAction(
+                    context,
+                    () => ref.read(householdActionsProvider).addCategory(CategoryModel(
+                          id: newLocalId(),
+                          name: name,
+                          type: _selectedType,
+                          monthlyBudget: _selectedType == 2
+                              ? (parseAmount(_budgetCtrl.text) ?? 0.0)
+                              : 0.0,
+                          bucket503020: _selectedBucket,
+                        )),
+                  );
+                  if (saved && context.mounted) Navigator.pop(context);
                 },
-                child: const Text('Guardar Rubro'),
               ),
             ),
           ],
@@ -3658,7 +2039,7 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
 }
 
 // ============================================================================
-// PESTAÑA 3: DIFERIDOS DE TARJETAS, METAS DE AHORRO Y COPILOTO 50/30/20 (CRUD REAL)
+// PESTAÑA 3: DIFERIDOS DE TARJETAS, METAS DE AHORRO Y COPILOTO 50/30/20
 // ============================================================================
 class CopilotCardsAndGoalsView extends ConsumerWidget {
   const CopilotCardsAndGoalsView({super.key});
@@ -3679,7 +2060,6 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authSessionProvider);
     final subTab = ref.watch(copilotSubTabProvider);
     final installments = ref.watch(installmentsProvider);
     final goals = ref.watch(savingsGoalsProvider);
@@ -3737,7 +2117,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
         ),
         const SizedBox(height: 18),
 
-        // SUB-VISTA 0: TARJETAS DE CRÉDITO Y DIFERIDOS REALES
+        // SUB-VISTA 0: TARJETAS DE CRÉDITO Y DIFERIDOS
         if (subTab == 0) ...[
           Wrap(
             spacing: 10,
@@ -3787,16 +2167,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                         IconButton(
                           icon: const Icon(Icons.delete_outline,
                               size: 18, color: Colors.red),
-                          onPressed: () async {
-                            if (user == null) return;
-                            final updated = installments
-                                .where((i) => i.id != inst.id)
-                                .toList();
-                            ref.read(installmentsProvider.notifier).state =
-                                updated;
-                            await CashStorageEngine.saveInstallments(
-                                user.email, updated);
-                          },
+                          onPressed: () => runAction(context, () => ref.read(householdActionsProvider).deleteInstallment(inst)),
                         ),
                       ],
                     ),
@@ -3813,7 +2184,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                         Chip(
                           visualDensity: VisualDensity.compact,
                           label: Text(
-                              'Cuota: ${currency.format(inst.monthlyQuota)}/mes',
+                              'Cuota: ${currency.format(inst.nextQuota > 0 ? inst.nextQuota : inst.monthlyQuota)}/mes',
                               style: const TextStyle(fontSize: 11)),
                         ),
                       ],
@@ -3840,36 +2211,8 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                                     'Pagar cuota ${inst.paidMonths + 1}/${inst.totalMonths}',
                                 amount: inst.nextQuota,
                                 amountIsFixed: true,
-                                onPay: (user, account, category, amount) async {
-                                  final updated = ref
-                                      .read(installmentsProvider)
-                                      .map((item) => item.id == inst.id
-                                          ? item.copyWith(
-                                              paidMonths: item.paidMonths + 1)
-                                          : item)
-                                      .toList();
-                                  ref.read(installmentsProvider.notifier).state =
-                                      updated;
-                                  await CashStorageEngine.saveInstallments(
-                                      user.email, updated);
-                                  await recordMovement(
-                                    ref,
-                                    user,
-                                    TxItem(
-                                      id: DateTime.now()
-                                          .millisecondsSinceEpoch
-                                          .toString(),
-                                      description:
-                                          '${inst.description} (cuota ${inst.paidMonths + 1}/${inst.totalMonths})',
-                                      amount: amount,
-                                      type: 2,
-                                      categoryName: category,
-                                      accountName: account,
-                                      memberName: user.fullName,
-                                      installmentId: inst.id,
-                                    ),
-                                  );
-                                },
+                                onPay: (account, category, amount) =>
+                                    ref.read(householdActionsProvider).payInstallment(inst, account, category),
                               ),
                             ),
                             child: const Text('Registrar Cuota Pagada'),
@@ -3883,7 +2226,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
           }),
         ],
 
-        // SUB-VISTA 1: METAS DE AHORRO REALES
+        // SUB-VISTA 1: METAS DE AHORRO
         if (subTab == 1) ...[
           Wrap(
             spacing: 10,
@@ -3937,15 +2280,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                         IconButton(
                           icon: const Icon(Icons.delete_outline,
                               size: 18, color: Colors.red),
-                          onPressed: () async {
-                            if (user == null) return;
-                            final updated =
-                                goals.where((i) => i.id != g.id).toList();
-                            ref.read(savingsGoalsProvider.notifier).state =
-                                updated;
-                            await CashStorageEngine.saveGoals(
-                                user.email, updated);
-                          },
+                          onPressed: () => runAction(context, () => ref.read(householdActionsProvider).deleteGoal(g)),
                         ),
                       ],
                     ),
@@ -4177,39 +2512,31 @@ class _AddInstallmentFormState extends ConsumerState<_AddInstallmentForm> {
             const SizedBox(width: 12),
             Expanded(
               flex: 2,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
+              child: SaveButton(
+                label: 'Guardar Diferido',
                 onPressed: () async {
-                  final total = parseAmount(_totalCtrl.text) ??
-                      0.0;
+                  final total = parseAmount(_totalCtrl.text) ?? 0.0;
                   final months = int.tryParse(_monthsCtrl.text) ?? 12;
                   if (_cardCtrl.text.trim().isEmpty ||
                       _descCtrl.text.trim().isEmpty ||
                       total <= 0 ||
                       months < 1 ||
                       user == null) return;
-
-                  final updated = [
-                    ...ref.read(installmentsProvider),
-                    CreditInstallmentModel(
-                      id: DateTime.now().millisecondsSinceEpoch.toString(),
-                      cardName: _cardCtrl.text.trim(),
-                      description: _descCtrl.text.trim(),
-                      totalAmount: total,
-                      totalMonths: months,
-                      paidMonths: 0,
-                      cutOffDay:
-                          (int.tryParse(_cutOffCtrl.text) ?? 15).clamp(1, 31),
-                      paymentDueDay:
-                          (int.tryParse(_dueDayCtrl.text) ?? 2).clamp(1, 31),
-                    ),
-                  ];
-                  ref.read(installmentsProvider.notifier).state = updated;
-                  await CashStorageEngine.saveInstallments(user.email, updated);
-                  if (context.mounted) Navigator.pop(context);
+                  final saved = await runAction(
+                    context,
+                    () => ref.read(householdActionsProvider).addInstallment(CreditInstallmentModel(
+                          id: newLocalId(),
+                          cardName: _cardCtrl.text.trim(),
+                          description: _descCtrl.text.trim(),
+                          totalAmount: total,
+                          totalMonths: months,
+                          paidMonths: 0,
+                          cutOffDay: (int.tryParse(_cutOffCtrl.text) ?? 15).clamp(1, 31),
+                          paymentDueDay: (int.tryParse(_dueDayCtrl.text) ?? 2).clamp(1, 31),
+                        )),
+                  );
+                  if (saved && context.mounted) Navigator.pop(context);
                 },
-                child: const Text('Guardar Diferido'),
               ),
             ),
           ],
@@ -4229,7 +2556,7 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
   final _titleCtrl = TextEditingController();
   final _targetCtrl = TextEditingController();
   final _initialCtrl = TextEditingController(text: '0');
-  final _deadlineCtrl = TextEditingController(text: 'Dic 2026');
+  DateTime _deadline = DateTime.now().add(const Duration(days: 180));
 
   @override
   Widget build(BuildContext context) {
@@ -4267,12 +2594,18 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
           ),
         ),
         const SizedBox(height: 12),
-        TextField(
-          controller: _deadlineCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Fecha Meta (Ej. Dic 2026)',
-            prefixIcon: Icon(Icons.event),
-          ),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: _deadline,
+              firstDate: DateTime.now(),
+              lastDate: DateTime.now().add(const Duration(days: 365 * 40)),
+            );
+            if (picked != null) setState(() => _deadline = picked);
+          },
+          icon: const Icon(Icons.event),
+          label: Text('Fecha meta: ${DateFormat('dd/MM/yyyy').format(_deadline)}'),
         ),
         const SizedBox(height: 20),
         Row(
@@ -4288,33 +2621,25 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
             const SizedBox(width: 12),
             Expanded(
               flex: 2,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
+              child: SaveButton(
+                label: 'Guardar Meta',
                 onPressed: () async {
-                  final target = parseAmount(_targetCtrl.text) ??
-                      0.0;
-                  final current = parseAmount(_initialCtrl.text) ??
-                      0.0;
+                  final target = parseAmount(_targetCtrl.text) ?? 0.0;
                   if (_titleCtrl.text.trim().isEmpty ||
                       target <= 0 ||
                       user == null) return;
-
-                  final updated = [
-                    ...ref.read(savingsGoalsProvider),
-                    SavingsGoalModel(
-                      id: DateTime.now().millisecondsSinceEpoch.toString(),
-                      title: _titleCtrl.text.trim(),
-                      targetAmount: target,
-                      currentAmount: current,
-                      deadline: _deadlineCtrl.text.trim(),
-                    ),
-                  ];
-                  ref.read(savingsGoalsProvider.notifier).state = updated;
-                  await CashStorageEngine.saveGoals(user.email, updated);
-                  if (context.mounted) Navigator.pop(context);
+                  final saved = await runAction(
+                    context,
+                    () => ref.read(householdActionsProvider).addGoal(SavingsGoalModel(
+                          id: newLocalId(),
+                          title: _titleCtrl.text.trim(),
+                          targetAmount: target,
+                          currentAmount: parseAmount(_initialCtrl.text) ?? 0.0,
+                          deadline: DateFormat('dd/MM/yyyy').format(_deadline),
+                        )),
+                  );
+                  if (saved && context.mounted) Navigator.pop(context);
                 },
-                child: const Text('Guardar Meta'),
               ),
             ),
           ],
@@ -4330,8 +2655,7 @@ class PayFromAccountForm extends ConsumerStatefulWidget {
   final double amount;
   final bool amountIsFixed;
   final String? suggestedCategory;
-  final Future<void> Function(
-          RegisteredUser user, String account, String category, double amount)
+  final Future<void> Function(String account, String category, double amount)
       onPay;
 
   const PayFromAccountForm({
@@ -4371,8 +2695,11 @@ class _PayFromAccountFormState extends ConsumerState<PayFromAccountForm> {
         amount == null ||
         amount <= 0) return;
     setState(() => _saving = true);
-    await widget.onPay(user, _account!, _category!, amount);
-    if (mounted) Navigator.pop(context);
+    final saved = await runAction(
+        context, () => widget.onPay(_account!, _category!, amount));
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (saved) Navigator.pop(context);
   }
 
   @override
@@ -4463,15 +2790,11 @@ class _GoalContributionFormState extends ConsumerState<_GoalContributionForm> {
     final user = ref.read(authSessionProvider);
     final amount = parseAmount(_amountCtrl.text) ?? 0.0;
     if (user == null || amount <= 0) return;
-    final updated = ref
-        .read(savingsGoalsProvider)
-        .map((g) => g.id == widget.goal.id
-            ? g.copyWith(currentAmount: g.currentAmount + amount)
-            : g)
-        .toList();
-    ref.read(savingsGoalsProvider.notifier).state = updated;
-    await CashStorageEngine.saveGoals(user.email, updated);
-    if (mounted) Navigator.pop(context);
+    final saved = await runAction(
+        context,
+        () => ref.read(householdActionsProvider)
+            .contributeToGoal(widget.goal, amount));
+    if (saved && mounted) Navigator.pop(context);
   }
 
   @override
@@ -4494,7 +2817,7 @@ class _GoalContributionFormState extends ConsumerState<_GoalContributionForm> {
             ),
           ),
           const SizedBox(height: 22),
-          FilledButton(onPressed: _save, child: const Text('Guardar abono')),
+          SaveButton(onPressed: _save, label: 'Guardar abono'),
         ],
       );
 }
@@ -4542,127 +2865,59 @@ class _RuleBar extends StatelessWidget {
 }
 
 // ============================================================================
-// PESTAÑA 4: FAMILIA, INVITACIONES CON ENLACE REAL Y 3 PLANES EN USD
+// PESTAÑA 4: FAMILIA
 // ============================================================================
-class FamilyInvitationsAndPlansView extends ConsumerStatefulWidget {
-  const FamilyInvitationsAndPlansView({super.key});
+class FamilyView extends ConsumerStatefulWidget {
+  const FamilyView({super.key});
 
   @override
-  ConsumerState<FamilyInvitationsAndPlansView> createState() =>
-      _FamilyInvitationsAndPlansViewState();
+  ConsumerState<FamilyView> createState() =>
+      _FamilyViewState();
 }
 
-class _FamilyInvitationsAndPlansViewState
-    extends ConsumerState<FamilyInvitationsAndPlansView> {
+class _FamilyViewState
+    extends ConsumerState<FamilyView> {
   final _inviteNameCtrl = TextEditingController();
   final _inviteEmailCtrl = TextEditingController();
 
-  Future<void> _sendEmailInvitation() async {
-    final user = ref.read(authSessionProvider);
-    if (user == null) return;
-
+  Future<void> _addPerson() async {
     final name = _inviteNameCtrl.text.trim();
     final email = _inviteEmailCtrl.text.trim().toLowerCase();
-    if (name.isEmpty || email.isEmpty || !email.contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text(
-                'Ingresa el nombre y un correo electrónico válido del familiar.')),
-      );
+    if (name.isEmpty || (AppConfig.isShared && !email.contains('@'))) {
+      _tell(AppConfig.isShared
+          ? 'Ingresa el nombre y un correo electrónico válido.'
+          : 'Ingresa el nombre.');
       return;
     }
-
-    final currentTier = ref.read(subscriptionTierProvider);
-    final activeMembers = ref.read(householdMembersProvider);
-    final pendingInvites = ref.read(pendingInvitationsProvider);
-    final totalUsedOrPending = activeMembers.length + pendingInvites.length;
-
-    if (totalUsedOrPending >= currentTier.maxUsers) {
-      showAdaptiveSheetOrDialog(
-        context: context,
-        child: _UpgradeTierPromptSheet(currentTier: currentTier),
-      );
-      return;
-    }
-
-    final token = DateTime.now().millisecondsSinceEpoch.toString();
-    final inviteUrl =
-        'https://crisricky7.github.io/Cash/?invite=$token&email=$email';
-    await Clipboard.setData(ClipboardData(text: inviteUrl));
-
-    final updatedInvites = [
-      ...pendingInvites,
-      EmailInvitation(
-        id: token,
-        invitedName: name,
-        invitedEmail: email,
-        token: token,
-      ),
-    ];
-    ref.read(pendingInvitationsProvider.notifier).state = updatedInvites;
-    await CashStorageEngine.saveInvitations(user.email, updatedInvites);
-
+    final actions = ref.read(householdActionsProvider);
+    String? link;
+    final saved = await runAction(context, () async {
+      if (AppConfig.isShared) {
+        link = await actions.invite(name, email);
+      } else {
+        await actions.addLocalMember(name);
+      }
+    });
+    if (!saved || !mounted) return;
     _inviteNameCtrl.clear();
     _inviteEmailCtrl.clear();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-              '✉️ Invitación creada para $email y enlace copiado al portapapeles.'),
-        ),
-      );
-    }
+    if (link != null) await _copyLink(link!, name);
   }
 
-  Future<void> _confirmInvitationAccepted(EmailInvitation inv) async {
-    final user = ref.read(authSessionProvider);
-    if (user == null) return;
-
-    final members = ref.read(householdMembersProvider);
-    final pending = ref.read(pendingInvitationsProvider);
-
-    final updatedPending = pending.where((i) => i.id != inv.id).toList();
-    ref.read(pendingInvitationsProvider.notifier).state = updatedPending;
-    await CashStorageEngine.saveInvitations(user.email, updatedPending);
-
-    final updatedMembers = [
-      ...members,
-      HouseholdMember(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        name: inv.invitedName,
-        email: inv.invitedEmail,
-      ),
-    ];
-    ref.read(householdMembersProvider.notifier).state = updatedMembers;
-    await CashStorageEngine.saveMembers(user.email, updatedMembers);
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-              '🎉 ${inv.invitedName} se unió a la familia. ¡Modo Familiar activado y guardado!'),
-        ),
-      );
-    }
+  Future<void> _copyLink(String link, String name) async {
+    await Clipboard.setData(ClipboardData(text: link));
+    if (mounted) _tell('Enlace copiado. Envíaselo a $name; vence en 7 días.');
   }
 
-  void _openCheckoutForTier(SubscriptionTier targetTier, bool isAnnual) {
-    showAdaptiveSheetOrDialog(
-      context: context,
-      child:
-          _TierCheckoutSheet(targetTier: targetTier, initialIsAnnual: isAnnual),
-    );
-  }
+  void _tell(String message) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(message)));
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(authSessionProvider);
+    final canInvite = ref.watch(canInviteProvider);
     final members = ref.watch(householdMembersProvider);
     final pendingInvites = ref.watch(pendingInvitationsProvider);
-    final currentTier = ref.watch(subscriptionTierProvider);
-    final isAnnualSelected = ref.watch(isAnnualBillingSelectedProvider);
     final isFamily = ref.watch(isFamilyModeProvider);
-    final activeBillingText = ref.watch(activeBillingCycleTextProvider);
     final allTx = ref.watch(transactionsListProvider);
     final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
@@ -4705,8 +2960,8 @@ class _FamilyInvitationsAndPlansViewState
                 const SizedBox(height: 6),
                 Text(
                   isFamily
-                      ? 'Tienes más de 1 integrante activo en tu cuenta: el Modo Familiar (Verde Salvia) y el reparto equitativo están habilitados.'
-                      : 'Solo estás tú en la cuenta: operas en Modo Personal (Azul Océano). Cuando invites a un familiar y se una, pasará a Modo Familiar automáticamente.',
+                      ? 'Los gastos de todas las personas se suman y se calcula cuánto corresponde a cada una.'
+                      : 'Cuando haya más de una persona, verás los gastos de cada una y el reparto.',
                   style: const TextStyle(fontSize: 12),
                 ),
               ],
@@ -4715,6 +2970,7 @@ class _FamilyInvitationsAndPlansViewState
         ),
         const SizedBox(height: 18),
 
+        if (canInvite)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -4724,15 +2980,18 @@ class _FamilyInvitationsAndPlansViewState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Expanded(
-                      child: Text('Invitar Integrante a la Familia por Correo',
-                          style: TextStyle(
+                    Expanded(
+                      child: Text(
+                          AppConfig.isShared
+                              ? 'Invitar a tu hogar'
+                              : 'Agregar una persona',
+                          style: const TextStyle(
                               fontSize: 17, fontWeight: FontWeight.bold)),
                     ),
                     Chip(
                       visualDensity: VisualDensity.compact,
                       label: Text(
-                        'Cupos: ${members.length}/${currentTier.maxUsers}',
+                        '${members.length} de $maxHouseholdMembers',
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 12),
                       ),
@@ -4748,6 +3007,7 @@ class _FamilyInvitationsAndPlansViewState
                     isDense: true,
                   ),
                 ),
+                if (AppConfig.isShared) ...[
                 const SizedBox(height: 10),
                 TextField(
                   controller: _inviteEmailCtrl,
@@ -4758,14 +3018,17 @@ class _FamilyInvitationsAndPlansViewState
                     isDense: true,
                   ),
                 ),
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: _sendEmailInvitation,
-                  icon: const Icon(Icons.send_outlined, size: 18),
-                  label: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text('Enviar Invitación por Correo'),
+                ] else
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                        'Sirve para anotar quién hizo cada gasto en este dispositivo.',
+                        style: TextStyle(fontSize: 12, color: Colors.grey)),
                   ),
+                const SizedBox(height: 14),
+                SaveButton(
+                  onPressed: _addPerson,
+                  label: AppConfig.isShared ? 'Crear invitación' : 'Agregar',
                 ),
               ],
             ),
@@ -4778,7 +3041,6 @@ class _FamilyInvitationsAndPlansViewState
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           ...pendingInvites.map((inv) => Card(
-                color: Colors.amber.withOpacity(0.1),
                 margin: const EdgeInsets.only(bottom: 8),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -4794,15 +3056,29 @@ class _FamilyInvitationsAndPlansViewState
                           Text('✉️ ${inv.invitedName} (${inv.invitedEmail})',
                               style:
                                   const TextStyle(fontWeight: FontWeight.bold)),
-                          const Text('Enlace de invitación enviado',
+                          const Text('Todavía no se une',
                               style:
                                   TextStyle(fontSize: 12, color: Colors.grey)),
                         ],
                       ),
-                      FilledButton.tonalIcon(
-                        onPressed: () => _confirmInvitationAccepted(inv),
-                        icon: const Icon(Icons.check_circle_outline, size: 18),
-                        label: const Text('Confirmar Aceptación'),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          FilledButton.tonalIcon(
+                            onPressed: () => _copyLink(
+                                invitationLink(inv.token, inv.invitedEmail),
+                                inv.invitedName),
+                            icon: const Icon(Icons.copy, size: 18),
+                            label: const Text('Copiar enlace'),
+                          ),
+                          TextButton(
+                            onPressed: () => runAction(
+                                context,
+                                () => ref.read(householdActionsProvider)
+                                    .cancelInvitation(inv)),
+                            child: const Text('Cancelar'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -4825,22 +3101,20 @@ class _FamilyInvitationsAndPlansViewState
               title: Text(m.name,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text(
-                  '${m.email} • Gastos registrados: ${currency.format(memberSpent)}'),
+                  '${m.email.isEmpty ? '' : '${m.email} • '}Gastos registrados: ${currency.format(memberSpent)}'),
               trailing: m.isOwner
                   ? const Chip(label: Text('Titular'))
-                  : IconButton(
-                      icon: const Icon(Icons.person_remove_outlined,
-                          color: Colors.red),
-                      onPressed: () async {
-                        if (user == null) return;
-                        final updated =
-                            members.where((item) => item.id != m.id).toList();
-                        ref.read(householdMembersProvider.notifier).state =
-                            updated;
-                        await CashStorageEngine.saveMembers(
-                            user.email, updated);
-                      },
-                    ),
+                  : AppConfig.isShared
+                      ? null
+                      : IconButton(
+                          tooltip: 'Quitar persona',
+                          icon: const Icon(Icons.person_remove_outlined,
+                              color: Colors.red),
+                          onPressed: () => runAction(
+                              context,
+                              () => ref.read(householdActionsProvider)
+                                  .removeLocalMember(m)),
+                        ),
             ),
           );
         }),
@@ -4857,376 +3131,6 @@ class _FamilyInvitationsAndPlansViewState
             ),
           ),
         ],
-        const SizedBox(height: 28),
-
-        const Text('Planes de Suscripción (Precios en USD)',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        Text('Suscripción activa: $activeBillingText',
-            style: const TextStyle(
-                fontSize: 12, color: Colors.teal, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment<bool>(
-              value: false,
-              icon: Icon(Icons.calendar_view_month, size: 18),
-              label: Text('Pago Mensual'),
-            ),
-            ButtonSegment<bool>(
-              value: true,
-              icon: Icon(Icons.stars, size: 18),
-              label: Text('Pago Anual (Ahorra 33%)'),
-            ),
-          ],
-          selected: {isAnnualSelected},
-          onSelectionChanged: (s) => ref
-              .read(isAnnualBillingSelectedProvider.notifier)
-              .state = s.first,
-        ),
-        const SizedBox(height: 14),
-
-        ...SubscriptionTier.values.map((tier) {
-          final isCurrent = tier == currentTier;
-          final displayPrice =
-              isAnnualSelected ? tier.annualPrice : tier.monthlyPrice;
-          final periodLabel = isAnnualSelected ? '/ año' : '/ mes';
-
-          return Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(
-                color: isCurrent
-                    ? Theme.of(context).colorScheme.primary
-                    : Colors.grey.withOpacity(0.3),
-                width: isCurrent ? 2.2 : 1,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(tier.title,
-                                  style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold)),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .primaryContainer,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  tier.maxUsers == 1
-                                      ? '1 Usuario'
-                                      : 'Hasta ${tier.maxUsers} Usuarios',
-                                  style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                              if (isAnnualSelected)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: Colors.amber.shade700,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    'AHORRAS \$${tier.annualSavingsUsd.toStringAsFixed(2)} USD',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(tier.subtitle,
-                              style: const TextStyle(
-                                  fontSize: 12, color: Colors.grey)),
-                        ],
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '\$${displayPrice.toStringAsFixed(2)} USD $periodLabel',
-                            style: const TextStyle(
-                                fontSize: 20, fontWeight: FontWeight.bold),
-                          ),
-                          if (isAnnualSelected)
-                            Text(
-                              'Equivale a \$${tier.annualMonthlyEquivalent.toStringAsFixed(2)} USD / mes',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Colors.teal,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            )
-                          else
-                            Text(
-                              'O \$${tier.annualPrice.toStringAsFixed(2)} USD al año (33% dto.)',
-                              style: const TextStyle(
-                                  fontSize: 11, color: Colors.grey),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      style: isCurrent
-                          ? FilledButton.styleFrom(
-                              backgroundColor: Colors.teal.shade700,
-                            )
-                          : null,
-                      onPressed: () =>
-                          _openCheckoutForTier(tier, isAnnualSelected),
-                      icon: Icon(
-                          isCurrent ? Icons.autorenew : Icons.payment,
-                          size: 18),
-                      label: Text(
-                        isCurrent
-                            ? 'Plan Activo (${tier.title})'
-                            : 'Activar ${tier.title} (${isAnnualSelected ? "\$${tier.annualPrice.toStringAsFixed(2)} USD/año" : "\$${tier.monthlyPrice.toStringAsFixed(2)} USD/mes"})',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-      ],
-    );
-  }
-}
-
-class _UpgradeTierPromptSheet extends ConsumerWidget {
-  final SubscriptionTier currentTier;
-  const _UpgradeTierPromptSheet({required this.currentTier});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final nextTier = currentTier == SubscriptionTier.personal
-        ? SubscriptionTier.familiar
-        : SubscriptionTier.familiarPlus;
-    final isAnnual = ref.watch(isAnnualBillingSelectedProvider);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Icon(Icons.group_add, size: 44, color: Colors.teal),
-        const SizedBox(height: 12),
-        Text(
-          'Amplía tu cuenta a ${nextTier.title}',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Tu ${currentTier.title} permite máximo ${currentTier.maxUsers} usuario(s). Pásate al ${nextTier.title} (hasta ${nextTier.maxUsers} integrantes) por \$${nextTier.monthlyPrice.toStringAsFixed(2)} USD/mes o \$${nextTier.annualPrice.toStringAsFixed(2)} USD/año (ahorrando 33%).',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 13, color: Colors.grey),
-        ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: FilledButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  showAdaptiveSheetOrDialog(
-                    context: context,
-                    child: _TierCheckoutSheet(
-                      targetTier: nextTier,
-                      initialIsAnnual: isAnnual,
-                    ),
-                  );
-                },
-                child: Text('Ver ${nextTier.title}'),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _TierCheckoutSheet extends ConsumerStatefulWidget {
-  final SubscriptionTier targetTier;
-  final bool initialIsAnnual;
-
-  const _TierCheckoutSheet({
-    required this.targetTier,
-    required this.initialIsAnnual,
-  });
-
-  @override
-  ConsumerState<_TierCheckoutSheet> createState() => _TierCheckoutSheetState();
-}
-
-class _TierCheckoutSheetState extends ConsumerState<_TierCheckoutSheet> {
-  String _channel = kIsWeb ? 'PAYPHONE_WEB' : 'REVENUECAT_STORE';
-  late bool _isAnnual;
-
-  @override
-  void initState() {
-    super.initState();
-    _isAnnual = widget.initialIsAnnual;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final user = ref.watch(authSessionProvider);
-    final tier = widget.targetTier;
-    final amountUsd = _isAnnual ? tier.annualPrice : tier.monthlyPrice;
-    final sku =
-        _isAnnual ? tier.revenueCatAnnualSku : tier.revenueCatMonthlySku;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Suscripción ${tier.title} (${tier.maxUsers} usuarios)',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-
-        SegmentedButton<bool>(
-          segments: [
-            ButtonSegment<bool>(
-              value: false,
-              label:
-                  Text('Mensual (\$${tier.monthlyPrice.toStringAsFixed(2)} USD)'),
-            ),
-            ButtonSegment<bool>(
-              value: true,
-              label: Text(
-                  'Anual (\$${tier.annualPrice.toStringAsFixed(2)} USD • -33%)'),
-            ),
-          ],
-          selected: {_isAnnual},
-          onSelectionChanged: (s) => setState(() => _isAnnual = s.first),
-        ),
-        const SizedBox(height: 12),
-
-        if (_isAnnual)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.amber.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.amber.shade700),
-            ),
-            child: Text(
-              '★ Descuento Anual Aplicado: Equivale a \$${tier.annualMonthlyEquivalent.toStringAsFixed(2)} USD/mes (Ahorras \$${tier.annualSavingsUsd.toStringAsFixed(2)} USD al año).',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-            ),
-          ),
-        const SizedBox(height: 14),
-
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(
-              value: 'PAYPHONE_WEB',
-              icon: Icon(Icons.language, size: 16),
-              label: Text('Payphone Web'),
-            ),
-            ButtonSegment(
-              value: 'REVENUECAT_STORE',
-              icon: Icon(Icons.phone_iphone, size: 16),
-              label: Text('RevenueCat App'),
-            ),
-          ],
-          selected: {_channel},
-          onSelectionChanged: (s) => setState(() => _channel = s.first),
-        ),
-        const SizedBox(height: 14),
-
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.grey.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            'Versión de prueba: no se realiza ningún cobro.\n'
-            '${_channel == 'PAYPHONE_WEB' ? '• Pasarela: Payphone Cajita de Pagos V2\n• Total a pagar: \$${amountUsd.toStringAsFixed(2)} USD (Impuestos incluidos)\n• Confirmación en POST /api/button/V2/Confirm' : '• Pasarela: RevenueCat (Google Play / App Store)\n• Producto: $sku\n• Total a pagar: \$${amountUsd.toStringAsFixed(2)} USD'}',
-            style: const TextStyle(fontSize: 12, height: 1.45),
-          ),
-        ),
-        const SizedBox(height: 20),
-
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () async {
-                  if (user == null) return;
-                  final label =
-                      '${tier.title} (${_isAnnual ? "\$${tier.annualPrice.toStringAsFixed(2)} USD/año" : "\$${tier.monthlyPrice.toStringAsFixed(2)} USD/mes"}) vía ${_channel == "PAYPHONE_WEB" ? "Payphone" : "RevenueCat"}';
-                  ref.read(subscriptionTierProvider.notifier).state = tier;
-                  ref.read(isAnnualBillingSelectedProvider.notifier).state =
-                      _isAnnual;
-                  ref.read(activeBillingCycleTextProvider.notifier).state =
-                      label;
-                  await CashStorageEngine.saveTier(
-                      user.email, tier, _isAnnual, label);
-                  if (context.mounted) Navigator.pop(context);
-                },
-                icon: const Icon(Icons.check_circle_outline, size: 18),
-                label: Text('Activar por \$${amountUsd.toStringAsFixed(2)} USD'),
-              ),
-            ),
-          ],
-        ),
       ],
     );
   }
@@ -5372,7 +3276,7 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
                 .toList(),
             onChanged: (v) => setState(() => _selectedCategory = v),
           ),
-        if (members.length > 1) ...[
+        if (!AppConfig.isShared && members.length > 1) ...[
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: _selectedMember,
@@ -5399,80 +3303,40 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
             const SizedBox(width: 12),
             Expanded(
               flex: 2,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
+              child: SaveButton(
+                label: 'Guardar',
                 onPressed: () async {
-                  final amt = parseAmount(_amountCtrl.text) ??
-                      0;
+                  final amt = parseAmount(_amountCtrl.text) ?? 0;
+                  final description = _descCtrl.text.trim();
+                  final isTransfer = _type == 3;
                   if (amt <= 0 || _selectedAccount == null || user == null) {
                     return;
                   }
-
-                  final list = ref.read(transactionsListProvider);
-                  List<TxItem> updatedTx;
-                  List<AccountModel> updatedAcc;
-
-                  if (_type == 3) {
-                    if (_destinationAccount == null ||
-                        _destinationAccount == _selectedAccount) return;
-                    updatedTx = [
-                      TxItem(
-                        id: DateTime.now().millisecondsSinceEpoch.toString(),
-                        description: _descCtrl.text.trim().isEmpty
-                            ? 'Transferencia / Recarga'
-                            : _descCtrl.text.trim(),
-                        amount: amt,
-                        type: 3,
-                        categoryName: 'Transferencia',
-                        accountName: _selectedAccount!,
-                        destinationAccountName: _destinationAccount!,
-                        memberName: _selectedMember ?? user.fullName,
-                      ),
-                      ...list,
-                    ];
-                    updatedAcc = accounts.map((acc) {
-                      if (acc.name == _selectedAccount) {
-                        return acc.copyWith(balance: acc.balance - amt);
-                      }
-                      if (acc.name == _destinationAccount) {
-                        return acc.copyWith(balance: acc.balance + amt);
-                      }
-                      return acc;
-                    }).toList();
-                  } else {
-                    updatedTx = [
-                      TxItem(
-                        id: DateTime.now().millisecondsSinceEpoch.toString(),
-                        description: _descCtrl.text.trim().isEmpty
-                            ? (_selectedCategory ?? 'Movimiento')
-                            : _descCtrl.text.trim(),
-                        amount: amt,
-                        type: _type,
-                        categoryName: _selectedCategory ?? 'General',
-                        accountName: _selectedAccount!,
-                        memberName: _selectedMember ?? user.fullName,
-                      ),
-                      ...list,
-                    ];
-                    updatedAcc = accounts.map((acc) {
-                      if (acc.name == _selectedAccount) {
-                        final delta = _type == 1 ? amt : -amt;
-                        return acc.copyWith(balance: acc.balance + delta);
-                      }
-                      return acc;
-                    }).toList();
-                  }
-
-                  ref.read(transactionsListProvider.notifier).state = updatedTx;
-                  ref.read(accountsProvider.notifier).state = updatedAcc;
-                  await CashStorageEngine.saveTransactions(
-                      user.email, updatedTx);
-                  await CashStorageEngine.saveAccounts(user.email, updatedAcc);
-
-                  if (context.mounted) Navigator.pop(context);
+                  if (isTransfer
+                      ? _destinationAccount == null ||
+                          _destinationAccount == _selectedAccount
+                      : _selectedCategory == null) return;
+                  final saved = await runAction(
+                    context,
+                    () => ref.read(householdActionsProvider).addMovement(TxItem(
+                          id: newLocalId(),
+                          description: description.isNotEmpty
+                              ? description
+                              : isTransfer
+                                  ? 'Transferencia'
+                                  : _selectedCategory!,
+                          amount: amt,
+                          type: _type,
+                          categoryName:
+                              isTransfer ? 'Transferencia' : _selectedCategory!,
+                          accountName: _selectedAccount!,
+                          destinationAccountName:
+                              isTransfer ? _destinationAccount : null,
+                          memberName: _selectedMember ?? user.fullName,
+                        )),
+                  );
+                  if (saved && context.mounted) Navigator.pop(context);
                 },
-                child: const Text('Guardar'),
               ),
             ),
           ],

@@ -1,0 +1,396 @@
+import 'package:intl/intl.dart';
+
+// ============================================================================
+// MODELOS DE DATOS CON SERIALIZACIÓN JSON
+// ============================================================================
+class RegisteredUser {
+  final String id;
+  final String fullName;
+  final String email;
+  final String passwordHash;
+  final String role;
+
+  RegisteredUser({
+    required this.id,
+    required this.fullName,
+    required this.email,
+    required this.passwordHash,
+    required this.role,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'fullName': fullName,
+        'email': email,
+        'passwordHash': passwordHash,
+        'role': role,
+      };
+
+  factory RegisteredUser.fromJson(Map<String, dynamic> j) => RegisteredUser(
+        id: j['id'] ?? '',
+        fullName: j['fullName'] ?? '',
+        email: j['email'] ?? '',
+        passwordHash: j['passwordHash'] ?? '',
+        role: j['role'] ?? 'Usuario',
+      );
+}
+
+const maxHouseholdMembers = 7;
+
+class HouseholdMember {
+  final String id;
+  final String name;
+  final String email;
+  final bool isOwner;
+
+  HouseholdMember({
+    required this.id,
+    required this.name,
+    required this.email,
+    this.isOwner = false,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'email': email,
+        'isOwner': isOwner,
+      };
+
+  factory HouseholdMember.fromJson(Map<String, dynamic> j) => HouseholdMember(
+        id: j['id'] ?? '',
+        name: j['name'] ?? '',
+        email: j['email'] ?? '',
+        isOwner: j['isOwner'] ?? false,
+      );
+}
+
+class EmailInvitation {
+  final String id;
+  final String invitedName;
+  final String invitedEmail;
+  final String token;
+
+  EmailInvitation({
+    required this.id,
+    required this.invitedName,
+    required this.invitedEmail,
+    required this.token,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'invitedName': invitedName,
+        'invitedEmail': invitedEmail,
+        'token': token,
+      };
+
+  factory EmailInvitation.fromJson(Map<String, dynamic> j) => EmailInvitation(
+        id: j['id'] ?? '',
+        invitedName: j['invitedName'] ?? '',
+        invitedEmail: j['invitedEmail'] ?? '',
+        token: j['token'] ?? '',
+      );
+}
+
+class AccountModel {
+  final String id;
+  final String name;
+  final String type; // Banco, Billetera Digital, Efectivo, Tarjeta de Crédito, Ahorro, Cooperativa
+  final double balance;
+
+  AccountModel({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.balance,
+  });
+
+  AccountModel copyWith({String? name, String? type, double? balance}) => AccountModel(
+        id: id,
+        name: name ?? this.name,
+        type: type ?? this.type,
+        balance: balance ?? this.balance,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'type': type,
+        'balance': balance,
+      };
+
+  factory AccountModel.fromJson(Map<String, dynamic> j) => AccountModel(
+        id: j['id'] ?? '',
+        name: j['name'] ?? '',
+        type: j['type'] ?? 'Banco',
+        balance: (j['balance'] as num?)?.toDouble() ?? 0.0,
+      );
+}
+
+class CategoryModel {
+  final String id;
+  final String name;
+  final int type; // 1 = Ingreso, 2 = Gasto
+  final double monthlyBudget;
+  final String bucket503020;
+
+  CategoryModel({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.monthlyBudget,
+    this.bucket503020 = 'Necesidades (50%)',
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'type': type,
+        'monthlyBudget': monthlyBudget,
+        'bucket503020': bucket503020,
+      };
+
+  factory CategoryModel.fromJson(Map<String, dynamic> j) => CategoryModel(
+        id: j['id'] ?? '',
+        name: j['name'] ?? '',
+        type: j['type'] ?? 2,
+        monthlyBudget: (j['monthlyBudget'] as num?)?.toDouble() ?? 0.0,
+        bucket503020: j['bucket503020'] ?? 'Necesidades (50%)',
+      );
+}
+
+class TxItem {
+  final String id;
+  final String description;
+  final double amount;
+  final int type; // 1 = Ingreso, 2 = Gasto, 3 = Transferencia / Recarga
+  final String categoryName;
+  final String accountName;
+  final String? destinationAccountName;
+  final String memberName;
+  final DateTime date;
+  final String? billId; // Pago fijo que cubre este movimiento
+  final String? installmentId; // Diferido cuya cuota paga este movimiento
+
+  TxItem({
+    required this.id,
+    required this.description,
+    required this.amount,
+    required this.type,
+    required this.categoryName,
+    required this.accountName,
+    this.destinationAccountName,
+    required this.memberName,
+    DateTime? date,
+    this.billId,
+    this.installmentId,
+  }) : date = date ?? DateTime.now();
+
+  TxItem copyWith({String? accountName, String? destinationAccountName}) => TxItem(
+        id: id,
+        description: description,
+        amount: amount,
+        type: type,
+        categoryName: categoryName,
+        accountName: accountName ?? this.accountName,
+        destinationAccountName:
+            destinationAccountName ?? this.destinationAccountName,
+        memberName: memberName,
+        date: date,
+        billId: billId,
+        installmentId: installmentId,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'description': description,
+        'amount': amount,
+        'type': type,
+        'categoryName': categoryName,
+        'accountName': accountName,
+        'destinationAccountName': destinationAccountName,
+        'memberName': memberName,
+        'date': date.toIso8601String(),
+        'billId': billId,
+        'installmentId': installmentId,
+      };
+
+  factory TxItem.fromJson(Map<String, dynamic> j) => TxItem(
+        id: j['id'] ?? '',
+        description: j['description'] ?? '',
+        amount: (j['amount'] as num?)?.toDouble() ?? 0.0,
+        type: j['type'] ?? 2,
+        categoryName: j['categoryName'] ?? '',
+        accountName: j['accountName'] ?? '',
+        destinationAccountName: j['destinationAccountName'],
+        memberName: j['memberName'] ?? '',
+        date: DateTime.tryParse(j['date'] ?? '') ?? DateTime.now(),
+        billId: j['billId'],
+        installmentId: j['installmentId'],
+      );
+}
+
+class CreditInstallmentModel {
+  final String id;
+  final String cardName;
+  final String description;
+  final double totalAmount;
+  final int totalMonths;
+  final int paidMonths;
+  final double paidAmount;
+  final int cutOffDay;
+  final int paymentDueDay;
+
+  CreditInstallmentModel({
+    required this.id,
+    required this.cardName,
+    required this.description,
+    required this.totalAmount,
+    required this.totalMonths,
+    required this.paidMonths,
+    double? paidAmount,
+    this.cutOffDay = 15,
+    this.paymentDueDay = 2,
+  }) : paidAmount = paidAmount ??
+            _cents(paidMonths * (totalMonths > 0 ? totalAmount / totalMonths : 0));
+
+  static double _cents(double value) => (value * 100).round() / 100;
+
+  double get monthlyQuota => totalMonths > 0 ? totalAmount / totalMonths : 0.0;
+  double get remainingBalance => _cents(totalAmount - paidAmount);
+
+  // Redondea hacia abajo; lo que falta se reparte en las cuotas siguientes y la última cierra el total.
+  double get nextQuota {
+    final remaining = totalMonths - paidMonths;
+    if (remaining <= 0) return 0;
+    return ((remainingBalance * 100).round() ~/ remaining) / 100;
+  }
+
+  CreditInstallmentModel withPayment(double amount, {bool undo = false}) =>
+      CreditInstallmentModel(
+        id: id,
+        cardName: cardName,
+        description: description,
+        totalAmount: totalAmount,
+        totalMonths: totalMonths,
+        paidMonths: paidMonths + (undo ? -1 : 1),
+        paidAmount: _cents(paidAmount + (undo ? -amount : amount)),
+        cutOffDay: cutOffDay,
+        paymentDueDay: paymentDueDay,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'cardName': cardName,
+        'description': description,
+        'totalAmount': totalAmount,
+        'totalMonths': totalMonths,
+        'paidMonths': paidMonths,
+        'paidAmount': paidAmount,
+        'cutOffDay': cutOffDay,
+        'paymentDueDay': paymentDueDay,
+      };
+
+  factory CreditInstallmentModel.fromJson(Map<String, dynamic> j) =>
+      CreditInstallmentModel(
+        id: j['id'] ?? '',
+        cardName: j['cardName'] ?? '',
+        description: j['description'] ?? '',
+        totalAmount: (j['totalAmount'] as num?)?.toDouble() ?? 0.0,
+        totalMonths: j['totalMonths'] ?? 12,
+        paidMonths: j['paidMonths'] ?? 0,
+        paidAmount: (j['paidAmount'] as num?)?.toDouble(),
+        cutOffDay: j['cutOffDay'] ?? 15,
+        paymentDueDay: j['paymentDueDay'] ?? 2,
+      );
+}
+
+class SavingsGoalModel {
+  final String id;
+  final String title;
+  final double targetAmount;
+  final double currentAmount;
+  final String deadline;
+
+  SavingsGoalModel({
+    required this.id,
+    required this.title,
+    required this.targetAmount,
+    required this.currentAmount,
+    required this.deadline,
+  });
+
+  SavingsGoalModel copyWith({double? currentAmount}) => SavingsGoalModel(
+        id: id,
+        title: title,
+        targetAmount: targetAmount,
+        currentAmount: currentAmount ?? this.currentAmount,
+        deadline: deadline,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'targetAmount': targetAmount,
+        'currentAmount': currentAmount,
+        'deadline': deadline,
+      };
+
+  factory SavingsGoalModel.fromJson(Map<String, dynamic> j) => SavingsGoalModel(
+        id: j['id'] ?? '',
+        title: j['title'] ?? '',
+        targetAmount: (j['targetAmount'] as num?)?.toDouble() ?? 0.0,
+        currentAmount: (j['currentAmount'] as num?)?.toDouble() ?? 0.0,
+        deadline: j['deadline'] ?? '',
+      );
+}
+
+class RecurringBillModel {
+  final String id;
+  final String title;
+  final String category;
+  final double amount;
+  final int dueDay;
+  final String? paidMonth; // Último mes pagado, 'yyyy-MM'
+
+  RecurringBillModel({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.amount,
+    required this.dueDay,
+    this.paidMonth,
+  });
+
+  static String monthKey(DateTime date) => DateFormat('yyyy-MM').format(date);
+
+  bool isPaidIn(DateTime date) => paidMonth == monthKey(date);
+
+  RecurringBillModel withPaidMonth(String? month) => RecurringBillModel(
+        id: id,
+        title: title,
+        category: category,
+        amount: amount,
+        dueDay: dueDay,
+        paidMonth: month,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'category': category,
+        'amount': amount,
+        'dueDay': dueDay,
+        'paidMonth': paidMonth,
+      };
+
+  factory RecurringBillModel.fromJson(Map<String, dynamic> j) => RecurringBillModel(
+        id: j['id'] ?? '',
+        title: j['title'] ?? '',
+        category: j['category'] ?? 'Servicios Básicos',
+        amount: (j['amount'] as num?)?.toDouble() ?? 0.0,
+        dueDay: j['dueDay'] ?? 15,
+        paidMonth: j['paidMonth'],
+      );
+}

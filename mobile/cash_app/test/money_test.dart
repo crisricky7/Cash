@@ -1,4 +1,5 @@
-import 'package:cash_app/main.dart';
+import 'package:cash_app/models.dart';
+import 'package:cash_app/money.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -45,6 +46,26 @@ void main() {
       expect((tx.amount, tx.type, tx.accountName, tx.category),
           (8.5, 2, 'Mi Billetera', 'Restaurantes y Ocio'));
       expect(tx.description, 'Almuerzo deuna');
+    });
+
+    test('the category does not depend on the list order', () {
+      CategoryModel category(String name, [int type = 2]) =>
+          CategoryModel(id: name, name: name, type: type, monthlyBudget: 0);
+      final sorted = [
+        category('Educación y Salud'),
+        category('Honorarios / Otros Ingresos', 1),
+        category('Mascotas'),
+        category('Sueldo / Ingreso Principal', 1),
+        category('Supermercado y Alimentación'),
+      ];
+      String of(String text) =>
+          SmartInputParser.parse(text, accounts, sorted)!.category;
+      expect(of('Supermercado 45.50'), 'Supermercado y Alimentación');
+      expect(of('Varios 5'), 'Supermercado y Alimentación');
+      expect(of('Comida mascotas 12'), 'Mascotas');
+      expect(of('Farmacia 7'), 'Educación y Salud');
+      expect(of('Sueldo 900'), 'Sueldo / Ingreso Principal');
+      expect(of('Honorarios 300'), 'Honorarios / Otros Ingresos');
     });
 
     test('an income with a thousands separator', () {
@@ -129,15 +150,61 @@ void main() {
     expect(RecurringBillModel.fromJson(bill.toJson()).paidMonth, '2026-01');
   });
 
-  test('installments add up to the total', () {
-    var item = CreditInstallmentModel(
-        id: '1', cardName: 'c', description: 'd', totalAmount: 100,
-        totalMonths: 3, paidMonths: 0);
-    final quotas = <double>[];
-    while (item.paidMonths < item.totalMonths) {
-      quotas.add(item.nextQuota);
-      item = item.copyWith(paidMonths: item.paidMonths + 1);
+  group('installments', () {
+    CreditInstallmentModel plan(double total, int months, {int paid = 0}) =>
+        CreditInstallmentModel(
+            id: '1',
+            cardName: 'c',
+            description: 'd',
+            totalAmount: total,
+            totalMonths: months,
+            paidMonths: paid);
+
+    List<double> payAll(CreditInstallmentModel item) {
+      final quotas = <double>[];
+      while (item.paidMonths < item.totalMonths) {
+        quotas.add(item.nextQuota);
+        item = item.withPayment(item.nextQuota);
+      }
+      expect(item.remainingBalance, 0);
+      return quotas;
     }
-    expect(quotas, [33.33, 33.33, 33.34]);
+
+    test('add up to the total', () {
+      expect(payAll(plan(100, 3)), [33.33, 33.33, 33.34]);
+      expect(payAll(plan(1.5, 120)).every((q) => q > 0), isTrue);
+    });
+
+    test('undoing an earlier payment leaves its amount pending', () {
+      var item = plan(100, 3);
+      for (var i = 0; i < 3; i++) {
+        item = item.withPayment(item.nextQuota);
+      }
+      expect(item.withPayment(33.33, undo: true).nextQuota, 33.33);
+    });
+
+    test('data saved by older versions keeps its progress', () {
+      final json = plan(120, 12, paid: 3).toJson()..remove('paidAmount');
+      expect(CreditInstallmentModel.fromJson(json).remainingBalance, 90);
+    });
+  });
+
+  group('SriInvoice', () {
+    const xml = '<factura><razonSocial>Pan &amp; Sal</razonSocial>'
+        '<totalConImpuestos><totalImpuesto><codigo>2</codigo><codigoPorcentaje>0</codigoPorcentaje><valor>0.00</valor></totalImpuesto>'
+        '<totalImpuesto>\n<codigo>2</codigo><codigoPorcentaje>4</codigoPorcentaje><valor>1.50</valor></totalImpuesto>'
+        '<totalImpuesto><codigo>3</codigo><valor>9.00</valor></totalImpuesto></totalConImpuestos>'
+        '<importeTotal>21.50</importeTotal></factura>';
+
+    test('reads the VAT from the invoice instead of assuming a rate', () {
+      final invoice = SriInvoice.parse(xml);
+      expect((invoice.merchant, invoice.total, invoice.iva),
+          ('Pan & Sal', 21.5, 1.5));
+    });
+
+    test('text that is not an invoice gives nothing', () {
+      final invoice = SriInvoice.parse('hola');
+      expect((invoice.merchant, invoice.total, invoice.iva), (null, null, null));
+    });
   });
 }
