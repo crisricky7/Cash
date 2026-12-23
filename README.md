@@ -10,7 +10,7 @@ Track personal and household expenses, budgets, card installments and savings go
 **[Web demo](https://crisricky7.github.io/Cash/)**
 
 > [!WARNING]
-> The demo stores everything in your browser, including your password in plain text ([#4](https://github.com/crisricky7/Cash/issues/4)). Use a throwaway password and fake data.
+> The demo stores everything in your browser. The password is hashed, but the financial data is not encrypted. Use a throwaway password and fake data.
 
 ## What is Cash?
 
@@ -30,8 +30,9 @@ These features work on the device, using local storage:
 - Free-text entry: `Almuerzo 8.50 deuna` becomes an expense with a detected amount, account and category
 - Transaction list with search and a filter by household member
 - Invoice entry, by hand or by pasting SRI XML
-- Credit card installments, savings goals and recurring bills
-- 50/30/20 breakdown and small-expense ("gastos hormiga") detection
+- Credit card installments, savings goals and recurring bills. Paying a bill or an installment records the expense and lowers the account balance.
+- Monthly totals, budgets and 50/30/20 breakdown that restart each month
+- Small-expense ("gastos hormiga") detection
 - Household members and an equal expense split
 - CSV export to the clipboard
 - Short financial tips in a stories format
@@ -41,10 +42,12 @@ These features work on the device, using local storage:
 
 | Area | Endpoints | What they do |
 |---|---|---|
-| Auth | `POST /api/auth/register`, `POST /api/auth/login` | Create users and issue JWTs |
+| Auth | `POST /api/auth/register`, `POST /api/auth/login` | Create a household or join one with an invitation, and issue JWTs |
 | Dashboard | `GET /api/dashboard` | Balance, monthly totals, spending by member, budgets, recent transactions |
-| Transactions | `POST /api/transactions` | Record a transaction and update the account balance |
+| Transactions | `GET` and `POST /api/transactions`, `DELETE /api/transactions/{id}` | List a month, record a movement, or delete it and restore the balance |
 | Catalogs | `GET /api/catalogs`, `POST` and `DELETE` under `/api/catalogs/accounts` and `/api/catalogs/categories`, `POST /api/catalogs/accounts/transfer` | Manage accounts and categories, and transfer between accounts |
+| Planning | `/api/bills`, `/api/installments`, `/api/goals` | Recurring bills, card installments and savings goals. `POST .../pay` records the expense. |
+| Household | `GET /api/family`, `POST` and `DELETE` under `/api/family/invitations` | Members and invitations. Only the owner can invite. |
 | Reports | `GET /api/reports/export-csv` | Export recent transactions |
 | Invoices | `POST /api/smart/parse-invoice` | Split out 15% VAT and suggest a category from keywords |
 
@@ -53,14 +56,13 @@ These features work on the device, using local storage:
 | Area | Status |
 |---|---|
 | App and API integration | Not connected. The app makes no network calls. Planned. |
-| Payments | Simulated. The app activates a plan without charging. The API approves Payphone confirmations when no token is set, and its RevenueCat verification always succeeds. |
-| Fingerprint login | Simulated. It waits briefly and logs in without checking anything ([#4](https://github.com/crisricky7/Cash/issues/4)). |
+| Payments | Simulated. The app activates a plan without charging. The API only simulates approvals when `ASPNETCORE_ENVIRONMENT=Development`, and nothing activates a plan on the server. |
 | Invoice reading | XML is parsed from pasted text. There is no OCR or camera capture. OCR is listed under Ideas in the roadmap. |
-| Invitations | The app copies a link to the clipboard. No email is sent, and the link is not handled yet. The API keeps invitations and stories in memory. |
-| Authentication | Passwords are unsalted SHA-256 in the API and plain text on the device, and the role can be chosen at registration ([#4](https://github.com/crisricky7/Cash/issues/4)). |
-| API data | Not scoped by user: every authenticated user sees the same accounts ([#5](https://github.com/crisricky7/Cash/issues/5)). |
-| Unpersisted entities | Installments, goals, recurring bills, subscriptions, invitations and stories have domain entities but no database tables in the API. |
-| Tests | Only account transfers and CSV export are covered, and CI does not run the tests yet ([#2](https://github.com/crisricky7/Cash/issues/2), [#3](https://github.com/crisricky7/Cash/issues/3)). |
+| Invitations | The app copies a link to the clipboard. No email is sent, and the app does not handle the link yet. The API supports invitations that expire after 7 days and only work for the invited email. |
+| Authentication | No password recovery, no login attempt limit, and a token stays valid for 30 days. |
+| Household size | Up to 7 people. The API does not apply plan limits while payments are simulated. |
+| Unpersisted entities | Stories are kept in memory, and subscriptions have no database table. |
+| Tests | CI runs the API and app tests on each pull request. There is no coverage report yet ([#2](https://github.com/crisricky7/Cash/issues/2)). |
 
 ## Screenshots
 
@@ -147,7 +149,9 @@ Edit `.env` and set your own values:
 | `POSTGRES_PORT` | No | PostgreSQL host port. Defaults to `5432`. |
 | `ConnectionStrings__DefaultConnection` | Yes | API connection string. Must match the values above. |
 | `Jwt__Secret` | Yes | JWT signing key of at least 32 bytes. Generate one with `openssl rand -hex 32`. |
-| `Payphone__Token`, `Payphone__StoreId` | No | Payphone credentials. Without a token, confirmations are simulated. |
+| `Payphone__Token`, `Payphone__StoreId` | No | Payphone credentials. Without a token, confirmations are simulated in development and refused elsewhere. |
+| `RevenueCat__WebhookSecret` | No | Value that RevenueCat sends in the `Authorization` header. Without it, the webhook is refused. |
+| `Household__TimeZone` | No | Time zone that decides when a month starts. Defaults to `America/Guayaquil`. |
 
 Start PostgreSQL, then the API:
 
@@ -156,7 +160,7 @@ docker compose up -d
 dotnet run --project backend/src/Cash.Api
 ```
 
-Docker Compose only starts PostgreSQL. The API runs on your machine at `http://localhost:5000` and creates its tables on first start. It stops with an error if a required variable is missing.
+Docker Compose only starts PostgreSQL. The API runs on your machine at `http://localhost:5000` and applies its database migrations on start. A database created before migrations existed must be recreated with `docker compose down -v`, which deletes its data. It stops with an error if a required variable is missing.
 
 ### Flutter app
 
@@ -184,7 +188,8 @@ cd mobile/cash_app && flutter test
 ```text
 Cash/
 ├── .github/workflows/
-│   └── build-apk.yml          # Builds the APK and deploys the web app to Pages
+│   ├── build-apk.yml          # Builds the APK and deploys the web app to Pages
+│   └── tests.yml              # Runs the API and app tests
 ├── backend/src/
 │   ├── Cash.Api/              # Minimal API endpoints, startup, configuration
 │   ├── Cash.Application/      # MediatR commands and queries, DTOs
@@ -213,8 +218,8 @@ All of these items are planned.
 
 - [ ] [#2](https://github.com/crisricky7/Cash/issues/2) Add backend tests and coverage, and run them in CI
 - [ ] [#3](https://github.com/crisricky7/Cash/issues/3) Add Flutter tests for `SmartInputParser` and `CashStorageEngine`
-- [ ] [#4](https://github.com/crisricky7/Cash/issues/4) Harden authentication in the API and the app
-- [ ] [#5](https://github.com/crisricky7/Cash/issues/5) Scope API data per user or household
+- [x] [#4](https://github.com/crisricky7/Cash/issues/4) Harden authentication in the API and the app
+- [x] [#5](https://github.com/crisricky7/Cash/issues/5) Scope API data per user or household
 - [x] [#6](https://github.com/crisricky7/Cash/issues/6) Fix account transfers and CSV escaping
 - [ ] [#7](https://github.com/crisricky7/Cash/issues/7) Split `main.dart` into feature modules
 - [ ] [#8](https://github.com/crisricky7/Cash/issues/8) Document the API with OpenAPI and add architecture notes
@@ -222,7 +227,7 @@ All of these items are planned.
 ### Mid-term
 
 - [ ] Connect the Flutter app to the API
-- [ ] Add EF Core migrations, and persist installments, goals and recurring bills
+- [x] Add EF Core migrations, and persist installments, goals and recurring bills
 - [ ] Offline support: a local cache that syncs with the API
 - [ ] Internationalization in English and Spanish
 - [ ] Accessibility: screen reader labels, contrast and text scaling
