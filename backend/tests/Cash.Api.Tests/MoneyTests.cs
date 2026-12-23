@@ -106,6 +106,55 @@ public class MoneyTests(CashApiFixture api)
     }
 
     [Fact]
+    public async Task Repaying_an_earlier_installment_charges_what_is_still_pending()
+    {
+        var account = await api.CreateAccountAsync(100m);
+        var categoryId = await api.GetCategoryIdAsync(2);
+        var item = await CreateAsync("/api/installments", new { cardName = "Card", description = "Desk", totalAmount = 100m, totalInstallments = 3 });
+        Task<HttpResponseMessage> Pay() => api.Authenticated.PostAsJsonAsync($"/api/installments/{item}/pay", new { accountId = account, categoryId });
+        var first = (await (await Pay()).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("transactionId").GetGuid();
+        (await Pay()).EnsureSuccessStatusCode();
+        (await Pay()).EnsureSuccessStatusCode();
+
+        (await api.Authenticated.DeleteAsync($"/api/transactions/{first}")).EnsureSuccessStatusCode();
+        (await Pay()).EnsureSuccessStatusCode();
+
+        Assert.Equal(0m, await api.GetBalanceAsync(account));
+    }
+
+    [Fact]
+    public async Task Small_installments_never_reach_zero_and_still_add_up()
+    {
+        var account = await api.CreateAccountAsync(1.50m);
+        var categoryId = await api.GetCategoryIdAsync(2);
+        object Plan(decimal total) => new { cardName = "Card", description = "Small", totalAmount = total, totalInstallments = 120, paidInstallments = 110 };
+        Assert.Equal(HttpStatusCode.BadRequest, (await api.Authenticated.PostAsJsonAsync("/api/installments", Plan(1m))).StatusCode);
+        var item = await CreateAsync("/api/installments", Plan(1.50m));
+
+        for (var i = 0; i < 10; i++)
+            (await api.Authenticated.PostAsJsonAsync($"/api/installments/{item}/pay", new { accountId = account, categoryId })).EnsureSuccessStatusCode();
+
+        var plan = (await api.Authenticated.GetFromJsonAsync<JsonElement>("/api/installments")).EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == item);
+        Assert.Equal(1.50m, plan.GetProperty("paidAmount").GetDecimal());
+        Assert.Equal(120, plan.GetProperty("paidInstallments").GetInt32());
+    }
+
+    [Fact]
+    public async Task Renaming_an_account_keeps_its_balance_and_names_are_unique()
+    {
+        var account = await api.CreateAccountAsync(40m);
+        var other = await api.CreateAccountAsync(0m);
+        var url = $"/api/catalogs/accounts/{account}";
+        var name = $"Renamed {Guid.NewGuid():N}";
+
+        Assert.Equal(HttpStatusCode.NoContent, (await api.Authenticated.PutAsJsonAsync(url, new { name, accountType = "Ahorro" })).StatusCode);
+        Assert.Equal(40m, await api.GetBalanceAsync(account));
+        Assert.Equal(HttpStatusCode.NoContent, (await api.Authenticated.PutAsJsonAsync(url, new { name, accountType = "Ahorro", balance = 55m })).StatusCode);
+        Assert.Equal(55m, await api.GetBalanceAsync(account));
+        Assert.Equal(HttpStatusCode.Conflict, (await api.Authenticated.PutAsJsonAsync($"/api/catalogs/accounts/{other}", new { name = name.ToUpperInvariant(), accountType = "Banco" })).StatusCode);
+    }
+
+    [Fact]
     public async Task Goal_contributions_do_not_change_balances()
     {
         var goal = await CreateAsync("/api/goals", new { title = "Trip", targetAmount = 500m, targetDate = "2030-01-01T00:00:00-05:00", currentAmount = 10m });

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using Cash.Api;
 using Cash.Application;
 using Cash.Application.DTOs;
@@ -9,7 +10,6 @@ using Cash.Application.Features.Transactions.Commands;
 using Cash.Domain.Enums;
 using Cash.Domain.Interfaces;
 using Cash.Infrastructure;
-using Cash.Infrastructure.Payments;
 using Cash.Infrastructure.Persistence;
 using DotNetEnv;
 using MediatR;
@@ -27,7 +27,6 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
-builder.Services.AddHttpClient<PayphoneGatewayService>();
 builder.Services.AddCors(opt => opt.AddPolicy("AllowAll", p => p.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
 
 var jwtSecret = builder.Configuration["Jwt:Secret"];
@@ -47,11 +46,22 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 builder.Services.AddAuthorization();
 
+const string AuthLimit = "auth";
+var authAttemptsPerMinute = builder.Configuration.GetValue("RateLimit:AuthPerMinute", 10);
+builder.Services.AddRateLimiter(opt =>
+{
+    opt.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    opt.AddPolicy(AuthLimit, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authAttemptsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+});
+
 var app = builder.Build();
 app.UseExceptionHandler();
 app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 using (var scope = app.Services.CreateScope())
 {
@@ -61,9 +71,12 @@ using (var scope = app.Services.CreateScope())
 
 var api = app.MapGroup("/api");
 
-api.MapPost("/auth/login", async (LoginCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd)));
+app.MapGet("/health", async (CashDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503));
 
-api.MapPost("/auth/register", async (RegisterMemberCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd)));
+api.MapPost("/auth/login", async (LoginCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
+
+api.MapPost("/auth/register", async (RegisterMemberCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
 var protectedApi = api.MapGroup("").RequireAuthorization();
 
@@ -78,6 +91,9 @@ protectedApi.MapGet("/transactions", async (int? year, int? month, IUnitOfWork u
     return Results.Ok((await uow.Transactions.GetBetweenAsync(fromUtc, toUtc, ct)).Select(TransactionDto.From));
 });
 
+protectedApi.MapGet("/transactions/recent", async (IUnitOfWork uow, CancellationToken ct) =>
+    Results.Ok((await uow.Transactions.GetRecentWithDetailsAsync(500, ct)).Select(TransactionDto.From)));
+
 protectedApi.MapPost("/transactions", async (CreateTransactionRequest req, ISender sender) =>
 {
     var id = await sender.Send(new CreateTransactionCommand(req.AccountId, req.CategoryId, req.Amount, req.Type, req.Description, req.Date));
@@ -91,11 +107,9 @@ protectedApi.MapDelete("/transactions/{id:guid}", async (Guid id, ISender sender
 });
 
 app.MapExportEndpoints();
-app.MapBillingEndpoints();
 app.MapCatalogsCrudEndpoints();
 app.MapPlanningEndpoints();
-app.MapFamilyAndStoriesEndpoints();
-app.MapSmartFeaturesEndpoints();
+app.MapFamilyEndpoints();
 
 app.Run();
 

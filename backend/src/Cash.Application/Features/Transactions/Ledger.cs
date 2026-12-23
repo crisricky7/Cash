@@ -46,7 +46,7 @@ public class Ledger(IUnitOfWork unitOfWork, ICurrentUser currentUser)
         return transaction;
     }
 
-    public async Task<(decimal SourceBalance, decimal DestinationBalance)> TransferAsync(Guid sourceId, Guid destinationId, decimal amount, CancellationToken ct = default)
+    public async Task<(decimal SourceBalance, decimal DestinationBalance)> TransferAsync(Guid sourceId, Guid destinationId, decimal amount, string? description, CancellationToken ct = default)
     {
         RequireValidAmount(amount);
         if (sourceId == destinationId) throw new InvalidRequestException("La cuenta de origen y la de destino deben ser distintas.");
@@ -62,7 +62,7 @@ public class Ledger(IUnitOfWork unitOfWork, ICurrentUser currentUser)
             MemberName = currentUser.FullName,
             Amount = amount,
             Type = TransactionType.Transfer,
-            Description = $"Transferencia: {source.Name} → {destination.Name}"
+            Description = string.IsNullOrWhiteSpace(description) ? $"Transferencia: {source.Name} → {destination.Name}" : description.Trim()
         }, ct);
         await unitOfWork.SaveChangesAsync(ct);
         var balances = await AdjustPairAsync((sourceId, -amount), (destinationId, amount), ct);
@@ -84,7 +84,7 @@ public class Ledger(IUnitOfWork unitOfWork, ICurrentUser currentUser)
         if (transaction.InstallmentId is { } installmentId)
         {
             var installment = await unitOfWork.Installments.GetByIdAsync(installmentId, ct);
-            if (installment is not null && !await unitOfWork.Installments.TryChangePaidAsync(installmentId, installment.PaidInstallments, -1, ct))
+            if (installment is not null && !await unitOfWork.Installments.TryChangePaidAsync(installmentId, installment.PaidInstallments, -1, -transaction.Amount, ct))
                 throw new ConflictException("Otra persona cambió este diferido. Vuelve a intentarlo.");
         }
     }

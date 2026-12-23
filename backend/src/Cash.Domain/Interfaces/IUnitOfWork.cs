@@ -18,6 +18,9 @@ public interface IAccountRepository : IRepository<Account>
 {
     /// <summary>Changes the balance in the database, so simultaneous movements are not lost. Returns the new balance.</summary>
     Task<decimal> AdjustBalanceAsync(Guid id, decimal delta, CancellationToken cancellationToken = default);
+
+    /// <summary>Changes the name and type, and the balance only when given. Returns false if the account does not exist.</summary>
+    Task<bool> UpdateDetailsAsync(Guid id, string name, string accountType, decimal? balance, CancellationToken cancellationToken = default);
 }
 
 public interface ITransactionRepository : IRepository<Transaction>
@@ -29,12 +32,18 @@ public interface ITransactionRepository : IRepository<Transaction>
 public interface IInstallmentRepository : IRepository<CreditCardInstallment>
 {
     /// <summary>Moves the paid count from <paramref name="expectedPaid"/>. Returns false if someone else changed it first.</summary>
-    Task<bool> TryChangePaidAsync(Guid id, int expectedPaid, int delta, CancellationToken cancellationToken = default);
+    Task<bool> TryChangePaidAsync(Guid id, int expectedPaid, int delta, decimal amountDelta, CancellationToken cancellationToken = default);
 }
 
 public interface ISavingsGoalRepository : IRepository<SavingsGoal>
 {
     Task<bool> AddContributionAsync(Guid id, decimal amount, CancellationToken cancellationToken = default);
+}
+
+public interface IHouseholdRepository : IRepository<Household>
+{
+    /// <summary>Loads a household and blocks other changes to its members until the transaction ends.</summary>
+    Task<Household?> LockAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
 public interface IInvitationRepository : IRepository<HouseholdInvitation>
@@ -55,7 +64,7 @@ public interface IUnitOfWork : IDisposable
     IAccountRepository Accounts { get; }
     IRepository<Category> Categories { get; }
     IRepository<User> Users { get; }
-    IRepository<Household> Households { get; }
+    IHouseholdRepository Households { get; }
     ITransactionRepository Transactions { get; }
     IRepository<RecurringBill> Bills { get; }
     IRepository<BillPayment> BillPayments { get; }

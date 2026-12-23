@@ -21,7 +21,7 @@ public class DeleteTransactionCommandHandler(IUnitOfWork unitOfWork, Ledger ledg
         unitOfWork.InTransactionAsync(async () => { await ledger.DeleteAsync(request.Id, ct); return true; }, ct);
 }
 
-public record TransferCommand(Guid SourceAccountId, Guid DestinationAccountId, decimal Amount) : IRequest<TransferResult>;
+public record TransferCommand(Guid SourceAccountId, Guid DestinationAccountId, decimal Amount, string? Description = null) : IRequest<TransferResult>;
 public record TransferResult(decimal SourceBalance, decimal DestinationBalance);
 
 public class TransferCommandHandler(IUnitOfWork unitOfWork, Ledger ledger) : IRequestHandler<TransferCommand, TransferResult>
@@ -29,7 +29,7 @@ public class TransferCommandHandler(IUnitOfWork unitOfWork, Ledger ledger) : IRe
     public Task<TransferResult> Handle(TransferCommand request, CancellationToken ct) =>
         unitOfWork.InTransactionAsync(async () =>
         {
-            var (source, destination) = await ledger.TransferAsync(request.SourceAccountId, request.DestinationAccountId, request.Amount, ct);
+            var (source, destination) = await ledger.TransferAsync(request.SourceAccountId, request.DestinationAccountId, request.Amount, request.Description, ct);
             return new TransferResult(source, destination);
         }, ct);
 }

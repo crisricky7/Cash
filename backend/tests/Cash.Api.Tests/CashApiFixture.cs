@@ -10,6 +10,7 @@ public sealed class CashApiFixture : IAsyncLifetime
 {
     private const string ConnectionVariable = "ConnectionStrings__DefaultConnection";
     private const string JwtVariable = "Jwt__Secret";
+    private const string RateLimitVariable = "RateLimit__AuthPerMinute";
 
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
     private WebApplicationFactory<Program>? _factory;
@@ -24,6 +25,8 @@ public sealed class CashApiFixture : IAsyncLifetime
         // Program reads its settings while it builds the host, so they must exist before the factory starts it.
         Environment.SetEnvironmentVariable(ConnectionVariable, _postgres.GetConnectionString());
         Environment.SetEnvironmentVariable(JwtVariable, Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+
+        Environment.SetEnvironmentVariable(RateLimitVariable, "1000");
 
         _factory = new WebApplicationFactory<Program>();
         Anonymous = _factory.CreateClient();
@@ -47,6 +50,9 @@ public sealed class CashApiFixture : IAsyncLifetime
         return client;
     }
 
+    public HttpClient CreateClientWithAuthLimit(int perMinute) =>
+        _factory!.WithWebHostBuilder(b => b.UseSetting("RateLimit:AuthPerMinute", perMinute.ToString())).CreateClient();
+
     public static string NewEmail() => $"{Guid.NewGuid():N}@example.com";
 
     public async Task DisposeAsync()
@@ -56,6 +62,7 @@ public sealed class CashApiFixture : IAsyncLifetime
         if (_factory is not null) await _factory.DisposeAsync();
         Environment.SetEnvironmentVariable(ConnectionVariable, null);
         Environment.SetEnvironmentVariable(JwtVariable, null);
+        Environment.SetEnvironmentVariable(RateLimitVariable, null);
         await _postgres.DisposeAsync();
     }
 

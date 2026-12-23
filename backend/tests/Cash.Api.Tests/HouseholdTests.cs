@@ -48,6 +48,7 @@ public class HouseholdTests(CashApiFixture api)
             await stranger.PostAsJsonAsync($"/api/bills/{bill}/pay", new { accountId = strangerAccount }),
             await stranger.PostAsJsonAsync($"/api/installments/{installment}/pay", new { accountId = strangerAccount, categoryId = strangerCategory }),
             await stranger.PostAsJsonAsync($"/api/goals/{goal}/contributions", new { amount = 5m }),
+            await stranger.PutAsJsonAsync($"/api/catalogs/accounts/{account}", new { name = "Taken", accountType = "Banco" }),
             await stranger.DeleteAsync($"/api/transactions/{transaction}"),
             await stranger.DeleteAsync($"/api/catalogs/accounts/{account}"),
             await stranger.DeleteAsync($"/api/catalogs/categories/{category}"),
@@ -83,6 +84,18 @@ public class HouseholdTests(CashApiFixture api)
     }
 
     [Fact]
+    public async Task Simultaneous_invitations_cannot_exceed_the_household_limit()
+    {
+        var owner = await api.RegisterAsync("Owner Demo");
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ =>
+            owner.PostAsJsonAsync("/api/family/invitations", new { invitedName = "X", invitedEmail = CashApiFixture.NewEmail() })));
+
+        Assert.Equal(6, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(6, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+    }
+
+    [Fact]
     public async Task An_invitation_only_works_for_the_invited_email()
     {
         var token = await InviteAsync(await api.RegisterAsync("Owner Demo"), CashApiFixture.NewEmail());
@@ -112,16 +125,29 @@ public class HouseholdTests(CashApiFixture api)
     }
 
     [Theory]
-    [InlineData("/api/billing/payphone/prepare")]
-    [InlineData("/api/billing/payphone/confirm")]
-    [InlineData("/api/billing/revenuecat/verify")]
-    [InlineData("/api/family/invitations")]
-    public async Task Billing_and_invitations_require_a_token(string url) =>
-        Assert.Equal(HttpStatusCode.Unauthorized, (await api.Anonymous.PostAsJsonAsync(url, new { })).StatusCode);
+    [InlineData("/api/family")]
+    [InlineData("/api/catalogs")]
+    [InlineData("/api/transactions/recent")]
+    [InlineData("/api/bills")]
+    [InlineData("/api/reports/export-csv")]
+    public async Task Household_data_requires_a_token(string url) =>
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.Anonymous.GetAsync(url)).StatusCode);
 
     [Fact]
-    public async Task The_webhook_rejects_calls_while_no_secret_is_set() =>
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await api.Anonymous.PostAsJsonAsync("/api/billing/revenuecat/webhook", new { })).StatusCode);
+    public async Task Repeated_login_attempts_are_limited()
+    {
+        var client = api.CreateClientWithAuthLimit(3);
+
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 4; i++)
+            statuses.Add((await client.PostAsJsonAsync("/api/auth/login", new { email = "x@example.com", password = "wrong" })).StatusCode);
+
+        Assert.Equal([HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests], statuses);
+    }
+
+    [Fact]
+    public async Task The_health_check_reaches_the_database() =>
+        Assert.Equal(HttpStatusCode.OK, (await api.Anonymous.GetAsync("/health")).StatusCode);
 
     private const string Password = "a-demo-password";
 

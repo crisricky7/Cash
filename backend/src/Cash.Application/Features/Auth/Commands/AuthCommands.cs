@@ -75,6 +75,10 @@ public class RegisterMemberCommandHandler(IUnitOfWork unitOfWork, IJwtProvider j
         if (invitation is null || invitation.Status != "Pending" || invitation.ExpiresAt <= DateTime.UtcNow || invitation.InvitedEmail != user.Email)
             throw new InvalidRequestException("La invitación no es válida, ya se usó, caducó o es para otro correo.");
 
+        await unitOfWork.Households.LockAsync(invitation.HouseholdId, ct);
+        var members = await unitOfWork.Users.FindAsync(u => u.HouseholdId == invitation.HouseholdId, ct);
+        if (members.Count >= Household.MaxMembers) throw new ConflictException($"Un hogar admite hasta {Household.MaxMembers} personas.");
+
         invitation.Status = "Accepted";
         invitation.AcceptedAt = DateTime.UtcNow;
         user.HouseholdId = invitation.HouseholdId;

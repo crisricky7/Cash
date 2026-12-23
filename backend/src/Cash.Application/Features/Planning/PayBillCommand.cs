@@ -7,8 +7,8 @@ using MediatR;
 
 namespace Cash.Application.Features.Planning;
 
-/// <summary>Records this month's payment as an expense. <paramref name="Amount"/> replaces the usual amount, for bills that vary.</summary>
-public record PayBillCommand(Guid BillId, Guid AccountId, decimal? Amount) : IRequest<Guid>;
+/// <summary>Records this month's payment as an expense. <paramref name="Amount"/> and <paramref name="CategoryId"/> replace the bill's own for this payment.</summary>
+public record PayBillCommand(Guid BillId, Guid AccountId, decimal? Amount, Guid? CategoryId = null) : IRequest<Guid>;
 
 public class PayBillCommandHandler(IUnitOfWork unitOfWork, Ledger ledger, HouseholdCalendar calendar) : IRequestHandler<PayBillCommand, Guid>
 {
@@ -19,7 +19,7 @@ public class PayBillCommandHandler(IUnitOfWork unitOfWork, Ledger ledger, Househ
         if (await unitOfWork.BillPayments.AnyAsync(p => p.RecurringBillId == bill.Id && p.Year == today.Year && p.Month == today.Month, ct))
             throw new ConflictException("Este pago ya está registrado este mes.");
 
-        var transaction = await ledger.RecordAsync(request.AccountId, bill.CategoryId, request.Amount ?? bill.Amount, TransactionType.Expense, bill.Name, ct: ct);
+        var transaction = await ledger.RecordAsync(request.AccountId, request.CategoryId ?? bill.CategoryId, request.Amount ?? bill.Amount, TransactionType.Expense, bill.Name, ct: ct);
         await unitOfWork.BillPayments.AddAsync(new BillPayment
         {
             RecurringBillId = bill.Id,
