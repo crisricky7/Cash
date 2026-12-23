@@ -1,37 +1,35 @@
-using Cash.Domain.Entities;
 using Cash.Domain.Enums;
 using Cash.Domain.Interfaces;
 using MediatR;
 
 namespace Cash.Application.Features.Transactions.Commands;
 
-public record CreateTransactionCommand(Guid AccountId, Guid CategoryId, decimal Amount, TransactionType Type, string Description, Guid? UserId, string MemberName) : IRequest<Guid>;
+public record CreateTransactionCommand(Guid AccountId, Guid CategoryId, decimal Amount, TransactionType Type, string? Description, DateTimeOffset? Date) : IRequest<Guid>;
 
-public class CreateTransactionCommandHandler(IUnitOfWork unitOfWork) : IRequestHandler<CreateTransactionCommand, Guid>
+public class CreateTransactionCommandHandler(IUnitOfWork unitOfWork, Ledger ledger) : IRequestHandler<CreateTransactionCommand, Guid>
 {
-    public async Task<Guid> Handle(CreateTransactionCommand request, CancellationToken cancellationToken)
-    {
-        var account = await unitOfWork.Accounts.GetByIdAsync(request.AccountId, cancellationToken)
-            ?? throw new KeyNotFoundException("La cuenta no existe.");
+    public Task<Guid> Handle(CreateTransactionCommand request, CancellationToken ct) =>
+        unitOfWork.InTransactionAsync(async () =>
+            (await ledger.RecordAsync(request.AccountId, request.CategoryId, request.Amount, request.Type, request.Description, request.Date?.UtcDateTime, ct: ct)).Id, ct);
+}
 
-        var transaction = new Transaction
+public record DeleteTransactionCommand(Guid Id) : IRequest;
+
+public class DeleteTransactionCommandHandler(IUnitOfWork unitOfWork, Ledger ledger) : IRequestHandler<DeleteTransactionCommand>
+{
+    public Task Handle(DeleteTransactionCommand request, CancellationToken ct) =>
+        unitOfWork.InTransactionAsync(async () => { await ledger.DeleteAsync(request.Id, ct); return true; }, ct);
+}
+
+public record TransferCommand(Guid SourceAccountId, Guid DestinationAccountId, decimal Amount) : IRequest<TransferResult>;
+public record TransferResult(decimal SourceBalance, decimal DestinationBalance);
+
+public class TransferCommandHandler(IUnitOfWork unitOfWork, Ledger ledger) : IRequestHandler<TransferCommand, TransferResult>
+{
+    public Task<TransferResult> Handle(TransferCommand request, CancellationToken ct) =>
+        unitOfWork.InTransactionAsync(async () =>
         {
-            AccountId = request.AccountId,
-            CategoryId = request.CategoryId,
-            UserId = request.UserId,
-            Amount = request.Amount,
-            Type = request.Type,
-            Description = request.Description,
-            MemberName = string.IsNullOrWhiteSpace(request.MemberName) ? "Titular" : request.MemberName,
-            Date = DateTime.UtcNow
-        };
-
-        account.Balance += request.Type == TransactionType.Income ? request.Amount : -request.Amount;
-
-        await unitOfWork.Transactions.AddAsync(transaction, cancellationToken);
-        unitOfWork.Accounts.Update(account);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return transaction.Id;
-    }
+            var (source, destination) = await ledger.TransferAsync(request.SourceAccountId, request.DestinationAccountId, request.Amount, ct);
+            return new TransferResult(source, destination);
+        }, ct);
 }

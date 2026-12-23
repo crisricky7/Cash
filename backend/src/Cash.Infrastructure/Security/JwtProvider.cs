@@ -23,6 +23,7 @@ public class JwtProvider(IConfiguration configuration) : IJwtProvider
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim("fullName", user.FullName),
+            new Claim("householdId", user.HouseholdId.ToString()),
             new Claim(ClaimTypes.Role, user.Role)
         };
 
@@ -36,9 +37,23 @@ public class JwtProvider(IConfiguration configuration) : IJwtProvider
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    public string HashPassword(string password) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(password)));
+    private const int Iterations = 600_000;
+    private const int SaltSize = 16;
+    private const int KeySize = 32;
 
-    public bool VerifyPassword(string password, string hash) =>
-        string.Equals(HashPassword(password), hash, StringComparison.OrdinalIgnoreCase);
+    public string HashPassword(string password)
+    {
+        var salt = RandomNumberGenerator.GetBytes(SaltSize);
+        var key = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, KeySize);
+        return $"pbkdf2-sha256${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(key)}";
+    }
+
+    public bool VerifyPassword(string password, string hash)
+    {
+        var parts = hash.Split('$');
+        if (parts is not ["pbkdf2-sha256", var iterations, var salt, var expected]) return false;
+        var expectedKey = Convert.FromBase64String(expected);
+        var key = Rfc2898DeriveBytes.Pbkdf2(password, Convert.FromBase64String(salt), int.Parse(iterations), HashAlgorithmName.SHA256, expectedKey.Length);
+        return CryptographicOperations.FixedTimeEquals(key, expectedKey);
+    }
 }

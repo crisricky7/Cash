@@ -5,15 +5,17 @@ using MediatR;
 
 namespace Cash.Application.Features.Dashboard.Queries;
 
-public record GetDashboardQuery(int Year, int Month) : IRequest<DashboardDto>;
+public record GetDashboardQuery(int? Year, int? Month) : IRequest<DashboardDto>;
 
-public class GetDashboardQueryHandler(IUnitOfWork unitOfWork) : IRequestHandler<GetDashboardQuery, DashboardDto>
+public class GetDashboardQueryHandler(IUnitOfWork unitOfWork, HouseholdCalendar calendar) : IRequestHandler<GetDashboardQuery, DashboardDto>
 {
     public async Task<DashboardDto> Handle(GetDashboardQuery request, CancellationToken cancellationToken)
     {
+        var today = calendar.Today;
+        var (fromUtc, toUtc) = calendar.MonthRange(request.Year ?? today.Year, request.Month ?? today.Month);
         var accounts = await unitOfWork.Accounts.GetAllAsync(cancellationToken);
         var categories = await unitOfWork.Categories.GetAllAsync(cancellationToken);
-        var monthlyTx = await unitOfWork.Transactions.GetByMonthAsync(request.Year, request.Month, cancellationToken);
+        var monthlyTx = await unitOfWork.Transactions.GetBetweenAsync(fromUtc, toUtc, cancellationToken);
         var recentTx = await unitOfWork.Transactions.GetRecentWithDetailsAsync(20, cancellationToken);
 
         var totalBalance = accounts.Sum(a => a.Balance);
@@ -27,10 +29,7 @@ public class GetDashboardQueryHandler(IUnitOfWork unitOfWork) : IRequestHandler<
             .OrderByDescending(x => x.TotalSpent)
             .ToList();
 
-        var recentDtos = recentTx.Select(t => new TransactionDto(
-            t.Id, t.Description, t.Amount, t.Type,
-            t.Category?.Name ?? (t.Type == TransactionType.Transfer ? "Transferencia" : "General"), t.Account?.Name ?? "Cuenta",
-            t.MemberName, t.Date)).ToList();
+        var recentDtos = recentTx.Select(TransactionDto.From).ToList();
 
         var budgetDtos = categories
             .Where(c => c.Type == TransactionType.Expense)

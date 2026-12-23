@@ -6,8 +6,6 @@ namespace Cash.Api.Tests;
 [Collection(CashApiCollection.Name)]
 public class CsvExportTests(CashApiFixture api)
 {
-    private static readonly Guid GroceriesCategory = Guid.Parse("aaaa1111-1111-1111-1111-111111111111");
-
     [Theory]
     [InlineData("Lunch, office", "\"Lunch, office\"")]
     [InlineData("The \"big\" shop", "\"The \"\"big\"\" shop\"")]
@@ -72,7 +70,7 @@ public class CsvExportTests(CashApiFixture api)
         var response = await api.Authenticated.PostAsJsonAsync("/api/transactions", new
         {
             accountId = account,
-            categoryId = GroceriesCategory,
+            categoryId = await api.GetCategoryIdAsync(type: 2),
             amount,
             type = 2,
             description

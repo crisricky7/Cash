@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Cash.Application;
 using Cash.Domain.Enums;
 using Cash.Domain.Interfaces;
 
@@ -9,7 +10,7 @@ public static class CsvExportEndpoint
 {
     public static void MapExportEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/reports/export-csv", async (IUnitOfWork uow, CancellationToken ct) =>
+        app.MapGet("/api/reports/export-csv", async (IUnitOfWork uow, HouseholdCalendar calendar, CancellationToken ct) =>
         {
             var txList = await uow.Transactions.GetRecentWithDetailsAsync(500, ct);
             var sb = new StringBuilder();
@@ -23,7 +24,7 @@ public static class CsvExportEndpoint
                     TransactionType.Transfer => "TRANSFERENCIA",
                     _ => "GASTO"
                 };
-                var fecha = t.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                var fecha = calendar.ToLocal(t.Date).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                 var monto = t.Amount.ToString("F2", CultureInfo.InvariantCulture);
                 sb.AppendLine($"{fecha},{tipo},{EscapeField(t.Category?.Name)},{EscapeField(t.Description)},{EscapeField(t.Account?.Name)},{EscapeField(t.MemberName)},{monto}");
             }

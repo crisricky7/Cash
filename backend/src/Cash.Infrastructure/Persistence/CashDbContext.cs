@@ -1,41 +1,100 @@
 using Cash.Domain.Entities;
-using Cash.Domain.Enums;
+using Cash.Domain.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cash.Infrastructure.Persistence;
 
-public class CashDbContext(DbContextOptions<CashDbContext> options) : DbContext(options)
+public class CashDbContext(DbContextOptions<CashDbContext> options, ICurrentUser currentUser) : DbContext(options)
 {
+    public DbSet<Household> Households => Set<Household>();
+    public DbSet<User> Users => Set<User>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Category> Categories => Set<Category>();
-    public DbSet<User> Users => Set<User>();
     public DbSet<Transaction> Transactions => Set<Transaction>();
+    public DbSet<RecurringBill> RecurringBills => Set<RecurringBill>();
+    public DbSet<BillPayment> BillPayments => Set<BillPayment>();
+    public DbSet<CreditCardInstallment> Installments => Set<CreditCardInstallment>();
+    public DbSet<SavingsGoal> Goals => Set<SavingsGoal>();
+    public DbSet<HouseholdInvitation> Invitations => Set<HouseholdInvitation>();
+
+    private Guid? CurrentHouseholdId => currentUser.HouseholdId;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<Account>(e => { e.HasKey(x => x.Id); e.Property(x => x.Balance).HasColumnType("numeric(18,2)"); });
-        modelBuilder.Entity<Category>(e => { e.HasKey(x => x.Id); e.Property(x => x.MonthlyBudget).HasColumnType("numeric(18,2)"); });
-        modelBuilder.Entity<User>(e => { e.HasKey(x => x.Id); e.HasIndex(x => x.Email).IsUnique(); });
+        modelBuilder.Entity<User>(e =>
+        {
+            e.HasIndex(x => x.Email).IsUnique();
+            e.HasOne<Household>().WithMany().HasForeignKey(x => x.HouseholdId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<Account>(e =>
+        {
+            OwnedByHousehold(e);
+            e.Property(x => x.Balance).HasColumnType("numeric(18,2)");
+        });
+        modelBuilder.Entity<Category>(e =>
+        {
+            OwnedByHousehold(e);
+            e.Property(x => x.MonthlyBudget).HasColumnType("numeric(18,2)");
+        });
         modelBuilder.Entity<Transaction>(e =>
         {
-            e.HasKey(x => x.Id);
+            OwnedByHousehold(e);
+            e.HasIndex(x => new { x.HouseholdId, x.Date });
             e.Property(x => x.Amount).HasColumnType("numeric(18,2)");
-            e.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId);
-            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).IsRequired(false);
-            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).IsRequired(false);
+            // Restrict: deleting an account or category must never erase the movement history.
+            e.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.DestinationAccount).WithMany().HasForeignKey(x => x.DestinationAccountId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<CreditCardInstallment>().WithMany().HasForeignKey(x => x.InstallmentId).OnDelete(DeleteBehavior.SetNull);
         });
+        modelBuilder.Entity<RecurringBill>(e =>
+        {
+            OwnedByHousehold(e);
+            e.Property(x => x.Amount).HasColumnType("numeric(18,2)");
+            e.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<BillPayment>(e =>
+        {
+            OwnedByHousehold(e);
+            e.HasIndex(x => new { x.RecurringBillId, x.Year, x.Month }).IsUnique();
+            e.HasOne<RecurringBill>().WithMany().HasForeignKey(x => x.RecurringBillId).OnDelete(DeleteBehavior.Cascade);
+            // Deleting the movement makes the bill pending again.
+            e.HasOne<Transaction>().WithMany().HasForeignKey(x => x.TransactionId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<CreditCardInstallment>(e =>
+        {
+            OwnedByHousehold(e);
+            e.Property(x => x.TotalAmount).HasColumnType("numeric(18,2)");
+        });
+        modelBuilder.Entity<SavingsGoal>(e =>
+        {
+            OwnedByHousehold(e);
+            e.Property(x => x.TargetAmount).HasColumnType("numeric(18,2)");
+            e.Property(x => x.CurrentAmount).HasColumnType("numeric(18,2)");
+        });
+        modelBuilder.Entity<HouseholdInvitation>(e =>
+        {
+            OwnedByHousehold(e);
+            e.HasIndex(x => x.InvitationToken).IsUnique();
+            // Two people cannot accept the same invitation at once.
+            e.Property(x => x.Status).IsConcurrencyToken();
+        });
+    }
 
-        modelBuilder.Entity<Account>().HasData(
-            new Account { Id = Guid.Parse("11111111-1111-1111-1111-111111111111"), Name = "Cuenta Bancaria Principal", AccountType = "Banco", Balance = 1850.00m, Currency = "USD", CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
-            new Account { Id = Guid.Parse("22222222-2222-2222-2222-222222222222"), Name = "Billetera Digital (Payphone / Deuna)", AccountType = "Billetera Digital", Balance = 195.00m, Currency = "USD", CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
-            new Account { Id = Guid.Parse("33333333-3333-3333-3333-333333333333"), Name = "Efectivo Disponible", AccountType = "Efectivo", Balance = 140.00m, Currency = "USD", CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) }
-        );
+    private void OwnedByHousehold<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> entity) where T : class, IHouseholdOwned
+    {
+        entity.HasQueryFilter(x => x.HouseholdId == CurrentHouseholdId);
+        entity.HasOne<Household>().WithMany().HasForeignKey(x => x.HouseholdId).OnDelete(DeleteBehavior.Cascade);
+    }
 
-        modelBuilder.Entity<Category>().HasData(
-            new Category { Id = Guid.Parse("aaaa1111-1111-1111-1111-111111111111"), Name = "Alimentación y Supermercado", Icon = "shopping_cart", Type = TransactionType.Expense, MonthlyBudget = 600.00m },
-            new Category { Id = Guid.Parse("aaaa2222-2222-2222-2222-222222222222"), Name = "Vivienda y Servicios", Icon = "bolt", Type = TransactionType.Expense, MonthlyBudget = 250.00m },
-            new Category { Id = Guid.Parse("aaaa3333-3333-3333-3333-333333333333"), Name = "Salud y Educación", Icon = "school", Type = TransactionType.Expense, MonthlyBudget = 300.00m },
-            new Category { Id = Guid.Parse("bbbb1111-1111-1111-1111-111111111111"), Name = "Ingresos", Icon = "payments", Type = TransactionType.Income, MonthlyBudget = 0m }
-        );
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        foreach (var entry in ChangeTracker.Entries<IHouseholdOwned>())
+        {
+            if (entry.State == EntityState.Added && entry.Entity.HouseholdId == Guid.Empty)
+                entry.Entity.HouseholdId = CurrentHouseholdId ?? throw new InvalidOperationException("No hay un hogar activo.");
+        }
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 }
