@@ -13,6 +13,11 @@ Notable changes to this project, built from the git history. The project has no 
 - API endpoints for recurring bills, installments, savings goals, and for listing and deleting movements.
 - EF Core migrations.
 - A workflow that runs the API and app tests on each pull request.
+- Shared households in the app: when built with `CASH_API_URL`, people sign in to the API and see the same accounts, movements and plans.
+- Invitation links that open the app with the invitation filled in.
+- API endpoints to edit an account and list recent movements, a health check, and a limit on login and registration attempts.
+- A Docker image and a Render blueprint for the API.
+- A CI job where two people share a household through the real API.
 - The app asks which account pays a bill or installment, and how much to add to a goal.
 
 ### Changed
@@ -21,7 +26,9 @@ Notable changes to this project, built from the git history. The project has no 
 
 - `Transaction.CategoryId` is optional. Recreate databases created before migrations existed with `docker compose down -v`.
 - The API and the app hash passwords with salted PBKDF2. The app replaces stored plain-text passwords when it opens. New passwords need at least 8 characters.
-- Billing and invitation endpoints require authentication, and simulated payments only work in development.
+- Invitation endpoints require authentication.
+- Invoices use the VAT written in the XML instead of assuming 15%.
+- The app code is split into several files.
 - Accounts and categories with movements can no longer be deleted in the API.
 
 ### Fixed
@@ -31,6 +38,10 @@ Notable changes to this project, built from the git history. The project has no 
 - Paying a bill or installment in the app did not record an expense or change the balance.
 - Free-text entry read `Sueldo 1,200.50` as 1.20 and `Internet 2 meses 45` as 2.
 - Renaming an account in the app unlinked its movements, and two accounts with the same name both changed balance.
+- Installments that do not divide evenly now add up to the exact total, and undoing one restores its amount.
+- Simultaneous invitations could exceed 7 people in a household.
+- Free-text entry picked the first category when it did not know the word. It now looks for the word in the category names first.
+- The Android release could not have reached the internet.
 - Simultaneous movements in the API could lose one of the balance changes.
 - Months in the API start at midnight in Ecuador, not in UTC.
 - Account transfers in the API no longer return 500, and they appear on the dashboard as `Transferencia`.
@@ -40,6 +51,8 @@ Notable changes to this project, built from the git history. The project has no 
 ### Removed
 
 - Hard-coded development credentials and their fallbacks.
+- Everything simulated: plans and their payment screen, Payphone and RevenueCat endpoints, stories, and invitations that accepted themselves.
+- The server endpoint that guessed a category and VAT from an amount.
 - Seeded users, and shared sample accounts in the API.
 - Simulated fingerprint login, and the option to register as administrator.
 
