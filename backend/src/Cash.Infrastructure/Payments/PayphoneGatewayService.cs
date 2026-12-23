@@ -8,6 +8,8 @@ namespace Cash.Infrastructure.Payments;
 
 public class PayphoneGatewayService(HttpClient httpClient, IConfiguration configuration)
 {
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(configuration["Payphone:Token"]);
+
     public PayphonePrepareResponse PrepareCheckout(PayphonePrepareRequest request)
     {
         var code = request.PlanCode.ToLowerInvariant();
@@ -47,7 +49,7 @@ public class PayphoneGatewayService(HttpClient httpClient, IConfiguration config
     {
         var token = configuration["Payphone:Token"];
 
-        if (string.IsNullOrWhiteSpace(token) || token.StartsWith("PEGAR_AQUI"))
+        if (!IsConfigured)
         {
             return new PayphoneConfirmResponse(
                 Success: true,

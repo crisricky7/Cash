@@ -1,0 +1,148 @@
+using Cash.Application;
+using Cash.Application.Features.Planning;
+using Cash.Application.Features.Transactions;
+using Cash.Domain;
+using Cash.Domain.Entities;
+using Cash.Domain.Enums;
+using Cash.Domain.Interfaces;
+using MediatR;
+
+namespace Cash.Api;
+
+/// <summary>Recurring bills, card installments and savings goals.</summary>
+public static class PlanningEndpoints
+{
+    public static void MapPlanningEndpoints(this IEndpointRouteBuilder app)
+    {
+        var bills = app.MapGroup("/api/bills").RequireAuthorization();
+
+        bills.MapGet("", async (IUnitOfWork uow, HouseholdCalendar calendar, CancellationToken ct) =>
+        {
+            var today = calendar.Today;
+            var paid = (await uow.BillPayments.FindAsync(p => p.Year == today.Year && p.Month == today.Month, ct))
+                .Select(p => p.RecurringBillId).ToHashSet();
+            var all = await uow.Bills.GetAllAsync(ct);
+            return all.OrderBy(b => b.DueDayOfMonth)
+                .Select(b => new BillResponse(b.Id, b.Name, b.CategoryId, b.Amount, b.DueDayOfMonth, paid.Contains(b.Id)));
+        });
+
+        bills.MapPost("", async (CreateBillRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        {
+            Ledger.RequireValidAmount(req.Amount);
+            RequireDay(req.DueDayOfMonth);
+            await RequireExpenseCategoryAsync(uow, req.CategoryId, ct);
+            var bill = new RecurringBill { Name = RequireText(req.Name), CategoryId = req.CategoryId, Amount = req.Amount, DueDayOfMonth = req.DueDayOfMonth };
+            await uow.Bills.AddAsync(bill, ct);
+            await uow.SaveChangesAsync(ct);
+            return Results.Created($"/api/bills/{bill.Id}", new BillResponse(bill.Id, bill.Name, bill.CategoryId, bill.Amount, bill.DueDayOfMonth, false));
+        });
+
+        bills.MapPost("/{id:guid}/pay", async (Guid id, PayBillRequest req, ISender sender, CancellationToken ct) =>
+            Results.Ok(new { transactionId = await sender.Send(new PayBillCommand(id, req.AccountId, req.Amount), ct) }));
+
+        bills.MapDelete("/{id:guid}", (Guid id, IUnitOfWork uow, CancellationToken ct) => DeleteAsync(uow.Bills, id, uow, ct));
+
+        var installments = app.MapGroup("/api/installments").RequireAuthorization();
+
+        installments.MapGet("", async (IUnitOfWork uow, CancellationToken ct) =>
+            (await uow.Installments.GetAllAsync(ct)).Select(InstallmentResponse.From));
+
+        installments.MapPost("", async (CreateInstallmentRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        {
+            Ledger.RequireValidAmount(req.TotalAmount);
+            RequireDay(req.CutOffDay);
+            RequireDay(req.DueDay);
+            if (req.TotalInstallments is < 1 or > 120 || req.PaidInstallments < 0 || req.PaidInstallments > req.TotalInstallments)
+                throw new InvalidRequestException("El número de cuotas no es válido.");
+            var item = new CreditCardInstallment
+            {
+                CardName = RequireText(req.CardName),
+                Description = RequireText(req.Description),
+                TotalAmount = req.TotalAmount,
+                TotalInstallments = req.TotalInstallments,
+                PaidInstallments = req.PaidInstallments,
+                CutOffDay = req.CutOffDay,
+                DueDay = req.DueDay
+            };
+            await uow.Installments.AddAsync(item, ct);
+            await uow.SaveChangesAsync(ct);
+            return Results.Created($"/api/installments/{item.Id}", InstallmentResponse.From(item));
+        });
+
+        installments.MapPost("/{id:guid}/pay", async (Guid id, PayInstallmentRequest req, ISender sender, CancellationToken ct) =>
+            Results.Ok(new { transactionId = await sender.Send(new PayInstallmentCommand(id, req.AccountId, req.CategoryId), ct) }));
+
+        installments.MapDelete("/{id:guid}", (Guid id, IUnitOfWork uow, CancellationToken ct) => DeleteAsync(uow.Installments, id, uow, ct));
+
+        var goals = app.MapGroup("/api/goals").RequireAuthorization();
+
+        goals.MapGet("", async (IUnitOfWork uow, CancellationToken ct) =>
+            (await uow.Goals.GetAllAsync(ct)).OrderBy(g => g.TargetDate).Select(GoalResponse.From));
+
+        goals.MapPost("", async (CreateGoalRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        {
+            Ledger.RequireValidAmount(req.TargetAmount);
+            if (req.CurrentAmount != 0) Ledger.RequireValidAmount(req.CurrentAmount);
+            var goal = new SavingsGoal
+            {
+                Title = RequireText(req.Title),
+                TargetAmount = req.TargetAmount,
+                CurrentAmount = req.CurrentAmount,
+                TargetDate = req.TargetDate.UtcDateTime
+            };
+            await uow.Goals.AddAsync(goal, ct);
+            await uow.SaveChangesAsync(ct);
+            return Results.Created($"/api/goals/{goal.Id}", GoalResponse.From(goal));
+        });
+
+        // Only marks progress. The money stays in its account, so balances do not change.
+        goals.MapPost("/{id:guid}/contributions", async (Guid id, ContributionRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        {
+            Ledger.RequireValidAmount(req.Amount);
+            if (!await uow.Goals.AddContributionAsync(id, req.Amount, ct)) return Results.NotFound();
+            return Results.Ok(GoalResponse.From((await uow.Goals.GetByIdAsync(id, ct))!));
+        });
+
+        goals.MapDelete("/{id:guid}", (Guid id, IUnitOfWork uow, CancellationToken ct) => DeleteAsync(uow.Goals, id, uow, ct));
+    }
+
+    internal static string RequireText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? throw new InvalidRequestException("Falta el nombre o la descripción.") : value.Trim();
+
+    private static void RequireDay(int day)
+    {
+        if (day is < 1 or > 31) throw new InvalidRequestException("El día debe estar entre 1 y 31.");
+    }
+
+    private static async Task RequireExpenseCategoryAsync(IUnitOfWork uow, Guid id, CancellationToken ct)
+    {
+        var category = await uow.Categories.GetByIdAsync(id, ct) ?? throw new KeyNotFoundException("La categoría no existe.");
+        if (category.Type != TransactionType.Expense) throw new InvalidRequestException("La categoría debe ser de gasto.");
+    }
+
+    private static async Task<IResult> DeleteAsync<T>(IRepository<T> repository, Guid id, IUnitOfWork uow, CancellationToken ct) where T : class
+    {
+        var entity = await repository.GetByIdAsync(id, ct);
+        if (entity is null) return Results.NotFound();
+        repository.Delete(entity);
+        await uow.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+}
+
+public record CreateBillRequest(string? Name, Guid CategoryId, decimal Amount, int DueDayOfMonth);
+public record PayBillRequest(Guid AccountId, decimal? Amount);
+public record BillResponse(Guid Id, string Name, Guid CategoryId, decimal Amount, int DueDayOfMonth, bool IsPaidThisMonth);
+public record CreateInstallmentRequest(string? CardName, string? Description, decimal TotalAmount, int TotalInstallments, int PaidInstallments = 0, int CutOffDay = 15, int DueDay = 2);
+public record PayInstallmentRequest(Guid AccountId, Guid CategoryId);
+public record InstallmentResponse(Guid Id, string CardName, string Description, decimal TotalAmount, int TotalInstallments, int PaidInstallments, decimal MonthlyQuota, int CutOffDay, int DueDay)
+{
+    public static InstallmentResponse From(CreditCardInstallment i) =>
+        new(i.Id, i.CardName, i.Description, i.TotalAmount, i.TotalInstallments, i.PaidInstallments, i.MonthlyQuota, i.CutOffDay, i.DueDay);
+}
+public record CreateGoalRequest(string? Title, decimal TargetAmount, DateTimeOffset TargetDate, decimal CurrentAmount = 0);
+public record ContributionRequest(decimal Amount);
+public record GoalResponse(Guid Id, string Title, decimal TargetAmount, decimal CurrentAmount, DateTime TargetDate)
+{
+    public static GoalResponse From(SavingsGoal g) => new(g.Id, g.Title, g.TargetAmount, g.CurrentAmount, g.TargetDate);
+}

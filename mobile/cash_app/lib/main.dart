@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +14,7 @@ late SharedPreferences globalPrefs;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   globalPrefs = await SharedPreferences.getInstance();
+  await CashStorageEngine.migratePlainTextPasswords();
   runApp(const ProviderScope(child: CashApp()));
 }
 
@@ -151,14 +154,14 @@ class RegisteredUser {
   final String id;
   final String fullName;
   final String email;
-  final String password;
+  final String passwordHash;
   final String role; // 'Usuario' | 'SuperAdmin'
 
   RegisteredUser({
     required this.id,
     required this.fullName,
     required this.email,
-    required this.password,
+    required this.passwordHash,
     required this.role,
   });
 
@@ -168,7 +171,7 @@ class RegisteredUser {
         'id': id,
         'fullName': fullName,
         'email': email,
-        'password': password,
+        'passwordHash': passwordHash,
         'role': role,
       };
 
@@ -176,7 +179,7 @@ class RegisteredUser {
         id: j['id'] ?? '',
         fullName: j['fullName'] ?? '',
         email: j['email'] ?? '',
-        password: j['password'] ?? '',
+        passwordHash: j['passwordHash'] ?? '',
         role: j['role'] ?? 'Usuario',
       );
 }
@@ -374,6 +377,8 @@ class TxItem {
   final String? destinationAccountName;
   final String memberName;
   final DateTime date;
+  final String? billId; // Pago fijo que cubre este movimiento
+  final String? installmentId; // Diferido cuya cuota paga este movimiento
 
   TxItem({
     required this.id,
@@ -385,7 +390,24 @@ class TxItem {
     this.destinationAccountName,
     required this.memberName,
     DateTime? date,
+    this.billId,
+    this.installmentId,
   }) : date = date ?? DateTime.now();
+
+  TxItem copyWith({String? accountName, String? destinationAccountName}) => TxItem(
+        id: id,
+        description: description,
+        amount: amount,
+        type: type,
+        categoryName: categoryName,
+        accountName: accountName ?? this.accountName,
+        destinationAccountName:
+            destinationAccountName ?? this.destinationAccountName,
+        memberName: memberName,
+        date: date,
+        billId: billId,
+        installmentId: installmentId,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -397,6 +419,8 @@ class TxItem {
         'destinationAccountName': destinationAccountName,
         'memberName': memberName,
         'date': date.toIso8601String(),
+        'billId': billId,
+        'installmentId': installmentId,
       };
 
   factory TxItem.fromJson(Map<String, dynamic> j) => TxItem(
@@ -409,6 +433,8 @@ class TxItem {
         destinationAccountName: j['destinationAccountName'],
         memberName: j['memberName'] ?? '',
         date: DateTime.tryParse(j['date'] ?? '') ?? DateTime.now(),
+        billId: j['billId'],
+        installmentId: j['installmentId'],
       );
 }
 
@@ -435,6 +461,14 @@ class CreditInstallmentModel {
 
   double get monthlyQuota => totalMonths > 0 ? totalAmount / totalMonths : 0.0;
   double get remainingBalance => (totalMonths - paidMonths) * monthlyQuota;
+
+  // La última cuota absorbe el redondeo para que los pagos sumen el total.
+  double get nextQuota {
+    final rounded = (monthlyQuota * 100).round() / 100;
+    return paidMonths == totalMonths - 1
+        ? ((totalAmount - rounded * (totalMonths - 1)) * 100).round() / 100
+        : rounded;
+  }
 
   CreditInstallmentModel copyWith({int? paidMonths}) => CreditInstallmentModel(
         id: id,
@@ -517,7 +551,7 @@ class RecurringBillModel {
   final String category;
   final double amount;
   final int dueDay;
-  final bool isPaid;
+  final String? paidMonth; // Último mes pagado, 'yyyy-MM'
 
   RecurringBillModel({
     required this.id,
@@ -525,16 +559,20 @@ class RecurringBillModel {
     required this.category,
     required this.amount,
     required this.dueDay,
-    this.isPaid = false,
+    this.paidMonth,
   });
 
-  RecurringBillModel copyWith({bool? isPaid}) => RecurringBillModel(
+  static String monthKey(DateTime date) => DateFormat('yyyy-MM').format(date);
+
+  bool isPaidIn(DateTime date) => paidMonth == monthKey(date);
+
+  RecurringBillModel withPaidMonth(String? month) => RecurringBillModel(
         id: id,
         title: title,
         category: category,
         amount: amount,
         dueDay: dueDay,
-        isPaid: isPaid ?? this.isPaid,
+        paidMonth: month,
       );
 
   Map<String, dynamic> toJson() => {
@@ -543,7 +581,7 @@ class RecurringBillModel {
         'category': category,
         'amount': amount,
         'dueDay': dueDay,
-        'isPaid': isPaid,
+        'paidMonth': paidMonth,
       };
 
   factory RecurringBillModel.fromJson(Map<String, dynamic> j) => RecurringBillModel(
@@ -552,7 +590,7 @@ class RecurringBillModel {
         category: j['category'] ?? 'Servicios Básicos',
         amount: (j['amount'] as num?)?.toDouble() ?? 0.0,
         dueDay: j['dueDay'] ?? 15,
-        isPaid: j['isPaid'] ?? false,
+        paidMonth: j['paidMonth'],
       );
 }
 
@@ -576,9 +614,22 @@ class CashStorageEngine {
         _usersKey, jsonEncode(users.map((e) => e.toJson()).toList()));
   }
 
-  static String? getLastBiometricEmail() => globalPrefs.getString(_lastBioEmailKey);
+  // Versiones anteriores guardaban la contraseña en texto plano.
+  static Future<void> migratePlainTextPasswords() async {
+    final raw = globalPrefs.getString(_usersKey);
+    if (raw == null) return;
+    final users = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
+    if (!users.any((u) => u.containsKey('password'))) return;
+    for (final u in users) {
+      final plain = u.remove('password');
+      if (plain is String) u['passwordHash'] = await PasswordHasher.hash(plain);
+    }
+    await globalPrefs.setString(_usersKey, jsonEncode(users));
+  }
 
-  static Future<void> setLastBiometricEmail(String email) async {
+  static String? getLastEmail() => globalPrefs.getString(_lastBioEmailKey);
+
+  static Future<void> setLastEmail(String email) async {
     await globalPrefs.setString(_lastBioEmailKey, email.toLowerCase().trim());
   }
 
@@ -735,6 +786,98 @@ class CashStorageEngine {
 }
 
 // ============================================================================
+// CONTRASEÑAS, MONTOS Y MOVIMIENTOS
+// ============================================================================
+class PasswordHasher {
+  static const _iterations = 100000;
+
+  static Future<String> hash(String password) async {
+    final random = Random.secure();
+    final salt = List<int>.generate(16, (_) => random.nextInt(256));
+    final key = await _derive(password, salt, _iterations);
+    return 'pbkdf2-sha256:$_iterations:${base64Encode(salt)}:${base64Encode(key)}';
+  }
+
+  static Future<bool> verify(String password, String stored) async {
+    final parts = stored.split(':');
+    if (parts.length != 4 || parts.first != 'pbkdf2-sha256') return false;
+    final key =
+        await _derive(password, base64Decode(parts[2]), int.parse(parts[1]));
+    return base64Encode(key) == parts[3];
+  }
+
+  static Future<List<int>> _derive(
+      String password, List<int> salt, int iterations) async {
+    final algorithm = Pbkdf2(
+        macAlgorithm: Hmac.sha256(), iterations: iterations, bits: 256);
+    final key =
+        await algorithm.deriveKeyFromPassword(password: password, nonce: salt);
+    return key.extractBytes();
+  }
+}
+
+/// Lee montos como "8.50", "8,50", "1,200.50" o "1.200,50". Devuelve null si no es un número.
+double? parseAmount(String raw) {
+  var text = raw.replaceAll(RegExp(r'[\s\$]'), '');
+  final lastSeparator = text.lastIndexOf(RegExp(r'[.,]'));
+  if (lastSeparator >= 0) {
+    final decimals = text.length - lastSeparator - 1;
+    final separators = RegExp(r'[.,]').allMatches(text).map((m) => m.group(0));
+    // "1.200" son mil doscientos. "1.200,50" y "0.125" usan el último separador como decimal.
+    final isThousands = decimals == 3 &&
+        separators.toSet().length == 1 &&
+        !RegExp(r'^-?0*[.,]').hasMatch(text);
+    final whole = text.substring(0, lastSeparator).replaceAll(RegExp(r'[.,]'), '');
+    final rest = text.substring(lastSeparator + 1);
+    text = isThousands ? '$whole$rest' : '$whole.$rest';
+  }
+  return double.tryParse(text);
+}
+
+List<TxItem> transactionsInMonth(List<TxItem> items, DateTime month) => items
+    .where((t) => t.date.year == month.year && t.date.month == month.month)
+    .toList();
+
+/// Aplica un movimiento a los saldos, o lo deshace con [revert].
+List<AccountModel> applyMovement(List<AccountModel> accounts, TxItem tx,
+    {bool revert = false}) {
+  final sign = revert ? -1 : 1;
+  return accounts.map((acc) {
+    var delta = 0.0;
+    if (acc.name == tx.accountName) {
+      delta += tx.type == 1 ? tx.amount : -tx.amount;
+    }
+    if (tx.type == 3 && acc.name == tx.destinationAccountName) {
+      delta += tx.amount;
+    }
+    if (delta == 0) return acc;
+    return acc.copyWith(
+        balance: ((acc.balance + sign * delta) * 100).round() / 100);
+  }).toList();
+}
+
+/// Los movimientos se vinculan a la cuenta por nombre, así que un cambio de nombre debe llegar a ellos.
+List<TxItem> renameAccountInTransactions(
+        List<TxItem> items, String oldName, String newName) =>
+    items
+        .map((t) => t.copyWith(
+              accountName: t.accountName == oldName ? newName : null,
+              destinationAccountName:
+                  t.destinationAccountName == oldName ? newName : null,
+            ))
+        .toList();
+
+Future<void> recordMovement(
+    WidgetRef ref, RegisteredUser user, TxItem tx) async {
+  final updatedTx = [tx, ...ref.read(transactionsListProvider)];
+  final updatedAcc = applyMovement(ref.read(accountsProvider), tx);
+  ref.read(transactionsListProvider.notifier).state = updatedTx;
+  ref.read(accountsProvider.notifier).state = updatedAcc;
+  await CashStorageEngine.saveTransactions(user.email, updatedTx);
+  await CashStorageEngine.saveAccounts(user.email, updatedAcc);
+}
+
+// ============================================================================
 // EXPORTACIÓN CSV (RFC 4180)
 // ============================================================================
 String escapeCsvField(String value) {
@@ -763,6 +906,23 @@ String generateTransactionsCsv(List<TxItem> items) {
 // MOTOR INTELIGENTE DE LENGUAJE NATURAL (REGISTRO EN 3 SEGUNDOS)
 // ============================================================================
 class SmartInputParser {
+  static String _normalize(String text) {
+    const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u'};
+    return text.toLowerCase().split('').map((c) => accents[c] ?? c).join();
+  }
+
+  // Con varios números gana el que lleva \$, luego el que tiene decimales y luego el último:
+  // en "Internet 2 meses 45" el monto es 45.
+  static RegExpMatch? _findAmount(String text) {
+    final numbers = RegExp(r'\d+(?:[.,]\d+)*').allMatches(text).toList();
+    if (numbers.isEmpty) return null;
+    return numbers
+            .where((m) => text.substring(0, m.start).trimRight().endsWith('\$'))
+            .firstOrNull ??
+        numbers.where((m) => m.group(0)!.contains(RegExp(r'[.,]'))).firstOrNull ??
+        numbers.last;
+  }
+
   static ({
     double amount,
     String description,
@@ -773,45 +933,37 @@ class SmartInputParser {
     final text = rawText.trim();
     if (text.isEmpty || accounts.isEmpty) return null;
 
-    final numRegex = RegExp(r'(\d+[.,]?\d*)');
-    final match = numRegex.firstMatch(text);
+    final match = _findAmount(text);
     if (match == null) return null;
-
-    final rawNum = match.group(1)!.replaceAll(',', '.');
-    final amount = double.tryParse(rawNum) ?? 0.0;
+    final amount = parseAmount(match.group(0)!) ?? 0.0;
     if (amount <= 0) return null;
 
     final cleanWords = text
-        .replaceAll(match.group(0)!, '')
+        .replaceRange(match.start, match.end, '')
         .replaceAll('\$', '')
+        .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
 
-    final lower = text.toLowerCase();
+    final lower = _normalize(text);
+    final words = lower.split(RegExp(r'[^a-z0-9ñ]+')).toSet();
+    bool mentions(List<String> options) =>
+        options.any((o) => words.contains(o) || words.contains('${o}s'));
 
-    final isIncome = lower.contains('sueldo') ||
-        lower.contains('ingreso') ||
-        lower.contains('abono') ||
-        lower.contains('cobro') ||
-        lower.contains('salario') ||
-        lower.contains('honorarios');
+    final isIncome = mentions(
+        ['sueldo', 'ingreso', 'abono', 'cobro', 'salario', 'honorario']);
 
     // Buscar si el texto menciona el nombre de alguna cuenta creada por el usuario
-    String selectedAccount = accounts.first.name;
-    for (final acc in accounts) {
-      if (lower.contains(acc.name.toLowerCase())) {
-        selectedAccount = acc.name;
-        break;
+    final named =
+        accounts.where((a) => lower.contains(_normalize(a.name))).firstOrNull;
+    String selectedAccount = (named ?? accounts.first).name;
+    if (named == null) {
+      if (mentions(['deuna', 'payphone', 'billetera', 'qr'])) {
+        final wallet = accounts.where((a) => a.type == 'Billetera Digital').firstOrNull;
+        if (wallet != null) selectedAccount = wallet.name;
+      } else if (mentions(['efectivo', 'caja', 'cash'])) {
+        final cash = accounts.where((a) => a.type == 'Efectivo').firstOrNull;
+        if (cash != null) selectedAccount = cash.name;
       }
-    }
-    if (lower.contains('deuna') ||
-        lower.contains('payphone') ||
-        lower.contains('billetera') ||
-        lower.contains('qr')) {
-      final wallet = accounts.where((a) => a.type == 'Billetera Digital').firstOrNull;
-      if (wallet != null) selectedAccount = wallet.name;
-    } else if (lower.contains('efectivo') || lower.contains('caja') || lower.contains('cash')) {
-      final cash = accounts.where((a) => a.type == 'Efectivo').firstOrNull;
-      if (cash != null) selectedAccount = cash.name;
     }
 
     final expenseCats = categories.where((c) => c.type == 2).toList();
@@ -822,29 +974,16 @@ class SmartInputParser {
         : (expenseCats.isNotEmpty ? expenseCats.first.name : 'General');
 
     if (!isIncome) {
-      if (lower.contains('taxi') ||
-          lower.contains('uber') ||
-          lower.contains('bus') ||
-          lower.contains('gasolina')) {
+      if (mentions(['taxi', 'uber', 'bus', 'gasolina'])) {
         final matchCat = expenseCats.where((c) => c.name.toLowerCase().contains('transporte')).firstOrNull;
         if (matchCat != null) category = matchCat.name;
-      } else if (lower.contains('luz') ||
-          lower.contains('agua') ||
-          lower.contains('internet') ||
-          lower.contains('plan')) {
+      } else if (mentions(['luz', 'agua', 'internet', 'plan'])) {
         final matchCat = expenseCats.where((c) => c.name.toLowerCase().contains('servicio')).firstOrNull;
         if (matchCat != null) category = matchCat.name;
-      } else if (lower.contains('farmacia') ||
-          lower.contains('medico') ||
-          lower.contains('salud') ||
-          lower.contains('colegio')) {
+      } else if (mentions(['farmacia', 'medico', 'medicina', 'salud', 'colegio'])) {
         final matchCat = expenseCats.where((c) => c.name.toLowerCase().contains('salud') || c.name.toLowerCase().contains('educa')).firstOrNull;
         if (matchCat != null) category = matchCat.name;
-      } else if (lower.contains('cafe') ||
-          lower.contains('cine') ||
-          lower.contains('salida') ||
-          lower.contains('restaurante') ||
-          lower.contains('pizza')) {
+      } else if (mentions(['cafe', 'cine', 'almuerzo', 'cena', 'salida', 'restaurante', 'pizza'])) {
         final matchCat = expenseCats.where((c) => c.name.toLowerCase().contains('restaurante') || c.name.toLowerCase().contains('ocio')).firstOrNull;
         if (matchCat != null) category = matchCat.name;
       }
@@ -1555,8 +1694,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   final _confirmPassCtrl = TextEditingController();
-  bool _registerAsAppAdmin = false;
-  bool _scanningFingerprint = false;
+  bool _submitting = false;
   String? _errorMsg;
 
   @override
@@ -1567,7 +1705,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
       // Si aún no hay ningún usuario creado en el dispositivo, abre directo en "Crear Cuenta"
       _isRegisterMode = true;
     } else {
-      final lastEmail = CashStorageEngine.getLastBiometricEmail();
+      final lastEmail = CashStorageEngine.getLastEmail();
       if (lastEmail != null) {
         _emailCtrl.text = lastEmail;
       }
@@ -1575,6 +1713,16 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
   }
 
   Future<void> _submitAuth() async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    try {
+      await _authenticate();
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _authenticate() async {
     setState(() => _errorMsg = null);
     final email = _emailCtrl.text.trim().toLowerCase();
     final pass = _passCtrl.text;
@@ -1583,8 +1731,8 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
       setState(() => _errorMsg = 'Ingresa un correo electrónico válido.');
       return;
     }
-    if (pass.length < 4) {
-      setState(() => _errorMsg = 'La contraseña debe tener al menos 4 caracteres.');
+    if (_isRegisterMode && pass.length < 8) {
+      setState(() => _errorMsg = 'La contraseña debe tener al menos 8 caracteres.');
       return;
     }
 
@@ -1610,67 +1758,34 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         fullName: fullName,
         email: email,
-        password: pass,
-        role: _registerAsAppAdmin ? 'SuperAdmin' : 'Usuario',
+        passwordHash: await PasswordHasher.hash(pass),
+        role: 'Usuario',
       );
 
       final updatedUsers = [...users, newUser];
       await CashStorageEngine.saveRegisteredUsers(updatedUsers);
       await CashStorageEngine.initializeCleanWorkspaceForNewUser(newUser);
-      await CashStorageEngine.setLastBiometricEmail(newUser.email);
+      await CashStorageEngine.setLastEmail(newUser.email);
 
       ref.read(authSessionProvider.notifier).state = newUser;
     } else {
-      final match = users
-          .where((u) => u.email.toLowerCase() == email && u.password == pass)
-          .firstOrNull;
-      if (match == null) {
+      final match =
+          users.where((u) => u.email.toLowerCase() == email).firstOrNull;
+      if (match == null ||
+          !await PasswordHasher.verify(pass, match.passwordHash)) {
+        if (!mounted) return;
         setState(() =>
             _errorMsg = 'Correo o contraseña incorrectos. Si eres nuevo, pulsa "Crear Cuenta".');
         return;
       }
       await CashStorageEngine.initializeCleanWorkspaceForNewUser(match);
-      await CashStorageEngine.setLastBiometricEmail(match.email);
+      await CashStorageEngine.setLastEmail(match.email);
       ref.read(authSessionProvider.notifier).state = match;
     }
   }
 
-  Future<void> _loginWithBiometricFingerprint() async {
-    final lastEmail = CashStorageEngine.getLastBiometricEmail();
-    final users = CashStorageEngine.getRegisteredUsers();
-    final targetUser = lastEmail != null
-        ? users.where((u) => u.email.toLowerCase() == lastEmail).firstOrNull
-        : users.firstOrNull;
-
-    if (targetUser == null) {
-      setState(() {
-        _isRegisterMode = true;
-        _errorMsg = 'Primero registra tu cuenta para vincular tu Huella Digital en este dispositivo.';
-      });
-      return;
-    }
-
-    setState(() {
-      _scanningFingerprint = true;
-      _errorMsg = null;
-    });
-    HapticFeedback.lightImpact();
-    await Future.delayed(const Duration(milliseconds: 500));
-    if (!mounted) return;
-    setState(() => _scanningFingerprint = false);
-
-    await CashStorageEngine.initializeCleanWorkspaceForNewUser(targetUser);
-    ref.read(authSessionProvider.notifier).state = targetUser;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final registeredUsers = CashStorageEngine.getRegisteredUsers();
-    final lastBioEmail = CashStorageEngine.getLastBiometricEmail();
-    final bioUser = lastBioEmail != null
-        ? registeredUsers.where((u) => u.email.toLowerCase() == lastBioEmail).firstOrNull
-        : registeredUsers.firstOrNull;
-
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -1712,63 +1827,6 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                     }),
                   ),
                   const SizedBox(height: 16),
-
-                  // Tarjeta de Huella Digital (Solo aparece si ya hay una cuenta registrada en el dispositivo)
-                  if (!_isRegisterMode && bioUser != null) ...[
-                    Card(
-                      elevation: 0,
-                      color: Theme.of(context).colorScheme.primaryContainer,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                        side: BorderSide(
-                          color: Theme.of(context).colorScheme.primary.withOpacity(0.35),
-                        ),
-                      ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(20),
-                        onTap: _scanningFingerprint
-                            ? null
-                            : _loginWithBiometricFingerprint,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              vertical: 16, horizontal: 16),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.primary,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.fingerprint,
-                                    size: 30, color: Colors.white),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      _scanningFingerprint
-                                          ? 'Verificando huella...'
-                                          : 'Entrar con Huella Digital',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold, fontSize: 15),
-                                    ),
-                                    Text(
-                                      'Cuenta vinculada: ${bioUser.fullName} (${bioUser.email})',
-                                      style: const TextStyle(fontSize: 11),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
 
                   // Formulario Real de Registro o Login
                   Card(
@@ -1828,23 +1886,6 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                                 prefixIcon: Icon(Icons.verified_user_outlined),
                               ),
                             ),
-                            const SizedBox(height: 10),
-                            CheckboxListTile(
-                              contentPadding: EdgeInsets.zero,
-                              dense: true,
-                              title: const Text(
-                                'Soy el Administrador / Desarrollador de Cash',
-                                style: TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.bold),
-                              ),
-                              subtitle: const Text(
-                                'Habilita la consola para publicar historias diarias de 5s',
-                                style: TextStyle(fontSize: 11),
-                              ),
-                              value: _registerAsAppAdmin,
-                              onChanged: (v) => setState(
-                                  () => _registerAsAppAdmin = v ?? false),
-                            ),
                           ],
                           if (_errorMsg != null) ...[
                             const SizedBox(height: 10),
@@ -1865,7 +1906,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                           ],
                           const SizedBox(height: 18),
                           FilledButton.icon(
-                            onPressed: _submitAuth,
+                            onPressed: _submitting ? null : _submitAuth,
                             style: FilledButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 14),
                             ),
@@ -2160,7 +2201,8 @@ class _RealInvoiceScannerModalState
         _merchantCtrl.text = razonMatch.group(1)!.trim();
       }
       if (importeMatch != null) {
-        _totalCtrl.text = importeMatch.group(1)!.trim();
+        final total = double.tryParse(importeMatch.group(1)!.trim());
+        if (total != null) _totalCtrl.text = total.toStringAsFixed(2);
       }
     });
   }
@@ -2173,7 +2215,7 @@ class _RealInvoiceScannerModalState
         ref.watch(categoriesProvider).where((c) => c.type == 2).toList();
     final members = ref.watch(householdMembersProvider);
 
-    final total = double.tryParse(_totalCtrl.text.replaceAll(',', '.')) ?? 0.0;
+    final total = parseAmount(_totalCtrl.text) ?? 0.0;
     final subTotal = total / 1.15;
     final iva15 = total - subTotal;
 
@@ -2425,23 +2467,33 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     ref.read(transactionsListProvider.notifier).state = updatedTx;
     await CashStorageEngine.saveTransactions(user.email, updatedTx);
 
-    final accounts = ref.read(accountsProvider);
-    final updatedAcc = accounts.map((acc) {
-      if (tx.type == 3) {
-        if (acc.name == tx.accountName) {
-          return acc.copyWith(balance: acc.balance + tx.amount);
-        }
-        if (acc.name == tx.destinationAccountName) {
-          return acc.copyWith(balance: acc.balance - tx.amount);
-        }
-      } else if (acc.name == tx.accountName) {
-        final revertDelta = tx.type == 1 ? -tx.amount : tx.amount;
-        return acc.copyWith(balance: acc.balance + revertDelta);
-      }
-      return acc;
-    }).toList();
+    final updatedAcc =
+        applyMovement(ref.read(accountsProvider), tx, revert: true);
     ref.read(accountsProvider.notifier).state = updatedAcc;
     await CashStorageEngine.saveAccounts(user.email, updatedAcc);
+
+    // Si pagaba un pago fijo o una cuota, vuelve a quedar pendiente.
+    if (tx.billId != null) {
+      final month = RecurringBillModel.monthKey(tx.date);
+      final updatedBills = ref
+          .read(recurringBillsProvider)
+          .map((b) => b.id == tx.billId && b.paidMonth == month
+              ? b.withPaidMonth(null)
+              : b)
+          .toList();
+      ref.read(recurringBillsProvider.notifier).state = updatedBills;
+      await CashStorageEngine.saveBills(user.email, updatedBills);
+    }
+    if (tx.installmentId != null) {
+      final updatedInstallments = ref
+          .read(installmentsProvider)
+          .map((i) => i.id == tx.installmentId && i.paidMonths > 0
+              ? i.copyWith(paidMonths: i.paidMonths - 1)
+              : i)
+          .toList();
+      ref.read(installmentsProvider.notifier).state = updatedInstallments;
+      await CashStorageEngine.saveInstallments(user.email, updatedInstallments);
+    }
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -2479,25 +2531,26 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     final cashBalance =
         accounts.where((a) => a.type == 'Efectivo').fold(0.0, (s, a) => s + a.balance);
 
+    final now = DateTime.now();
+    final monthTx = transactionsInMonth(allTx, now);
     final income =
-        allTx.where((t) => t.type == 1).fold(0.0, (s, t) => s + t.amount);
+        monthTx.where((t) => t.type == 1).fold(0.0, (s, t) => s + t.amount);
     final expense =
-        allTx.where((t) => t.type == 2).fold(0.0, (s, t) => s + t.amount);
+        monthTx.where((t) => t.type == 2).fold(0.0, (s, t) => s + t.amount);
     final savingsRate =
         income > 0 ? ((income - expense) / income * 100).clamp(0.0, 100.0) : 0.0;
 
     final pendingBills =
-        bills.where((b) => !b.isPaid).fold(0.0, (s, b) => s + b.amount);
+        bills.where((b) => !b.isPaidIn(now)).fold(0.0, (s, b) => s + b.amount);
     final freeMonthMoney =
         (totalBalance - pendingBills).clamp(0.0, double.infinity);
 
-    final now = DateTime.now();
     final daysInMonth = DateUtils.getDaysInMonth(now.year, now.month);
     final remainingDays = (daysInMonth - now.day + 1).clamp(1, 31);
     final safeToSpendToday = freeMonthMoney / remainingDays;
 
     final txAuthors =
-        allTx.where((t) => t.type == 2).map((t) => t.memberName).toSet().toList();
+        monthTx.where((t) => t.type == 2).map((t) => t.memberName).toSet().toList();
     final filteredTx = allTx.where((t) {
       final matchesMember =
           selectedMember == null || t.memberName == selectedMember;
@@ -2548,12 +2601,12 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                         Wrap(
                           spacing: 12,
                           children: [
-                            Text('▲ Ingresos: ${currency.format(income)}',
+                            Text('▲ Ingresos del mes: ${currency.format(income)}',
                                 style: TextStyle(
                                     color: Colors.green.shade800,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12)),
-                            Text('▼ Gastos: ${currency.format(expense)}',
+                            Text('▼ Gastos del mes: ${currency.format(expense)}',
                                 style: TextStyle(
                                     color: Colors.red.shade800,
                                     fontWeight: FontWeight.bold,
@@ -2736,7 +2789,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                     .state = null,
               ),
               ...txAuthors.map((m) {
-                final mSpent = allTx
+                final mSpent = monthTx
                     .where((t) => t.type == 2 && t.memberName == m)
                     .fold(0.0, (s, t) => s + t.amount);
                 return ChoiceChip(
@@ -2924,6 +2977,8 @@ class WalletsAndCatalogsView extends ConsumerWidget {
     final categories = ref.watch(categoriesProvider);
     final bills = ref.watch(recurringBillsProvider);
     final allTx = ref.watch(transactionsListProvider);
+    final now = DateTime.now();
+    final monthTx = transactionsInMonth(allTx, now);
     final expenseCats = categories.where((c) => c.type == 2).toList();
     final incomeCats = categories.where((c) => c.type == 1).toList();
     final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
@@ -3034,8 +3089,8 @@ class WalletsAndCatalogsView extends ConsumerWidget {
         ...bills.map((b) => Card(
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
-                leading: Icon(b.isPaid ? Icons.check_circle : Icons.schedule,
-                    color: b.isPaid ? Colors.green : Colors.amber.shade800),
+                leading: Icon(b.isPaidIn(now) ? Icons.check_circle : Icons.schedule,
+                    color: b.isPaidIn(now) ? Colors.green : Colors.amber.shade800),
                 title: Text(b.title,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text(
@@ -3043,22 +3098,47 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (b.isPaid)
+                    if (b.isPaidIn(now))
                       const Chip(label: Text('Pagado'))
                     else
                       FilledButton.tonal(
-                        onPressed: () async {
-                          if (user == null) return;
-                          final updated = bills
-                              .map((item) => item.id == b.id
-                                  ? item.copyWith(isPaid: true)
-                                  : item)
-                              .toList();
-                          ref.read(recurringBillsProvider.notifier).state =
-                              updated;
-                          await CashStorageEngine.saveBills(
-                              user.email, updated);
-                        },
+                        onPressed: () => showAdaptiveSheetOrDialog(
+                          context: context,
+                          child: PayFromAccountForm(
+                            title: 'Pagar ${b.title}',
+                            amount: b.amount,
+                            suggestedCategory: b.category,
+                            onPay: (user, account, category, amount) async {
+                              final date = DateTime.now();
+                              final updated = ref
+                                  .read(recurringBillsProvider)
+                                  .map((item) => item.id == b.id
+                                      ? item.withPaidMonth(
+                                          RecurringBillModel.monthKey(date))
+                                      : item)
+                                  .toList();
+                              ref.read(recurringBillsProvider.notifier).state =
+                                  updated;
+                              await CashStorageEngine.saveBills(
+                                  user.email, updated);
+                              await recordMovement(
+                                ref,
+                                user,
+                                TxItem(
+                                  id: date.millisecondsSinceEpoch.toString(),
+                                  description: b.title,
+                                  amount: amount,
+                                  type: 2,
+                                  categoryName: category,
+                                  accountName: account,
+                                  memberName: user.fullName,
+                                  date: date,
+                                  billId: b.id,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
                         child: const Text('Pagar'),
                       ),
                     IconButton(
@@ -3097,7 +3177,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
         ),
         const SizedBox(height: 10),
         ...expenseCats.map((c) {
-          final spent = allTx
+          final spent = monthTx
               .where((t) => t.type == 2 && t.categoryName == c.name)
               .fold(0.0, (s, t) => s + t.amount);
           final progress = c.monthlyBudget > 0
@@ -3211,6 +3291,7 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _balanceCtrl;
   late String _selectedType;
+  String? _nameError;
 
   @override
   void initState() {
@@ -3257,6 +3338,7 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
         TextField(
           controller: _nameCtrl,
           decoration: InputDecoration(
+            errorText: _nameError,
             labelText: isDigital
                 ? 'Nombre de la Billetera Digital'
                 : 'Nombre de la Cuenta',
@@ -3293,10 +3375,16 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
                     padding: const EdgeInsets.symmetric(vertical: 14)),
                 onPressed: () async {
                   if (_nameCtrl.text.trim().isEmpty || user == null) return;
-                  final bal = double.tryParse(
-                          _balanceCtrl.text.replaceAll(',', '.')) ??
+                  final bal = parseAmount(_balanceCtrl.text) ??
                       0.0;
                   final current = ref.read(accountsProvider);
+                  final name = _nameCtrl.text.trim();
+                  if (current.any((a) =>
+                      a.id != widget.existing?.id &&
+                      a.name.toLowerCase() == name.toLowerCase())) {
+                    setState(() => _nameError = 'Ya tienes una cuenta con ese nombre.');
+                    return;
+                  }
                   List<AccountModel> updated;
 
                   if (widget.existing != null) {
@@ -3322,6 +3410,14 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
 
                   ref.read(accountsProvider.notifier).state = updated;
                   await CashStorageEngine.saveAccounts(user.email, updated);
+                  final oldName = widget.existing?.name;
+                  if (oldName != null && oldName != name) {
+                    final renamed = renameAccountInTransactions(
+                        ref.read(transactionsListProvider), oldName, name);
+                    ref.read(transactionsListProvider.notifier).state = renamed;
+                    await CashStorageEngine.saveTransactions(
+                        user.email, renamed);
+                  }
                   if (context.mounted) Navigator.pop(context);
                 },
                 child: const Text('Guardar'),
@@ -3400,7 +3496,7 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
                     padding: const EdgeInsets.symmetric(vertical: 14)),
                 onPressed: () async {
                   final amt =
-                      double.tryParse(_amountCtrl.text.replaceAll(',', '.')) ??
+                      parseAmount(_amountCtrl.text) ??
                           0.0;
                   final day = (int.tryParse(_dueDayCtrl.text) ?? 10).clamp(1, 31);
                   if (_titleCtrl.text.trim().isEmpty ||
@@ -3440,6 +3536,7 @@ class _AddCategoryForm extends ConsumerStatefulWidget {
 }
 
 class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
+  String? _nameError;
   final _nameCtrl = TextEditingController();
   late final TextEditingController _budgetCtrl;
   late int _selectedType;
@@ -3478,6 +3575,7 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
         TextField(
           controller: _nameCtrl,
           decoration: InputDecoration(
+            errorText: _nameError,
             labelText: _selectedType == 2
                 ? 'Nombre del Rubro de Gasto'
                 : 'Nombre del Rubro de Ingreso',
@@ -3526,8 +3624,14 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
                     padding: const EdgeInsets.symmetric(vertical: 14)),
                 onPressed: () async {
                   if (_nameCtrl.text.trim().isEmpty || user == null) return;
+                  final name = _nameCtrl.text.trim();
+                  if (ref.read(categoriesProvider).any(
+                      (c) => c.name.toLowerCase() == name.toLowerCase())) {
+                    setState(() => _nameError = 'Ya tienes un rubro con ese nombre.');
+                    return;
+                  }
                   final budget = _selectedType == 2
-                      ? (double.tryParse(_budgetCtrl.text) ?? 0.0)
+                      ? (parseAmount(_budgetCtrl.text) ?? 0.0)
                       : 0.0;
                   final updated = [
                     ...ref.read(categoriesProvider),
@@ -3583,9 +3687,10 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
     final categories = ref.watch(categoriesProvider);
     final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
+    final monthTx = transactionsInMonth(allTx, DateTime.now());
     final income =
-        allTx.where((t) => t.type == 1).fold(0.0, (s, t) => s + t.amount);
-    final expenses = allTx.where((t) => t.type == 2).toList();
+        monthTx.where((t) => t.type == 1).fold(0.0, (s, t) => s + t.amount);
+    final expenses = monthTx.where((t) => t.type == 2).toList();
     final totalExpense = expenses.fold(0.0, (s, e) => s + e.amount);
 
     double needsSpent = 0;
@@ -3728,19 +3833,45 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                         ),
                         if (inst.paidMonths < inst.totalMonths)
                           FilledButton.tonal(
-                            onPressed: () async {
-                              if (user == null) return;
-                              final updated = installments
-                                  .map((item) => item.id == inst.id
-                                      ? item.copyWith(
-                                          paidMonths: item.paidMonths + 1)
-                                      : item)
-                                  .toList();
-                              ref.read(installmentsProvider.notifier).state =
-                                  updated;
-                              await CashStorageEngine.saveInstallments(
-                                  user.email, updated);
-                            },
+                            onPressed: () => showAdaptiveSheetOrDialog(
+                              context: context,
+                              child: PayFromAccountForm(
+                                title:
+                                    'Pagar cuota ${inst.paidMonths + 1}/${inst.totalMonths}',
+                                amount: inst.nextQuota,
+                                amountIsFixed: true,
+                                onPay: (user, account, category, amount) async {
+                                  final updated = ref
+                                      .read(installmentsProvider)
+                                      .map((item) => item.id == inst.id
+                                          ? item.copyWith(
+                                              paidMonths: item.paidMonths + 1)
+                                          : item)
+                                      .toList();
+                                  ref.read(installmentsProvider.notifier).state =
+                                      updated;
+                                  await CashStorageEngine.saveInstallments(
+                                      user.email, updated);
+                                  await recordMovement(
+                                    ref,
+                                    user,
+                                    TxItem(
+                                      id: DateTime.now()
+                                          .millisecondsSinceEpoch
+                                          .toString(),
+                                      description:
+                                          '${inst.description} (cuota ${inst.paidMonths + 1}/${inst.totalMonths})',
+                                      amount: amount,
+                                      type: 2,
+                                      categoryName: category,
+                                      accountName: account,
+                                      memberName: user.fullName,
+                                      installmentId: inst.id,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
                             child: const Text('Registrar Cuota Pagada'),
                           ),
                       ],
@@ -3830,21 +3961,12 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                         Text(
                             'Ahorrado: ${currency.format(g.currentAmount)} de ${currency.format(g.targetAmount)} (${(pct * 100).toInt()}%)'),
                         FilledButton.tonalIcon(
-                          onPressed: () async {
-                            if (user == null) return;
-                            final updated = goals
-                                .map((item) => item.id == g.id
-                                    ? item.copyWith(
-                                        currentAmount: item.currentAmount + 50)
-                                    : item)
-                                .toList();
-                            ref.read(savingsGoalsProvider.notifier).state =
-                                updated;
-                            await CashStorageEngine.saveGoals(
-                                user.email, updated);
-                          },
+                          onPressed: () => showAdaptiveSheetOrDialog(
+                            context: context,
+                            child: _GoalContributionForm(goal: g),
+                          ),
                           icon: const Icon(Icons.add, size: 16),
-                          label: const Text('Abonar +\$50'),
+                          label: const Text('Abonar'),
                         ),
                       ],
                     ),
@@ -3870,7 +3992,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                       style:
                           TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                   Text(
-                      'Calculado en tiempo real sobre tus ingresos y gastos registrados',
+                      'Calculado con tus ingresos y gastos de este mes',
                       style: TextStyle(color: Colors.grey, fontSize: 13)),
                 ],
               ),
@@ -3944,7 +4066,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
               title: const Text('Detector de "Gastos Hormiga" (Compras <= \$15)',
                   style: TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text(
-                  'Se detectaron ${microExpenses.length} micro-gastos (${currency.format(microTotal)}). Fuga anual proyectada: ${currency.format(microTotal * 12)}.'),
+                  'Este mes hay ${microExpenses.length} micro-gastos (${currency.format(microTotal)}). Fuga anual proyectada: ${currency.format(microTotal * 12)}.'),
             ),
           ),
         ],
@@ -4059,13 +4181,13 @@ class _AddInstallmentFormState extends ConsumerState<_AddInstallmentForm> {
                 style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14)),
                 onPressed: () async {
-                  final total = double.tryParse(
-                          _totalCtrl.text.replaceAll(',', '.')) ??
+                  final total = parseAmount(_totalCtrl.text) ??
                       0.0;
                   final months = int.tryParse(_monthsCtrl.text) ?? 12;
                   if (_cardCtrl.text.trim().isEmpty ||
                       _descCtrl.text.trim().isEmpty ||
                       total <= 0 ||
+                      months < 1 ||
                       user == null) return;
 
                   final updated = [
@@ -4170,11 +4292,9 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
                 style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14)),
                 onPressed: () async {
-                  final target = double.tryParse(
-                          _targetCtrl.text.replaceAll(',', '.')) ??
+                  final target = parseAmount(_targetCtrl.text) ??
                       0.0;
-                  final current = double.tryParse(
-                          _initialCtrl.text.replaceAll(',', '.')) ??
+                  final current = parseAmount(_initialCtrl.text) ??
                       0.0;
                   if (_titleCtrl.text.trim().isEmpty ||
                       target <= 0 ||
@@ -4202,6 +4322,181 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
       ],
     );
   }
+}
+
+/// Pide de qué cuenta sale un pago, para que quede como gasto y baje el saldo.
+class PayFromAccountForm extends ConsumerStatefulWidget {
+  final String title;
+  final double amount;
+  final bool amountIsFixed;
+  final String? suggestedCategory;
+  final Future<void> Function(
+          RegisteredUser user, String account, String category, double amount)
+      onPay;
+
+  const PayFromAccountForm({
+    super.key,
+    required this.title,
+    required this.amount,
+    this.amountIsFixed = false,
+    this.suggestedCategory,
+    required this.onPay,
+  });
+
+  @override
+  ConsumerState<PayFromAccountForm> createState() => _PayFromAccountFormState();
+}
+
+class _PayFromAccountFormState extends ConsumerState<PayFromAccountForm> {
+  late final _amountCtrl =
+      TextEditingController(text: widget.amount.toStringAsFixed(2));
+  String? _account;
+  String? _category;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pay() async {
+    final user = ref.read(authSessionProvider);
+    final amount =
+        widget.amountIsFixed ? widget.amount : parseAmount(_amountCtrl.text);
+    if (_saving ||
+        user == null ||
+        _account == null ||
+        _category == null ||
+        amount == null ||
+        amount <= 0) return;
+    setState(() => _saving = true);
+    await widget.onPay(user, _account!, _category!, amount);
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accounts = ref.watch(accountsProvider);
+    final categories =
+        ref.watch(categoriesProvider).where((c) => c.type == 2).toList();
+    _account ??= accounts.firstOrNull?.name;
+    _category ??= (categories
+                .where((c) =>
+                    widget.suggestedCategory != null &&
+                    c.name.startsWith(widget.suggestedCategory!))
+                .firstOrNull ??
+            categories.firstOrNull)
+        ?.name;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(widget.title,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _amountCtrl,
+          enabled: !widget.amountIsFixed,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Monto (USD)',
+            prefixIcon: Icon(Icons.attach_money),
+          ),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _account,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Pagar desde'),
+          items: accounts
+              .map((a) => DropdownMenuItem(
+                    value: a.name,
+                    child: Text('${a.name} (\$${a.balance.toStringAsFixed(2)})',
+                        overflow: TextOverflow.ellipsis),
+                  ))
+              .toList(),
+          onChanged: (v) => setState(() => _account = v),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _category,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Categoría'),
+          items: categories
+              .map((c) => DropdownMenuItem(
+                    value: c.name,
+                    child: Text(c.name, overflow: TextOverflow.ellipsis),
+                  ))
+              .toList(),
+          onChanged: (v) => setState(() => _category = v),
+        ),
+        const SizedBox(height: 22),
+        FilledButton(
+          onPressed: _saving ? null : _pay,
+          child: const Text('Registrar pago'),
+        ),
+      ],
+    );
+  }
+}
+
+class _GoalContributionForm extends ConsumerStatefulWidget {
+  final SavingsGoalModel goal;
+  const _GoalContributionForm({required this.goal});
+  @override
+  ConsumerState<_GoalContributionForm> createState() =>
+      _GoalContributionFormState();
+}
+
+class _GoalContributionFormState extends ConsumerState<_GoalContributionForm> {
+  final _amountCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final user = ref.read(authSessionProvider);
+    final amount = parseAmount(_amountCtrl.text) ?? 0.0;
+    if (user == null || amount <= 0) return;
+    final updated = ref
+        .read(savingsGoalsProvider)
+        .map((g) => g.id == widget.goal.id
+            ? g.copyWith(currentAmount: g.currentAmount + amount)
+            : g)
+        .toList();
+    ref.read(savingsGoalsProvider.notifier).state = updated;
+    await CashStorageEngine.saveGoals(user.email, updated);
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Abonar a ${widget.goal.title}',
+              style:
+                  const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _amountCtrl,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Monto (USD)',
+              helperText: 'Marca el avance de la meta. No cambia tus saldos.',
+              prefixIcon: Icon(Icons.attach_money),
+            ),
+          ),
+          const SizedBox(height: 22),
+          FilledButton(onPressed: _save, child: const Text('Guardar abono')),
+        ],
+      );
 }
 
 class _RuleBar extends StatelessWidget {
@@ -4371,7 +4666,9 @@ class _FamilyInvitationsAndPlansViewState
     final allTx = ref.watch(transactionsListProvider);
     final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
-    final expenses = allTx.where((t) => t.type == 2).toList();
+    final expenses = transactionsInMonth(allTx, DateTime.now())
+        .where((t) => t.type == 2)
+        .toList();
     final totalSharedExpense = expenses.fold(0.0, (s, e) => s + e.amount);
 
     return ListView(
@@ -4556,7 +4853,7 @@ class _FamilyInvitationsAndPlansViewState
               title: const Text('Cuota Equitativa Familiar (Split)',
                   style: TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text(
-                  'Gasto total compartido: ${currency.format(totalSharedExpense)} • Promedio por integrante (${members.length}): ${currency.format(totalSharedExpense / members.length)}'),
+                  'Gasto compartido del mes: ${currency.format(totalSharedExpense)} • Promedio por integrante (${members.length}): ${currency.format(totalSharedExpense / members.length)}'),
             ),
           ),
         ],
@@ -4888,9 +5185,8 @@ class _TierCheckoutSheetState extends ConsumerState<_TierCheckoutSheet> {
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
-            _channel == 'PAYPHONE_WEB'
-                ? '• Pasarela: Payphone Cajita de Pagos V2\n• Total a pagar: \$${amountUsd.toStringAsFixed(2)} USD (Impuestos incluidos)\n• Confirmación en POST /api/button/V2/Confirm'
-                : '• Pasarela: RevenueCat (Google Play / App Store)\n• Producto: $sku\n• Total a pagar: \$${amountUsd.toStringAsFixed(2)} USD',
+            'Versión de prueba: no se realiza ningún cobro.\n'
+            '${_channel == 'PAYPHONE_WEB' ? '• Pasarela: Payphone Cajita de Pagos V2\n• Total a pagar: \$${amountUsd.toStringAsFixed(2)} USD (Impuestos incluidos)\n• Confirmación en POST /api/button/V2/Confirm' : '• Pasarela: RevenueCat (Google Play / App Store)\n• Producto: $sku\n• Total a pagar: \$${amountUsd.toStringAsFixed(2)} USD'}',
             style: const TextStyle(fontSize: 12, height: 1.45),
           ),
         ),
@@ -5107,8 +5403,7 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
                 style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14)),
                 onPressed: () async {
-                  final amt = double.tryParse(
-                          _amountCtrl.text.replaceAll(',', '.')) ??
+                  final amt = parseAmount(_amountCtrl.text) ??
                       0;
                   if (amt <= 0 || _selectedAccount == null || user == null) {
                     return;

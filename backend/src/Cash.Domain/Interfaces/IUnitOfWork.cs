@@ -8,15 +8,39 @@ public interface IRepository<T> where T : class
     Task<T?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<T>> GetAllAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<T>> FindAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default);
+    Task<bool> AnyAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default);
     Task AddAsync(T entity, CancellationToken cancellationToken = default);
     void Update(T entity);
     void Delete(T entity);
 }
 
+public interface IAccountRepository : IRepository<Account>
+{
+    /// <summary>Changes the balance in the database, so simultaneous movements are not lost. Returns the new balance.</summary>
+    Task<decimal> AdjustBalanceAsync(Guid id, decimal delta, CancellationToken cancellationToken = default);
+}
+
 public interface ITransactionRepository : IRepository<Transaction>
 {
     Task<IReadOnlyList<Transaction>> GetRecentWithDetailsAsync(int count, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<Transaction>> GetByMonthAsync(int year, int month, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Transaction>> GetBetweenAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken = default);
+}
+
+public interface IInstallmentRepository : IRepository<CreditCardInstallment>
+{
+    /// <summary>Moves the paid count from <paramref name="expectedPaid"/>. Returns false if someone else changed it first.</summary>
+    Task<bool> TryChangePaidAsync(Guid id, int expectedPaid, int delta, CancellationToken cancellationToken = default);
+}
+
+public interface ISavingsGoalRepository : IRepository<SavingsGoal>
+{
+    Task<bool> AddContributionAsync(Guid id, decimal amount, CancellationToken cancellationToken = default);
+}
+
+public interface IInvitationRepository : IRepository<HouseholdInvitation>
+{
+    /// <summary>Finds an invitation from any household, for someone who has no account yet.</summary>
+    Task<HouseholdInvitation?> GetByTokenAsync(string token, CancellationToken cancellationToken = default);
 }
 
 public interface IJwtProvider
@@ -28,9 +52,16 @@ public interface IJwtProvider
 
 public interface IUnitOfWork : IDisposable
 {
-    IRepository<Account> Accounts { get; }
+    IAccountRepository Accounts { get; }
     IRepository<Category> Categories { get; }
     IRepository<User> Users { get; }
+    IRepository<Household> Households { get; }
     ITransactionRepository Transactions { get; }
+    IRepository<RecurringBill> Bills { get; }
+    IRepository<BillPayment> BillPayments { get; }
+    IInstallmentRepository Installments { get; }
+    ISavingsGoalRepository Goals { get; }
+    IInvitationRepository Invitations { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken = default);
 }

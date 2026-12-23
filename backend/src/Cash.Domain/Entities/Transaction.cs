@@ -1,12 +1,17 @@
 using Cash.Domain.Enums;
+using Cash.Domain.Interfaces;
 
 namespace Cash.Domain.Entities;
 
-public class Transaction
+public class Transaction : IHouseholdOwned
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid HouseholdId { get; set; }
     public Guid AccountId { get; set; }
     public Account? Account { get; set; }
+    public Guid? DestinationAccountId { get; set; } // Only for transfers
+    public Account? DestinationAccount { get; set; }
+    public Guid? InstallmentId { get; set; } // Set when it pays a card installment
     public Guid? CategoryId { get; set; }
     public Category? Category { get; set; }
     public Guid? UserId { get; set; }

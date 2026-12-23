@@ -1,37 +1,103 @@
 using System.Linq.Expressions;
+using Cash.Domain;
 using Cash.Domain.Entities;
 using Cash.Domain.Interfaces;
 using Cash.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Cash.Infrastructure.Repositories;
 
 public class Repository<T>(CashDbContext context) : IRepository<T> where T : class
 {
     protected readonly CashDbContext _context = context;
-    public async Task<T?> GetByIdAsync(Guid id, CancellationToken ct = default) => await _context.Set<T>().FindAsync([id], ct);
+    public async Task<T?> GetByIdAsync(Guid id, CancellationToken ct = default) => await _context.Set<T>().FirstOrDefaultAsync(e => EF.Property<Guid>(e, "Id") == id, ct);
     public async Task<IReadOnlyList<T>> GetAllAsync(CancellationToken ct = default) => await _context.Set<T>().AsNoTracking().ToListAsync(ct);
     public async Task<IReadOnlyList<T>> FindAsync(Expression<Func<T, bool>> predicate, CancellationToken ct = default) => await _context.Set<T>().AsNoTracking().Where(predicate).ToListAsync(ct);
+    public Task<bool> AnyAsync(Expression<Func<T, bool>> predicate, CancellationToken ct = default) => _context.Set<T>().AnyAsync(predicate, ct);
     public async Task AddAsync(T entity, CancellationToken ct = default) => await _context.Set<T>().AddAsync(entity, ct);
     public void Update(T entity) => _context.Set<T>().Update(entity);
     public void Delete(T entity) => _context.Set<T>().Remove(entity);
 }
 
+public class AccountRepository(CashDbContext context) : Repository<Account>(context), IAccountRepository
+{
+    public async Task<decimal> AdjustBalanceAsync(Guid id, decimal delta, CancellationToken ct = default)
+    {
+        await _context.Accounts.Where(a => a.Id == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Balance, a => a.Balance + delta), ct);
+        return await _context.Accounts.Where(a => a.Id == id).Select(a => a.Balance).SingleAsync(ct);
+    }
+}
+
 public class TransactionRepository(CashDbContext context) : Repository<Transaction>(context), ITransactionRepository
 {
-    public async Task<IReadOnlyList<Transaction>> GetRecentWithDetailsAsync(int count, CancellationToken ct = default) =>
-        await _context.Transactions.AsNoTracking().Include(t => t.Account).Include(t => t.Category).OrderByDescending(t => t.Date).Take(count).ToListAsync(ct);
+    private IQueryable<Transaction> WithDetails => _context.Transactions.AsNoTracking()
+        .Include(t => t.Account).Include(t => t.DestinationAccount).Include(t => t.Category).OrderByDescending(t => t.Date);
 
-    public async Task<IReadOnlyList<Transaction>> GetByMonthAsync(int year, int month, CancellationToken ct = default) =>
-        await _context.Transactions.AsNoTracking().Where(t => t.Date.Year == year && t.Date.Month == month).ToListAsync(ct);
+    public async Task<IReadOnlyList<Transaction>> GetRecentWithDetailsAsync(int count, CancellationToken ct = default) =>
+        await WithDetails.Take(count).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Transaction>> GetBetweenAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct = default) =>
+        await WithDetails.Where(t => t.Date >= fromUtc && t.Date < toUtc).ToListAsync(ct);
+}
+
+public class InstallmentRepository(CashDbContext context) : Repository<CreditCardInstallment>(context), IInstallmentRepository
+{
+    public async Task<bool> TryChangePaidAsync(Guid id, int expectedPaid, int delta, CancellationToken ct = default) =>
+        await _context.Installments.Where(i => i.Id == id && i.PaidInstallments == expectedPaid)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.PaidInstallments, i => i.PaidInstallments + delta), ct) == 1;
+}
+
+public class SavingsGoalRepository(CashDbContext context) : Repository<SavingsGoal>(context), ISavingsGoalRepository
+{
+    public async Task<bool> AddContributionAsync(Guid id, decimal amount, CancellationToken ct = default) =>
+        await _context.Goals.Where(g => g.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(g => g.CurrentAmount, g => g.CurrentAmount + amount), ct) == 1;
+}
+
+public class InvitationRepository(CashDbContext context) : Repository<HouseholdInvitation>(context), IInvitationRepository
+{
+    public Task<HouseholdInvitation?> GetByTokenAsync(string token, CancellationToken ct = default) =>
+        _context.Invitations.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.InvitationToken == token, ct);
 }
 
 public class UnitOfWork(CashDbContext context) : IUnitOfWork
 {
-    public IRepository<Account> Accounts { get; } = new Repository<Account>(context);
+    public IAccountRepository Accounts { get; } = new AccountRepository(context);
     public IRepository<Category> Categories { get; } = new Repository<Category>(context);
     public IRepository<User> Users { get; } = new Repository<User>(context);
+    public IRepository<Household> Households { get; } = new Repository<Household>(context);
     public ITransactionRepository Transactions { get; } = new TransactionRepository(context);
-    public async Task<int> SaveChangesAsync(CancellationToken ct = default) => await context.SaveChangesAsync(ct);
+    public IRepository<RecurringBill> Bills { get; } = new Repository<RecurringBill>(context);
+    public IRepository<BillPayment> BillPayments { get; } = new Repository<BillPayment>(context);
+    public IInstallmentRepository Installments { get; } = new InstallmentRepository(context);
+    public ISavingsGoalRepository Goals { get; } = new SavingsGoalRepository(context);
+    public IInvitationRepository Invitations { get; } = new InvitationRepository(context);
+
+    public async Task<int> SaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation })
+        {
+            throw new ConflictException("El dato ya existe o está en uso.");
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("Otra persona cambió este dato. Vuelve a intentarlo.");
+        }
+    }
+
+    public async Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken ct = default)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        var result = await work();
+        await transaction.CommitAsync(ct);
+        return result;
+    }
+
     public void Dispose() => context.Dispose();
 }

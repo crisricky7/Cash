@@ -27,18 +27,27 @@ public sealed class CashApiFixture : IAsyncLifetime
 
         _factory = new WebApplicationFactory<Program>();
         Anonymous = _factory.CreateClient();
-        Authenticated = _factory.CreateClient();
 
+        Authenticated = await RegisterAsync("Alex Demo", "alex@example.com");
+    }
+
+    public async Task<HttpClient> RegisterAsync(string fullName, string? email = null, string? invitationToken = null)
+    {
         var response = await Anonymous.PostAsJsonAsync("/api/auth/register", new
         {
-            fullName = "Alex Demo",
-            email = "alex@example.com",
-            password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16))
+            fullName,
+            email = email ?? NewEmail(),
+            password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)),
+            invitationToken
         });
         response.EnsureSuccessStatusCode();
         var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
-        Authenticated.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth!.Token);
+        var client = _factory!.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth!.Token);
+        return client;
     }
+
+    public static string NewEmail() => $"{Guid.NewGuid():N}@example.com";
 
     public async Task DisposeAsync()
     {
@@ -50,9 +59,9 @@ public sealed class CashApiFixture : IAsyncLifetime
         await _postgres.DisposeAsync();
     }
 
-    public async Task<Guid> CreateAccountAsync(decimal balance)
+    public async Task<Guid> CreateAccountAsync(decimal balance, HttpClient? client = null)
     {
-        var response = await Authenticated.PostAsJsonAsync("/api/catalogs/accounts", new
+        var response = await (client ?? Authenticated).PostAsJsonAsync("/api/catalogs/accounts", new
         {
             name = $"Test account {Guid.NewGuid():N}",
             accountType = "Banco",
@@ -63,10 +72,16 @@ public sealed class CashApiFixture : IAsyncLifetime
         return account!.Id;
     }
 
-    public async Task<decimal> GetBalanceAsync(Guid accountId)
+    public async Task<decimal> GetBalanceAsync(Guid accountId, HttpClient? client = null)
     {
-        var catalogs = await Authenticated.GetFromJsonAsync<CatalogsResponse>("/api/catalogs");
+        var catalogs = await (client ?? Authenticated).GetFromJsonAsync<CatalogsResponse>("/api/catalogs");
         return catalogs!.Accounts.Single(a => a.Id == accountId).Balance;
+    }
+
+    public async Task<Guid> GetCategoryIdAsync(int type, HttpClient? client = null)
+    {
+        var catalogs = await (client ?? Authenticated).GetFromJsonAsync<CatalogsResponse>("/api/catalogs");
+        return catalogs!.Categories.First(c => c.Type == type).Id;
     }
 
     public Task<HttpResponseMessage> TransferAsync(Guid source, Guid destination, decimal amount, HttpClient? client = null) =>
@@ -74,13 +89,13 @@ public sealed class CashApiFixture : IAsyncLifetime
         {
             sourceAccountId = source,
             destinationAccountId = destination,
-            amount,
-            memberName = "Alex Demo"
+            amount
         });
 
     private sealed record AuthResponse(string Token);
     private sealed record CreatedAccount(Guid Id);
-    private sealed record CatalogsResponse(List<AccountItem> Accounts);
+    private sealed record CatalogsResponse(List<AccountItem> Accounts, List<CategoryItem> Categories);
+    private sealed record CategoryItem(Guid Id, int Type);
     private sealed record AccountItem(Guid Id, decimal Balance);
 }
 
