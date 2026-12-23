@@ -1,0 +1,89 @@
+import 'dart:convert';
+
+import 'package:cash_app/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _users = 'cash_prod_users_v2';
+const _email = 'alex@example.com';
+
+void main() {
+  Future<void> usePrefs(Map<String, Object> values) async {
+    SharedPreferences.setMockInitialValues(values);
+    globalPrefs = await SharedPreferences.getInstance();
+  }
+
+  test('plain-text passwords from older versions are replaced by a hash', () async {
+    await usePrefs({
+      _users: jsonEncode([
+        {'id': '1', 'fullName': 'Alex', 'email': _email, 'password': 'old-pass', 'role': 'Usuario'}
+      ])
+    });
+
+    await CashStorageEngine.migratePlainTextPasswords();
+
+    expect(globalPrefs.getString(_users), isNot(contains('old-pass')));
+    final user = CashStorageEngine.getRegisteredUsers().single;
+    expect(await PasswordHasher.verify('old-pass', user.passwordHash), isTrue);
+    expect(await PasswordHasher.verify('other', user.passwordHash), isFalse);
+  });
+
+  testWidgets('register, record an expense, pay a bill and undo it', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await usePrefs({});
+    await tester.pumpWidget(const ProviderScope(child: CashApp()));
+
+    // Hashing is real work, so it needs real time.
+    Future<void> submit() async {
+      await tester.runAsync(() async {
+        await tester.tap(find.widgetWithIcon(FilledButton, Icons.check_circle_outline));
+        for (var i = 0; i < 100 && globalPrefs.getString('cash_u_${_email}_tier_label') == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      });
+      await tester.pumpAndSettle();
+    }
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Alex Demo');
+    await tester.enterText(fields.at(1), _email);
+    await tester.enterText(fields.at(2), 'demo-pass');
+    await tester.enterText(fields.at(3), 'demo-pass');
+    expect(find.byType(CheckboxListTile), findsNothing);
+    await submit();
+    expect(globalPrefs.getString(_users), isNot(contains('demo-pass')));
+
+    double total() => CashStorageEngine.getAccounts(_email).fold(0.0, (s, a) => s + a.balance);
+
+    await tester.enterText(find.byType(TextField).first, 'Sueldo 1,000.00');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(total(), 1000);
+
+    final container = ProviderScope.containerOf(tester.element(find.byType(CompleteHomeShell)));
+    container.read(recurringBillsProvider.notifier).state = [
+      RecurringBillModel(id: 'b1', title: 'Internet', category: 'Servicios Básicos', amount: 30, dueDay: 5)
+    ];
+    container.read(navIndexProvider.notifier).state = 1;
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Pagar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Registrar pago'));
+    await tester.pumpAndSettle();
+
+    expect(total(), 970);
+    expect(find.text('Pagado'), findsOneWidget);
+    expect(CashStorageEngine.getTransactions(_email).first.categoryName, startsWith('Servicios Básicos'));
+
+    container.read(navIndexProvider.notifier).state = 0;
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Eliminar movimiento y revertir saldo').first);
+    await tester.pumpAndSettle();
+    expect(total(), 1000);
+    expect(CashStorageEngine.getBills(_email).single.paidMonth, isNull);
+  });
+}
