@@ -2,6 +2,7 @@ package com.crisricky7.cash.lock
 
 import android.app.Activity
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
@@ -17,11 +18,15 @@ import android.widget.TextView
 class BlockActivity : Activity() {
     private lateinit var title: TextView
     private lateinit var message: TextView
+    private lateinit var store: LockStore
+
+    // An adult can start the timer from another device while this is on the screen.
+    private val onStoreChange = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> closeIfOpen() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val padding = (24 * resources.displayMetrics.density).toInt()
-        val store = LockStore(this)
+        store = LockStore(this)
 
         title = text(28f)
         message = text(17f).apply { setPadding(0, padding / 2, 0, padding) }
@@ -79,7 +84,24 @@ class BlockActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         explain(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        store.prefs.registerOnSharedPreferenceChangeListener(onStoreChange)
+        closeIfOpen()
+    }
+
+    override fun onStop() {
+        store.prefs.unregisterOnSharedPreferenceChangeListener(onStoreChange)
+        super.onStop()
+    }
+
+    /** The settings stay protected while minutes are being used. */
+    private fun closeIfOpen() {
+        if (!intent.getBooleanExtra(IS_SETTINGS, false) && store.endsAt > System.currentTimeMillis()) finish()
     }
 
     private fun explain(intent: Intent) {

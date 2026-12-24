@@ -19,7 +19,10 @@ class LockService : AccessibilityService() {
     private val check = Runnable { checkNow() }
     private var openApp: String? = null
     private val network = Executors.newSingleThreadExecutor()
-    private val askServer = Runnable { askServerNow() }
+    private val askServer = Runnable {
+        // While no minutes are being used, it only asks when the screen turns on or a blocked app is opened.
+        if (store.endsAt > System.currentTimeMillis()) askServerNow()
+    }
     private var isAsking = false
 
     private val onStoreChange = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
@@ -62,6 +65,7 @@ class LockService : AccessibilityService() {
         rules.nextChange(now)?.let { handler.postDelayed(check, it - now + 50) }
         val app = openApp ?: return
         if (!rules.isBlocked(app, now)) return
+        if (app !in rules.settingsApps) askServerNow()
         startActivity(
             Intent(this, BlockActivity::class.java)
                 .putExtra(BlockActivity.IS_SETTINGS, app in rules.settingsApps)
@@ -74,11 +78,11 @@ class LockService : AccessibilityService() {
         handler.postDelayed(askServer, ASK_EVERY)
     }
 
-    /** While minutes are being used, an adult can stop the timer or add minutes from another device. */
+    /** An adult can start or stop the timer from another device. */
     private fun askServerNow() {
         handler.removeCallbacks(askServer)
         val endsAt = store.endsAt
-        if (isAsking || !store.isConfigured || endsAt <= System.currentTimeMillis()) return
+        if (isAsking || !store.isConfigured) return
         val timer = store.remoteTimer ?: return
         isAsking = true
         network.execute {
@@ -88,7 +92,7 @@ class LockService : AccessibilityService() {
                 askServerLater()
                 // Without an answer the known time still applies, and so does what Cash saved in the meantime.
                 if (answer.isFailure || store.endsAt != endsAt) return@post
-                val newEnd = answer.getOrNull()?.let { System.currentTimeMillis() + it * 1000 } ?: 0
+                val newEnd = answer.getOrNull()?.takeIf { it > 0 }?.let { System.currentTimeMillis() + it * 1000 } ?: 0
                 // The answer has whole seconds and takes a moment to arrive.
                 if (abs(newEnd - endsAt) > 3000) store.setEndsAt(newEnd)
             }

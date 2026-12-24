@@ -76,6 +76,11 @@ open_app "$other"
 expect_top "$other" 15 lock-remote-using
 phase remote-stop
 expect_top BlockActivity 40 lock-remote-stop
+phase remote-start
+open_app "$other"
+# The lock shows at first, asks the server and closes by itself.
+sleep 8
+expect_top "$other" 5 lock-remote-start
 
 phase off
 open_app "$other"

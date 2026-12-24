@@ -54,11 +54,14 @@ void main() {
     isRunning = false;
     say('remote-stop');
     await Future<void>.delayed(const Duration(seconds: 45));
+    isRunning = true;
+    say('remote-start');
+    await Future<void>.delayed(const Duration(seconds: 30));
     await server.close();
 
     await DeviceLock.turnOff();
     expect((await DeviceLock.status()).isActive, isFalse);
     say('off');
     await Future<void>.delayed(const Duration(seconds: 20));
-  }, timeout: const Timeout(Duration(minutes: 6)));
+  }, timeout: const Timeout(Duration(minutes: 8)));
 }
