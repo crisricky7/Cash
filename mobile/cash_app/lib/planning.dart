@@ -134,7 +134,7 @@ List<DuePayment> duePayments(
       .toSet();
   return [
     for (final b in bills)
-      if (!b.isPaidIn(now))
+      if (b.isDueIn(now) && !b.isPaidIn(now))
         DuePayment(b.title, b.amount, dueDateIn(now, b.dueDay), bill: b),
     for (final i in installments)
       if (i.paidMonths < i.totalMonths && !paidInstallments.contains(i.id))
@@ -145,6 +145,26 @@ List<DuePayment> duePayments(
             installment: i),
   ]..sort((a, b) => a.date.compareTo(b.date));
 }
+
+/// La próxima fecha en que toca [bill], sin contar los meses que ya se pagaron.
+DateTime nextDueDate(RecurringBillModel bill, DateTime now) {
+  for (var i = 0;; i++) {
+    final month = DateTime(now.year, now.month + i);
+    if (bill.isDueIn(month) && !bill.isPaidIn(month)) {
+      return dueDateIn(month, bill.dueDay);
+    }
+  }
+}
+
+/// Lo que no es de cada mes y toca dentro de 30 días, pero no este mes, para juntar el dinero a tiempo.
+List<DuePayment> comingPayments(
+        List<RecurringBillModel> bills, DateTime now) =>
+    [
+      for (final b in bills)
+        if (b.everyMonths > 1 && !b.isDueIn(now))
+          DuePayment(b.title, b.amount, nextDueDate(b, now), bill: b)
+    ].where((p) => p.daysFrom(now) <= 30).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
 
 /// Los movimientos de este mes que pueden ser el pago de [bill], porque se llaman parecido o tienen su monto.
 List<TxItem> possiblePayments(

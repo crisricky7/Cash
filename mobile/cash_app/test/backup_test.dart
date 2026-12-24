@@ -1,0 +1,107 @@
+import 'dart:convert';
+
+import 'package:cash_app/api_client.dart';
+import 'package:cash_app/backup.dart';
+import 'package:cash_app/household_actions.dart';
+import 'package:cash_app/models.dart';
+import 'package:cash_app/providers.dart';
+import 'package:cash_app/shopping.dart';
+import 'package:cash_app/storage.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  RegisteredUser person(String id, String name, String email) => RegisteredUser(
+      id: id, fullName: name, email: email, passwordHash: 'secret-hash', role: 'Usuario');
+  final ana = person('1', 'Ana Demo', 'ana@example.com');
+  final other = person('2', 'Ana Nueva', 'ana.nueva@example.com');
+
+  /// Un dispositivo nuevo, con la cuenta de [user] vacía.
+  Future<ProviderContainer> device(RegisteredUser user) async {
+    SharedPreferences.setMockInitialValues({});
+    globalPrefs = await SharedPreferences.getInstance();
+    await CashStorageEngine.initializeCleanWorkspaceForNewUser(user);
+    final container = ProviderContainer();
+    container.read(authSessionProvider.notifier).state = user;
+    return container;
+  }
+
+  Future<String> usedBackup() async {
+    final container = await device(ana);
+    final account = container.read(accountsProvider).first.name;
+    final actions = container.read(householdActionsProvider);
+    await actions.addMovement(TxItem(
+        id: 't1', description: 'Mercado', amount: 12.5, type: 2,
+        categoryName: 'Transporte y Combustible', accountName: account, memberName: 'Ana Demo'));
+    await actions.addBill(RecurringBillModel(
+        id: 'b1', title: 'Seguro', category: 'Transporte y Combustible', amount: 240, dueDay: 15, everyMonths: 12, dueMonth: 3));
+    await container.read(shoppingActionsProvider).add(const [ShoppingItem('', 'Leche')]);
+    container.dispose();
+    return Backup.of(ana.email, DateTime(2026, 12, 24)).text;
+  }
+
+  testWidgets('a backup moves everything to an account on another device', (tester) async {
+    late String text;
+    late ProviderContainer container;
+    await tester.runAsync(() async {
+      text = await usedBackup();
+      container = await device(other);
+    });
+    expect(text, isNot(contains('secret-hash')));
+    expect(container.read(transactionsListProvider), isEmpty);
+    late WidgetRef ref;
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+            home: Scaffold(body: Consumer(builder: (context, r, _) {
+          ref = r;
+          return TextButton(
+              onPressed: () => restoreBackup(context, ref, Backup.parse(text)),
+              child: const Text('Abrir'));
+        })))));
+
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    expect(find.text('La copia es del 24/12/2026 y tiene 1 movimiento.'), findsOneWidget);
+    await tester.tap(find.text('Restaurar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Copia restaurada.'), findsOneWidget);
+    expect(container.read(transactionsListProvider).single.amount, 12.5);
+    expect(container.read(accountsProvider).first.balance, -12.5);
+    final bill = container.read(recurringBillsProvider).single;
+    expect((bill.title, bill.everyMonths, bill.dueMonth), ('Seguro', 12, 3));
+    expect(container.read(shoppingProvider).items.single.name, 'Leche');
+    final member = container.read(householdMembersProvider).single;
+    expect((member.id, member.name, member.email, member.isOwner), (other.id, 'Ana Nueva', other.email, true));
+    expect(container.read(transactionsListProvider).single.memberName, 'Ana Nueva');
+
+    // Ahora hay datos, así que se avisa que se reemplazan.
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Reemplaza todo'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+  });
+
+  test('a file that is not a good backup changes nothing', () async {
+    final good = jsonDecode(await usedBackup()) as Map<String, dynamic>;
+    for (final text in ['', 'hola', '[]', '{"app":"otra"}', jsonEncode({...good, 'version': 2}), jsonEncode({...good, 'data': 3})]) {
+      expect(() => Backup.parse(text), throwsA(isA<CashActionException>()), reason: text);
+    }
+
+    final before = Backup.of(ana.email, DateTime(2026)).text;
+    final data = good['data'] as Map<String, dynamic>;
+    for (final broken in [
+      {...data}..remove('accounts'),
+      {...data, 'tx': [3]},
+      {...data, 'shopping': [{'name': 5}]},
+    ]) {
+      final backup = Backup.parse(jsonEncode({...good, 'data': broken}));
+      await expectLater(backup.restore(ana), throwsA(isA<CashActionException>()));
+      expect(Backup.of(ana.email, DateTime(2026)).text, before);
+    }
+  });
+}

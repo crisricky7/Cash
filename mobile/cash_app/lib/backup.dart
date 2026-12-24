@@ -1,0 +1,264 @@
+import 'dart:convert';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'account_dialogs.dart';
+import 'api_client.dart';
+import 'chores.dart';
+import 'household_actions.dart';
+import 'models.dart';
+import 'providers.dart';
+import 'shopping.dart';
+import 'storage.dart';
+
+// ============================================================================
+// COPIA DE SEGURIDAD DE LO GUARDADO EN ESTE DISPOSITIVO
+// ============================================================================
+/// Todo lo que una persona anotó, en un archivo de texto. No lleva la contraseña ni el código de recuperación.
+class Backup {
+  static const _app = 'cash';
+  static const _version = 1;
+  static const _parts = [
+    'accounts', 'categories', 'tx', 'installments', 'goals', 'bills', //
+    'members', 'children', 'shopping'
+  ];
+
+  final DateTime savedAt;
+  final Map<String, List<dynamic>> _data;
+  const Backup._(this.savedAt, this._data);
+
+  static String _key(String email, String part) =>
+      'cash_u_${email.toLowerCase().trim()}_$part';
+
+  factory Backup.of(String email, DateTime now) => Backup._(now, {
+        for (final part in _parts)
+          if (globalPrefs.getString(_key(email, part)) case final raw?)
+            part: jsonDecode(raw)
+      });
+
+  /// Lanza [CashActionException] si el texto no es una copia de Cash.
+  factory Backup.parse(String text) {
+    try {
+      final json = jsonDecode(text) as Map<String, dynamic>;
+      if (json['app'] == _app && json['version'] > _version) {
+        throw const CashActionException(
+            'La copia es de una versión más nueva de Cash. Actualiza la app y vuelve a intentarlo.');
+      }
+      if (json['app'] == _app) {
+        final data = json['data'] as Map<String, dynamic>;
+        return Backup._(DateTime.parse(json['savedAt']).toLocal(), {
+          for (final part in _parts)
+            if (data[part] case final List<dynamic> list) part: list
+        });
+      }
+    } on CashActionException {
+      rethrow;
+    } catch (_) {
+      // No es JSON, o le faltan partes.
+    }
+    throw const CashActionException(
+        'Ese archivo no es una copia de seguridad de Cash.');
+  }
+
+  String get text => jsonEncode({
+        'app': _app,
+        'version': _version,
+        'savedAt': savedAt.toUtc().toIso8601String(),
+        'data': _data,
+      });
+
+  int get movements => _data['tx']?.length ?? 0;
+
+  /// Reemplaza todo lo que [user] tiene en este dispositivo. Si algo falla, deja lo que había.
+  Future<void> restore(RegisteredUser user) async {
+    final before = {
+      for (final part in _parts)
+        part: globalPrefs.getString(_key(user.email, part))
+    };
+    try {
+      if (!_data.containsKey('accounts') || !_data.containsKey('categories')) {
+        throw const FormatException('Faltan las cuentas o las categorías');
+      }
+      final members = _data['members'] ?? const [];
+      final owner =
+          members.where((m) => m['isOwner'] == true).firstOrNull?['name'];
+      // La cuenta de este dispositivo puede tener otro nombre u otro correo.
+      final data = {
+        ..._data,
+        'members': [
+          for (final m in members)
+            m['isOwner'] == true
+                ? {
+                    ...m,
+                    'id': user.id,
+                    'name': user.fullName,
+                    'email': user.email
+                  }
+                : m
+        ],
+        'tx': [
+          for (final t in _data['tx'] ?? const [])
+            owner != null && t['memberName'] == owner
+                ? {...t, 'memberName': user.fullName}
+                : t
+        ],
+      };
+      for (final part in _parts) {
+        final saved = await globalPrefs.setString(
+            _key(user.email, part), jsonEncode(data[part] ?? const []));
+        if (!saved) throw StateError('No hay espacio');
+      }
+      _readAll(user.email);
+    } catch (_) {
+      // Primero se libera el espacio, para que lo anterior vuelva a caber.
+      for (final part in _parts) {
+        await globalPrefs.remove(_key(user.email, part));
+      }
+      for (final MapEntry(:key, :value) in before.entries) {
+        if (value != null) {
+          await globalPrefs.setString(_key(user.email, key), value);
+        }
+      }
+      throw const CashActionException(
+          'No se pudo restaurar la copia. Tus datos siguen como estaban.');
+    }
+  }
+
+  /// Falla si alguna parte no se puede leer.
+  static void _readAll(String email) {
+    CashStorageEngine.getAccounts(email);
+    CashStorageEngine.getCategories(email);
+    CashStorageEngine.getTransactions(email);
+    CashStorageEngine.getInstallments(email);
+    CashStorageEngine.getGoals(email);
+    CashStorageEngine.getBills(email);
+    CashStorageEngine.getMembers(email);
+    LocalChores(email).profiles();
+    LocalShopping(email).list();
+  }
+}
+
+final _day = DateFormat('dd/MM/yyyy');
+
+/// En un hogar compartido los datos están en el servidor, así que no hace falta.
+class BackupCard extends ConsumerWidget {
+  const BackupCard({super.key});
+
+  Future<void> _save(BuildContext context, WidgetRef ref) async {
+    final user = ref.read(authSessionProvider);
+    if (user == null) return;
+    // Un iPad muestra las opciones junto al botón.
+    final box = context.findRenderObject() as RenderBox?;
+    final now = ref.read(clockProvider)();
+    final name = 'cash-${DateFormat('yyyy-MM-dd').format(now)}.json';
+    final file = XFile.fromData(
+        utf8.encode(Backup.of(user.email, now).text),
+        name: name,
+        mimeType: 'application/json');
+    await runAction(context, () async {
+      try {
+        if (kIsWeb) {
+          await file.saveTo(name); // La descarga el navegador
+        } else {
+          await SharePlus.instance.share(ShareParams(
+              files: [file],
+              fileNameOverrides: [name],
+              sharePositionOrigin:
+                  box == null ? null : box.localToGlobal(Offset.zero) & box.size));
+        }
+      } catch (_) {
+        throw const CashActionException('No se pudo guardar la copia.');
+      }
+    });
+  }
+
+  Future<void> _restore(BuildContext context, WidgetRef ref) async {
+    final file = await openFile(acceptedTypeGroups: const [
+      XTypeGroup(
+        label: 'Copia de Cash',
+        extensions: ['json'],
+        // Algunos teléfonos no reconocen el tipo de un archivo descargado.
+        mimeTypes: ['application/json', 'text/plain', 'application/octet-stream'],
+        uniformTypeIdentifiers: ['public.json', 'public.plain-text'],
+      )
+    ]);
+    if (file == null || !context.mounted) return;
+    Backup? backup;
+    final read = await runAction(
+        context,
+        () async => backup =
+            Backup.parse(utf8.decode(await file.readAsBytes(), allowMalformed: true)));
+    if (!read || !context.mounted) return;
+    await restoreBackup(context, ref, backup!);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (AppConfig.isShared) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(top: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Copia de seguridad',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            const Text(
+                'Tus datos están solo en este dispositivo. Guarda una copia para no perderlos, o para pasarlos a otro. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.'),
+            const SizedBox(height: 12),
+            Builder(
+              builder: (button) => FilledButton.tonal(
+                  onPressed: () => _save(button, ref),
+                  child: const Text('Guardar una copia')),
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+                onPressed: () => _restore(context, ref),
+                child: const Text('Restaurar una copia')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Pregunta antes de reemplazar los datos, y muestra los restaurados.
+Future<void> restoreBackup(
+    BuildContext context, WidgetRef ref, Backup backup) async {
+  final user = ref.read(authSessionProvider);
+  if (user == null) return;
+  final count = backup.movements == 1
+      ? '1 movimiento'
+      : '${backup.movements} movimientos';
+  final sure = await confirmAction(context,
+      title: 'Restaurar la copia',
+      message:
+          'La copia es del ${_day.format(backup.savedAt)} y tiene $count.${CashStorageEngine.hasData(user.email) ? ' Reemplaza todo lo que tienes ahora en este dispositivo.' : ''}',
+      action: 'Restaurar');
+  if (!sure || !context.mounted) return;
+  final restored = await runAction(context, () => backup.restore(user));
+  if (!restored) return;
+  for (final provider in [
+    accountsProvider,
+    categoriesProvider,
+    transactionsListProvider,
+    installmentsProvider,
+    savingsGoalsProvider,
+    recurringBillsProvider,
+    householdMembersProvider,
+    childrenProvider,
+    shoppingProvider,
+  ]) {
+    ref.invalidate(provider);
+  }
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context)
+      .showSnackBar(const SnackBar(content: Text('Copia restaurada.')));
+}

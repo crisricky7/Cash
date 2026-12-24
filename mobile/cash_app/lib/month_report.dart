@@ -12,12 +12,12 @@ import 'theme.dart';
 
 final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
-const _monthNames = [
+const monthNames = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', //
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
 ];
 
-String monthName(DateTime month) => _monthNames[month.month - 1];
+String monthName(DateTime month) => monthNames[month.month - 1];
 String _capital(String text) => '${text[0].toUpperCase()}${text.substring(1)}';
 String _title(DateTime month) => '${_capital(monthName(month))} ${month.year}';
 

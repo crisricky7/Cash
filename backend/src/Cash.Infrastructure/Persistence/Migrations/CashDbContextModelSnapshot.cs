@@ -368,6 +368,16 @@ namespace Cash.Infrastructure.Persistence.Migrations
                     b.Property<int>("DueDayOfMonth")
                         .HasColumnType("integer");
 
+                    b.Property<int>("DueMonth")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.Property<int>("EveryMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<Guid>("HouseholdId")
                         .HasColumnType("uuid");
 

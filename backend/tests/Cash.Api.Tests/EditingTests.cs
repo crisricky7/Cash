@@ -151,6 +151,28 @@ public class EditingTests(CashApiFixture api)
     }
 
     [Fact]
+    public async Task A_bill_can_repeat_once_a_year()
+    {
+        var home = await api.RegisterAsync("Editor");
+        var categoryId = await api.GetCategoryIdAsync(2, home);
+        async Task<(int, int)> FrequencyAsync()
+        {
+            var saved = Assert.Single(await ListAsync(home, "/api/bills"));
+            return (saved.GetProperty("everyMonths").GetInt32(), saved.GetProperty("dueMonth").GetInt32());
+        }
+        var bill = await CreateAsync(home, "/api/bills", new { name = "Insurance", categoryId, amount = 240m, dueDayOfMonth = 15, everyMonths = 12, dueMonth = 3 });
+        Assert.Equal((12, 3), await FrequencyAsync());
+
+        // An app from before this existed edits the bill without changing when it is due.
+        (await home.PutAsJsonAsync($"/api/bills/{bill}", new { name = "Insurance", categoryId, amount = 250m, dueDayOfMonth = 15 })).EnsureSuccessStatusCode();
+        Assert.Equal((12, 3), await FrequencyAsync());
+        (await home.PutAsJsonAsync($"/api/bills/{bill}", new { name = "Insurance", categoryId, amount = 250m, dueDayOfMonth = 15, everyMonths = 6, dueMonth = 4 })).EnsureSuccessStatusCode();
+        Assert.Equal((6, 4), await FrequencyAsync());
+        foreach (var (everyMonths, dueMonth) in new[] { (5, 1), (0, 1), (12, 13) })
+            Assert.Equal(HttpStatusCode.BadRequest, (await home.PostAsJsonAsync("/api/bills", new { name = "Bad", categoryId, amount = 1m, dueDayOfMonth = 1, everyMonths, dueMonth })).StatusCode);
+    }
+
+    [Fact]
     public async Task Categories_bills_and_goals_can_be_edited()
     {
         var home = await api.RegisterAsync("Editor");

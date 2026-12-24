@@ -285,6 +285,12 @@ void main() {
     await member.actions.linkBill(named('Agua'), water);
     expect(isPaid('Agua'), isTrue);
 
+    // How often a bill repeats is shared too.
+    await owner.actions.updateBill(named('Luz').copyWith(everyMonths: 12, dueMonth: 3));
+    await member.refresh();
+    expect((named('Luz').everyMonths, named('Luz').dueMonth), (12, 3));
+    expect((named('Agua').everyMonths, named('Agua').dueMonth), (1, 1));
+
     // The shopping list is shared, and becomes one expense.
     SharedShoppingActions shopping(_Person p) => SharedShoppingActions(
         p.container.read(_refProvider), p.api, refresh: p.actions.refresh);

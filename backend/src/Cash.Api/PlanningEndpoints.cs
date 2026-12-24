@@ -23,7 +23,7 @@ public static class PlanningEndpoints
                 .Select(p => p.RecurringBillId).ToHashSet();
             var all = await uow.Bills.GetAllAsync(ct);
             return all.OrderBy(b => b.DueDayOfMonth)
-                .Select(b => new BillResponse(b.Id, b.Name, b.CategoryId, b.Amount, b.DueDayOfMonth, paid.Contains(b.Id)));
+                .Select(b => new BillResponse(b.Id, b.Name, b.CategoryId, b.Amount, b.DueDayOfMonth, paid.Contains(b.Id), b.EveryMonths, b.DueMonth));
         });
 
         bills.MapPost("", async (CreateBillRequest req, IUnitOfWork uow, CancellationToken ct) =>
@@ -32,9 +32,10 @@ public static class PlanningEndpoints
             RequireDay(req.DueDayOfMonth);
             await CategoryTypeAsync(uow, req.CategoryId, ct);
             var bill = new RecurringBill { Name = RequireText(req.Name), CategoryId = req.CategoryId, Amount = req.Amount, DueDayOfMonth = req.DueDayOfMonth };
+            SetFrequency(bill, req);
             await uow.Bills.AddAsync(bill, ct);
             await uow.SaveChangesAsync(ct);
-            return Results.Created($"/api/bills/{bill.Id}", new BillResponse(bill.Id, bill.Name, bill.CategoryId, bill.Amount, bill.DueDayOfMonth, false));
+            return Results.Created($"/api/bills/{bill.Id}", new BillResponse(bill.Id, bill.Name, bill.CategoryId, bill.Amount, bill.DueDayOfMonth, false, bill.EveryMonths, bill.DueMonth));
         });
 
         bills.MapPut("/{id:guid}", async (Guid id, CreateBillRequest req, IUnitOfWork uow, CancellationToken ct) =>
@@ -47,6 +48,7 @@ public static class PlanningEndpoints
             if (await CategoryTypeAsync(uow, req.CategoryId, ct) != await CategoryTypeAsync(uow, bill.CategoryId, ct))
                 throw new InvalidRequestException("Un pago fijo no se puede convertir en ingreso, ni al revés.");
             (bill.Name, bill.CategoryId, bill.Amount, bill.DueDayOfMonth) = (RequireText(req.Name), req.CategoryId, req.Amount, req.DueDayOfMonth);
+            SetFrequency(bill, req);
             await uow.SaveChangesAsync(ct);
             return Results.NoContent();
         });
@@ -156,6 +158,13 @@ public static class PlanningEndpoints
         if (day is < 1 or > 31) throw new InvalidRequestException("El día debe estar entre 1 y 31.");
     }
 
+    // An older app does not send them, and must not change them.
+    private static void SetFrequency(RecurringBill bill, CreateBillRequest req)
+    {
+        if (req.EveryMonths is { } every) bill.EveryMonths = RecurringBill.Frequencies.Contains(every) ? every : throw new InvalidRequestException("Un pago fijo se repite cada 1, 2, 3, 6 o 12 meses.");
+        if (req.DueMonth is { } month) bill.DueMonth = month is >= 1 and <= 12 ? month : throw new InvalidRequestException("El mes debe estar entre 1 y 12.");
+    }
+
     private static async Task<TransactionType> CategoryTypeAsync(IUnitOfWork uow, Guid id, CancellationToken ct) =>
         (await uow.Categories.GetByIdAsync(id, ct) ?? throw new KeyNotFoundException("La categoría no existe.")).Type;
 
@@ -169,10 +178,10 @@ public static class PlanningEndpoints
     }
 }
 
-public record CreateBillRequest(string? Name, Guid CategoryId, decimal Amount, int DueDayOfMonth);
+public record CreateBillRequest(string? Name, Guid CategoryId, decimal Amount, int DueDayOfMonth, int? EveryMonths = null, int? DueMonth = null);
 public record PayBillRequest(Guid AccountId, decimal? Amount, Guid? CategoryId = null);
 public record LinkPaymentRequest(Guid TransactionId);
-public record BillResponse(Guid Id, string Name, Guid CategoryId, decimal Amount, int DueDayOfMonth, bool IsPaidThisMonth);
+public record BillResponse(Guid Id, string Name, Guid CategoryId, decimal Amount, int DueDayOfMonth, bool IsPaidThisMonth, int EveryMonths, int DueMonth);
 public record CreateInstallmentRequest(string? CardName, string? Description, decimal TotalAmount, int TotalInstallments, int PaidInstallments = 0, int CutOffDay = 15, int DueDay = 2);
 public record PayInstallmentRequest(Guid AccountId, Guid CategoryId);
 public record InstallmentResponse(Guid Id, string CardName, string Description, decimal TotalAmount, int TotalInstallments, int PaidInstallments, decimal PaidAmount, decimal MonthlyQuota, decimal NextQuota, int CutOffDay, int DueDay)

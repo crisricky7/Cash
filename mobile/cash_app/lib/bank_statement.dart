@@ -361,6 +361,7 @@ Map<int, ({RecurringBillModel bill, bool isSure})> billsFor(
           RecurringBillModel.monthKey(row.date) != month) continue;
       final bill = bills
           .where((b) =>
+              b.isDueIn(now) &&
               !b.isPaidIn(now) &&
               b.isIncome == row.amount > 0 &&
               !found.values.any((f) => f.bill.id == b.id) &&

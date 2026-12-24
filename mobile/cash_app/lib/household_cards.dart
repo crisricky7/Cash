@@ -44,7 +44,8 @@ class AlertsCard extends ConsumerWidget {
     final soon = due.where((p) => p.daysFrom(now) <= 7).toList();
     final budgets = budgetAlerts(
         ref.watch(categoriesProvider), ref.watch(monthsProvider).last);
-    if (soon.isEmpty && budgets.isEmpty) return const SizedBox.shrink();
+    final coming = comingPayments(ref.watch(recurringBillsProvider), now);
+    if (soon.isEmpty && budgets.isEmpty && coming.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final later =
         due.where((p) => !p.isIncome && p.daysFrom(now) > 7).length;
@@ -90,6 +91,14 @@ class AlertsCard extends ConsumerWidget {
                         ? 'Queda 1 pago más este mes.'
                         : 'Quedan $later pagos más este mes.',
                     style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
+              ),
+            for (final p in coming)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.event_outlined),
+                title: Text(p.title,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text('${_when(p, now)} • ${_currency.format(p.amount)}'),
               ),
             for (final b in budgets)
               ListTile(
