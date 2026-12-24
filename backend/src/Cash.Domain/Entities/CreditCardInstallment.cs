@@ -12,10 +12,17 @@ public class CreditCardInstallment : IHouseholdOwned
     public int TotalInstallments { get; set; }
     public int PaidInstallments { get; set; }
     public decimal MonthlyQuota => TotalInstallments > 0 ? Math.Round(TotalAmount / TotalInstallments, 2) : 0m;
-    // The last installment absorbs the rounding, so the payments add up to the total.
-    public decimal NextQuota => PaidInstallments == TotalInstallments - 1
-        ? TotalAmount - MonthlyQuota * (TotalInstallments - 1)
-        : MonthlyQuota;
+    // Sum of the payments made. Undoing one leaves the right amount pending, whichever payment it was.
+    public decimal PaidAmount { get; set; }
+    // Rounds down to the cent. What is left spreads over the later payments, and the last one settles the total.
+    public decimal NextQuota
+    {
+        get
+        {
+            var remaining = TotalInstallments - PaidInstallments;
+            return remaining <= 0 ? 0m : Math.Round((TotalAmount - PaidAmount) / remaining, 2, MidpointRounding.ToZero);
+        }
+    }
     public int CutOffDay { get; set; } = 15;
     public int DueDay { get; set; } = 2;
 }

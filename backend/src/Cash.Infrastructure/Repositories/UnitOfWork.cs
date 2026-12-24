@@ -27,6 +27,12 @@ public class AccountRepository(CashDbContext context) : Repository<Account>(cont
         await _context.Accounts.Where(a => a.Id == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Balance, a => a.Balance + delta), ct);
         return await _context.Accounts.Where(a => a.Id == id).Select(a => a.Balance).SingleAsync(ct);
     }
+
+    public async Task<bool> UpdateDetailsAsync(Guid id, string name, string accountType, decimal? balance, CancellationToken ct = default) =>
+        await _context.Accounts.Where(a => a.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(a => a.Name, name)
+            .SetProperty(a => a.AccountType, accountType)
+            .SetProperty(a => a.Balance, a => balance ?? a.Balance), ct) == 1;
 }
 
 public class TransactionRepository(CashDbContext context) : Repository<Transaction>(context), ITransactionRepository
@@ -43,9 +49,9 @@ public class TransactionRepository(CashDbContext context) : Repository<Transacti
 
 public class InstallmentRepository(CashDbContext context) : Repository<CreditCardInstallment>(context), IInstallmentRepository
 {
-    public async Task<bool> TryChangePaidAsync(Guid id, int expectedPaid, int delta, CancellationToken ct = default) =>
+    public async Task<bool> TryChangePaidAsync(Guid id, int expectedPaid, int delta, decimal amountDelta, CancellationToken ct = default) =>
         await _context.Installments.Where(i => i.Id == id && i.PaidInstallments == expectedPaid)
-            .ExecuteUpdateAsync(s => s.SetProperty(i => i.PaidInstallments, i => i.PaidInstallments + delta), ct) == 1;
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.PaidInstallments, i => i.PaidInstallments + delta).SetProperty(i => i.PaidAmount, i => i.PaidAmount + amountDelta), ct) == 1;
 }
 
 public class SavingsGoalRepository(CashDbContext context) : Repository<SavingsGoal>(context), ISavingsGoalRepository
@@ -53,6 +59,12 @@ public class SavingsGoalRepository(CashDbContext context) : Repository<SavingsGo
     public async Task<bool> AddContributionAsync(Guid id, decimal amount, CancellationToken ct = default) =>
         await _context.Goals.Where(g => g.Id == id)
             .ExecuteUpdateAsync(s => s.SetProperty(g => g.CurrentAmount, g => g.CurrentAmount + amount), ct) == 1;
+}
+
+public class HouseholdRepository(CashDbContext context) : Repository<Household>(context), IHouseholdRepository
+{
+    public Task<Household?> LockAsync(Guid id, CancellationToken ct = default) =>
+        _context.Households.FromSql($"SELECT * FROM \"Households\" WHERE \"Id\" = {id} FOR UPDATE").AsNoTracking().FirstOrDefaultAsync(ct);
 }
 
 public class InvitationRepository(CashDbContext context) : Repository<HouseholdInvitation>(context), IInvitationRepository
@@ -66,7 +78,7 @@ public class UnitOfWork(CashDbContext context) : IUnitOfWork
     public IAccountRepository Accounts { get; } = new AccountRepository(context);
     public IRepository<Category> Categories { get; } = new Repository<Category>(context);
     public IRepository<User> Users { get; } = new Repository<User>(context);
-    public IRepository<Household> Households { get; } = new Repository<Household>(context);
+    public IHouseholdRepository Households { get; } = new HouseholdRepository(context);
     public ITransactionRepository Transactions { get; } = new TransactionRepository(context);
     public IRepository<RecurringBill> Bills { get; } = new Repository<RecurringBill>(context);
     public IRepository<BillPayment> BillPayments { get; } = new Repository<BillPayment>(context);

@@ -1,6 +1,9 @@
 import 'dart:convert';
 
 import 'package:cash_app/main.dart';
+import 'package:cash_app/models.dart';
+import 'package:cash_app/providers.dart';
+import 'package:cash_app/storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,7 +44,7 @@ void main() {
     Future<void> submit() async {
       await tester.runAsync(() async {
         await tester.tap(find.widgetWithIcon(FilledButton, Icons.check_circle_outline));
-        for (var i = 0; i < 100 && globalPrefs.getString('cash_u_${_email}_tier_label') == null; i++) {
+        for (var i = 0; i < 100 && globalPrefs.getString('cash_u_${_email}_members') == null; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 100));
         }
       });

@@ -146,6 +146,9 @@ namespace Cash.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("HouseholdId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("PaidAmount")
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<int>("PaidInstallments")
                         .HasColumnType("integer");
 

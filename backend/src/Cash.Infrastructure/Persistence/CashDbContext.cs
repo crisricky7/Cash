@@ -66,6 +66,7 @@ public class CashDbContext(DbContextOptions<CashDbContext> options, ICurrentUser
         {
             OwnedByHousehold(e);
             e.Property(x => x.TotalAmount).HasColumnType("numeric(18,2)");
+            e.Property(x => x.PaidAmount).HasColumnType("numeric(18,2)");
         });
         modelBuilder.Entity<SavingsGoal>(e =>
         {

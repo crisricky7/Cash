@@ -15,9 +15,11 @@ public static class CatalogsEndpoints
 
         group.MapPost("/accounts", async (CreateAccountRequest req, IUnitOfWork uow, CancellationToken ct) =>
         {
+            var name = PlanningEndpoints.RequireText(req.Name);
+            await RequireFreeAccountNameAsync(uow, name, null, ct);
             var account = new Account
             {
-                Name = PlanningEndpoints.RequireText(req.Name),
+                Name = name,
                 AccountType = string.IsNullOrWhiteSpace(req.AccountType) ? "Billetera Digital" : req.AccountType.Trim(),
                 Balance = req.InitialBalance,
                 Currency = string.IsNullOrWhiteSpace(req.Currency) ? "USD" : req.Currency
@@ -27,8 +29,17 @@ public static class CatalogsEndpoints
             return Results.Created($"/api/catalogs/accounts/{account.Id}", account);
         });
 
+        // The balance is only replaced when it is sent, so renaming never undoes a movement someone else just recorded.
+        group.MapPut("/accounts/{id:guid}", async (Guid id, UpdateAccountRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        {
+            var name = PlanningEndpoints.RequireText(req.Name);
+            var type = PlanningEndpoints.RequireText(req.AccountType);
+            await RequireFreeAccountNameAsync(uow, name, id, ct);
+            return await uow.Accounts.UpdateDetailsAsync(id, name, type, req.Balance, ct) ? Results.NoContent() : Results.NotFound();
+        });
+
         group.MapPost("/accounts/transfer", async (TransferBalanceRequest req, ISender sender, CancellationToken ct) =>
-            Results.Ok(await sender.Send(new TransferCommand(req.SourceAccountId, req.DestinationAccountId, req.Amount), ct)));
+            Results.Ok(await sender.Send(new TransferCommand(req.SourceAccountId, req.DestinationAccountId, req.Amount, req.Description), ct)));
 
         group.MapDelete("/accounts/{id:guid}", async (Guid id, IUnitOfWork uow, CancellationToken ct) =>
         {
@@ -46,9 +57,13 @@ public static class CatalogsEndpoints
             if (req.Type is not (TransactionType.Income or TransactionType.Expense))
                 throw new InvalidRequestException("La categoría debe ser de ingreso o de gasto.");
             if (req.MonthlyBudget < 0) throw new InvalidRequestException("El presupuesto no puede ser negativo.");
+            var name = PlanningEndpoints.RequireText(req.Name);
+            if ((await uow.Categories.GetAllAsync(ct)).Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)))
+                throw new ConflictException("Ya existe una categoría con ese nombre.");
             var category = new Category
             {
-                Name = PlanningEndpoints.RequireText(req.Name),
+                Name = name,
+                Bucket503020 = string.IsNullOrWhiteSpace(req.Bucket503020) ? "Necesidades (50%)" : req.Bucket503020,
                 Type = req.Type,
                 MonthlyBudget = req.Type == TransactionType.Expense ? req.MonthlyBudget : 0m,
                 Icon = string.IsNullOrWhiteSpace(req.Icon) ? "category" : req.Icon
@@ -69,8 +84,16 @@ public static class CatalogsEndpoints
             return Results.NoContent();
         });
     }
+
+    private static async Task RequireFreeAccountNameAsync(IUnitOfWork uow, string name, Guid? exceptId, CancellationToken ct)
+    {
+        var accounts = await uow.Accounts.GetAllAsync(ct);
+        if (accounts.Any(a => a.Id != exceptId && string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase)))
+            throw new ConflictException("Ya existe una cuenta con ese nombre.");
+    }
 }
 
-public record CreateAccountRequest(string Name, string AccountType, decimal InitialBalance, string Currency = "USD");
-public record TransferBalanceRequest(Guid SourceAccountId, Guid DestinationAccountId, decimal Amount);
-public record CreateCategoryRequest(string Name, TransactionType Type, decimal MonthlyBudget, string Icon = "category");
+public record CreateAccountRequest(string? Name, string? AccountType, decimal InitialBalance, string Currency = "USD");
+public record UpdateAccountRequest(string? Name, string? AccountType, decimal? Balance);
+public record TransferBalanceRequest(Guid SourceAccountId, Guid DestinationAccountId, decimal Amount, string? Description = null);
+public record CreateCategoryRequest(string? Name, TransactionType Type, decimal MonthlyBudget, string Icon = "category", string? Bucket503020 = null);

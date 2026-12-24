@@ -7,36 +7,44 @@ Track personal and household expenses, budgets, card installments and savings go
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4.svg)](https://dotnet.microsoft.com/)
 [![Flutter stable](https://img.shields.io/badge/Flutter-stable-02569B.svg)](https://flutter.dev/)
 
-**[Web demo](https://crisricky7.github.io/Cash/)**
+**[Open the web app](https://crisricky7.github.io/Cash/)**
 
 > [!WARNING]
-> The demo stores everything in your browser. The password is hashed, but the financial data is not encrypted. Use a throwaway password and fake data.
+> Until an API is deployed and `CASH_API_URL` is set, the published app keeps everything in your browser. The password is hashed, but the financial data is not encrypted, and clearing the browser data deletes it.
 
 ## What is Cash?
 
-Cash is an expense tracker for individuals and families, built around Ecuadorian everyday finances: amounts in USD, 15% VAT, SRI electronic invoices and local digital wallets. It has two parts that are not connected yet: a Flutter app that stores its data on the device, and a .NET 10 API backed by PostgreSQL. The interface is in Spanish.
+Cash helps a household run its money, built around Ecuadorian everyday finances: amounts in USD, SRI electronic invoices and local digital wallets. It has a Flutter app and a .NET 10 API backed by PostgreSQL. The interface is in Spanish.
 
-Cash is a personal project under active development. It is not deployed to production: there is no hosted backend, and it holds no real user data.
+The app works in two modes, chosen when it is built:
+
+| Mode | How to get it | Where the data lives |
+|---|---|---|
+| Shared household | Build with `--dart-define=CASH_API_URL=https://your-api` | In the API. Everyone in the household sees the same accounts, movements and plans from their own phone. |
+| Local | Build without `CASH_API_URL` | Only on the device |
+
+Cash is a personal project under active development. There is no hosted API yet: see [Deployment](#deployment).
 
 ## Features
 
 ### Flutter app
 
-These features work on the device, using local storage:
+These features work in both modes:
 
-- Local registration and login, with a separate workspace per email address
+- Registration and login
 - Accounts and wallets, with balances and transfers
 - Income and expense categories with monthly budgets
 - Free-text entry: `Almuerzo 8.50 deuna` becomes an expense with a detected amount, account and category
 - Transaction list with search and a filter by household member
-- Invoice entry, by hand or by pasting SRI XML
+- Invoice entry, by hand or by pasting SRI XML. The VAT is the one in the invoice.
 - Credit card installments, savings goals and recurring bills. Paying a bill or an installment records the expense and lowers the account balance.
 - Monthly totals, budgets and 50/30/20 breakdown that restart each month
 - Small-expense ("gastos hormiga") detection
 - Household members and an equal expense split
 - CSV export to the clipboard
-- Short financial tips in a stories format
 - Dark mode and a responsive layout for mobile and web
+
+In a shared household, the owner also invites people with a link. The app refreshes when it opens, when it comes back to the foreground, every minute, and with the refresh button.
 
 ### .NET API
 
@@ -44,35 +52,36 @@ These features work on the device, using local storage:
 |---|---|---|
 | Auth | `POST /api/auth/register`, `POST /api/auth/login` | Create a household or join one with an invitation, and issue JWTs |
 | Dashboard | `GET /api/dashboard` | Balance, monthly totals, spending by member, budgets, recent transactions |
-| Transactions | `GET` and `POST /api/transactions`, `DELETE /api/transactions/{id}` | List a month, record a movement, or delete it and restore the balance |
-| Catalogs | `GET /api/catalogs`, `POST` and `DELETE` under `/api/catalogs/accounts` and `/api/catalogs/categories`, `POST /api/catalogs/accounts/transfer` | Manage accounts and categories, and transfer between accounts |
+| Transactions | `GET` and `POST /api/transactions`, `GET /api/transactions/recent`, `DELETE /api/transactions/{id}` | List a month or the last 500, record a movement, or delete it and restore the balance |
+| Catalogs | `GET /api/catalogs`, `POST`, `PUT` and `DELETE` under `/api/catalogs/accounts`, `POST` and `DELETE` under `/api/catalogs/categories`, `POST /api/catalogs/accounts/transfer` | Manage accounts and categories, and transfer between accounts |
 | Planning | `/api/bills`, `/api/installments`, `/api/goals` | Recurring bills, card installments and savings goals. `POST .../pay` records the expense. |
 | Household | `GET /api/family`, `POST` and `DELETE` under `/api/family/invitations` | Members and invitations. Only the owner can invite. |
 | Reports | `GET /api/reports/export-csv` | Export recent transactions |
-| Invoices | `POST /api/smart/parse-invoice` | Split out 15% VAT and suggest a category from keywords |
+| Health | `GET /health` | Tells the host that the API and its database respond |
 
 ### Current limitations
 
 | Area | Status |
 |---|---|
-| App and API integration | Not connected. The app makes no network calls. Planned. |
-| Payments | Simulated. The app activates a plan without charging. The API only simulates approvals when `ASPNETCORE_ENVIRONMENT=Development`, and nothing activates a plan on the server. |
-| Invoice reading | XML is parsed from pasted text. There is no OCR or camera capture. OCR is listed under Ideas in the roadmap. |
-| Invitations | The app copies a link to the clipboard. No email is sent, and the app does not handle the link yet. The API supports invitations that expire after 7 days and only work for the invited email. |
-| Authentication | No password recovery, no login attempt limit, and a token stays valid for 30 days. |
-| Household size | Up to 7 people. The API does not apply plan limits while payments are simulated. |
-| Unpersisted entities | Stories are kept in memory, and subscriptions have no database table. |
+| Hosting | There is no public API yet. |
+| Connection | A shared household needs an internet connection. There is no offline mode. |
+| Existing local data | It stays on the device. Nothing moves it to a shared household. |
+| Invoice reading | XML is parsed from pasted text. There is no OCR or camera capture. |
+| Invitations | The owner sends the link themselves. Cash sends no emails. Invitations expire after 7 days and only work for the invited email. |
+| Members | Up to 7 people per household. A person who joined cannot be removed yet. |
+| Authentication | No password recovery. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
+| Android | CI builds the APK, but it has not been tested on a phone. |
 | Tests | CI runs the API and app tests on each pull request. There is no coverage report yet ([#2](https://github.com/crisricky7/Cash/issues/2)). |
 
 ## Screenshots
 
 | Today | Wallets |
 |---|---|
-| ![Today view placeholder](docs/screenshots/today.svg) | ![Wallets view placeholder](docs/screenshots/wallets.svg) |
+| ![Today: available money, balances and quick entry](docs/screenshots/today.png) | ![Wallets: accounts, bills and budgets](docs/screenshots/wallets.png) |
 
-| Copilot | Family and plans |
+| Copilot | Family |
 |---|---|
-| ![Copilot view placeholder](docs/screenshots/copilot.svg) | ![Family and plans view placeholder](docs/screenshots/family.svg) |
+| ![Copilot: card installments](docs/screenshots/copilot.png) | ![Family: invitations and members](docs/screenshots/family.png) |
 
 ## Architecture
 
@@ -91,13 +100,17 @@ flowchart TB
         ui["Widgets and Riverpod providers"]
         storage["CashStorageEngine"]
         prefs[("shared_preferences")]
-        ui --> storage --> prefs
+        actions["HouseholdActions"]
+        client["ApiClient (dio)"]
+        ui --> actions
+        actions -- "local" --> storage --> prefs
+        actions -- "shared" --> client
     end
 
     subgraph backend["backend/src (.NET 10)"]
         api["Cash.Api<br/>Minimal API endpoints, JWT auth"]
         application["Cash.Application<br/>MediatR commands and queries, DTOs"]
-        infrastructure["Cash.Infrastructure<br/>EF Core, repositories, JWT, Payphone"]
+        infrastructure["Cash.Infrastructure<br/>EF Core, repositories, JWT"]
         domain["Cash.Domain<br/>Entities, enums, interfaces"]
         api --> application
         api --> infrastructure
@@ -107,7 +120,7 @@ flowchart TB
 
     db[("PostgreSQL 17")]
     infrastructure --> db
-    ui -. "Planned: HTTP with dio" .-> api
+    client -- "HTTPS" --> api
 ```
 
 ## Tech stack
@@ -119,8 +132,9 @@ flowchart TB
 | Data | Entity Framework Core, Npgsql, PostgreSQL 17 |
 | Auth | JWT bearer tokens |
 | Mobile and web | Flutter (stable channel), Dart 3.2 or later |
-| State and storage | Riverpod, shared_preferences |
+| State, storage and network | Riverpod, shared_preferences, dio |
 | Local infrastructure | Docker Compose (PostgreSQL only) |
+| Hosting | Docker image and Render blueprint for the API |
 | CI/CD | GitHub Actions, GitHub Pages |
 
 ## Getting started
@@ -149,8 +163,7 @@ Edit `.env` and set your own values:
 | `POSTGRES_PORT` | No | PostgreSQL host port. Defaults to `5432`. |
 | `ConnectionStrings__DefaultConnection` | Yes | API connection string. Must match the values above. |
 | `Jwt__Secret` | Yes | JWT signing key of at least 32 bytes. Generate one with `openssl rand -hex 32`. |
-| `Payphone__Token`, `Payphone__StoreId` | No | Payphone credentials. Without a token, confirmations are simulated in development and refused elsewhere. |
-| `RevenueCat__WebhookSecret` | No | Value that RevenueCat sends in the `Authorization` header. Without it, the webhook is refused. |
+| `RateLimit__AuthPerMinute` | No | Login and registration attempts per minute and address. Defaults to `10`. |
 | `Household__TimeZone` | No | Time zone that decides when a month starts. Defaults to `America/Guayaquil`. |
 
 Start PostgreSQL, then the API:
@@ -171,17 +184,30 @@ cd mobile/cash_app
 flutter create . --platforms=android,ios,web --project-name cash_app
 git checkout -- lib/main.dart pubspec.yaml
 flutter pub get
-flutter run -d chrome
+flutter run -d chrome                                                      # Local mode
+flutter run -d chrome --dart-define=CASH_API_URL=http://localhost:5000     # Shared household
 ```
-
-The app does not need the backend.
 
 ### Tests
 
 ```bash
 dotnet test backend/tests/Cash.Api.Tests   # Needs Docker: starts a temporary PostgreSQL
 cd mobile/cash_app && flutter test
+
+# Also runs two people sharing a household against a running API
+CASH_TEST_API=http://localhost:5000 flutter test
 ```
+
+## Deployment
+
+The API runs from `backend/Dockerfile` on any host that takes containers. `render.yaml` sets it up on Render's free plan, with the database in Neon's free plan:
+
+1. Create a project in [Neon](https://neon.com/) and copy its .NET connection string.
+2. In [Render](https://render.com/), create a Blueprint from this repository. It asks for `ConnectionStrings__DefaultConnection`: paste the string there. Render generates `Jwt__Secret`.
+3. In GitHub, open **Settings > Secrets and variables > Actions > Variables** and create `CASH_API_URL` with the address that Render gives the API, without a trailing slash.
+4. Run the **Build APK & Deploy Flutter Web** workflow. The web app and the APK now use the API.
+
+The API creates its tables on the first start. On the free plan it sleeps after 15 minutes without use, and the next visit waits about a minute.
 
 ## Project structure
 
@@ -190,21 +216,28 @@ Cash/
 ├── .github/workflows/
 │   ├── build-apk.yml          # Builds the APK and deploys the web app to Pages
 │   └── tests.yml              # Runs the API and app tests
+├── backend/Dockerfile         # API image
 ├── backend/src/
 │   ├── Cash.Api/              # Minimal API endpoints, startup, configuration
 │   ├── Cash.Application/      # MediatR commands and queries, DTOs
 │   ├── Cash.Domain/           # Entities, enums, repository interfaces
-│   └── Cash.Infrastructure/   # EF Core, repositories, JWT, Payphone
+│   └── Cash.Infrastructure/   # EF Core, repositories, JWT
 ├── backend/tests/
 │   └── Cash.Api.Tests/        # API tests against a temporary PostgreSQL
 ├── docs/screenshots/          # README screenshots
 ├── specs/                     # Feature and bug specifications
 ├── mobile/cash_app/
-│   ├── lib/main.dart          # The whole Flutter app
+│   ├── lib/
+│   │   ├── main.dart          # Screens
+│   │   ├── household_actions.dart  # What a person can do, local or shared
+│   │   ├── api_client.dart    # HTTP client and build configuration
+│   │   ├── money.dart         # Amounts, movements, CSV, free text and SRI invoices
+│   │   ├── models.dart, providers.dart, storage.dart
 │   ├── test/                  # Flutter tests
 │   └── pubspec.yaml
 ├── .env.example               # Environment variable template
 ├── docker-compose.yml         # Local PostgreSQL
+├── render.yaml                # Render blueprint for the API
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 └── LICENSE
@@ -212,7 +245,7 @@ Cash/
 
 ## Roadmap
 
-All of these items are planned.
+Unchecked items are planned.
 
 ### Near-term
 
@@ -226,7 +259,8 @@ All of these items are planned.
 
 ### Mid-term
 
-- [ ] Connect the Flutter app to the API
+- [ ] Password recovery, and removing a person from a household
+- [x] Connect the Flutter app to the API
 - [x] Add EF Core migrations, and persist installments, goals and recurring bills
 - [ ] Offline support: a local cache that syncs with the API
 - [ ] Internationalization in English and Spanish

@@ -38,7 +38,7 @@ public static class PlanningEndpoints
         });
 
         bills.MapPost("/{id:guid}/pay", async (Guid id, PayBillRequest req, ISender sender, CancellationToken ct) =>
-            Results.Ok(new { transactionId = await sender.Send(new PayBillCommand(id, req.AccountId, req.Amount), ct) }));
+            Results.Ok(new { transactionId = await sender.Send(new PayBillCommand(id, req.AccountId, req.Amount, req.CategoryId), ct) }));
 
         bills.MapDelete("/{id:guid}", (Guid id, IUnitOfWork uow, CancellationToken ct) => DeleteAsync(uow.Bills, id, uow, ct));
 
@@ -54,16 +54,23 @@ public static class PlanningEndpoints
             RequireDay(req.DueDay);
             if (req.TotalInstallments is < 1 or > 120 || req.PaidInstallments < 0 || req.PaidInstallments > req.TotalInstallments)
                 throw new InvalidRequestException("El número de cuotas no es válido.");
+            if (req.TotalAmount < req.TotalInstallments * 0.01m)
+                throw new InvalidRequestException("Cada cuota debe ser de al menos un centavo.");
             var item = new CreditCardInstallment
             {
                 CardName = RequireText(req.CardName),
                 Description = RequireText(req.Description),
                 TotalAmount = req.TotalAmount,
                 TotalInstallments = req.TotalInstallments,
-                PaidInstallments = req.PaidInstallments,
                 CutOffDay = req.CutOffDay,
                 DueDay = req.DueDay
             };
+            // Installments paid before using the app count without a movement.
+            for (var i = 0; i < req.PaidInstallments; i++)
+            {
+                item.PaidAmount += item.NextQuota;
+                item.PaidInstallments++;
+            }
             await uow.Installments.AddAsync(item, ct);
             await uow.SaveChangesAsync(ct);
             return Results.Created($"/api/installments/{item.Id}", InstallmentResponse.From(item));
@@ -131,14 +138,14 @@ public static class PlanningEndpoints
 }
 
 public record CreateBillRequest(string? Name, Guid CategoryId, decimal Amount, int DueDayOfMonth);
-public record PayBillRequest(Guid AccountId, decimal? Amount);
+public record PayBillRequest(Guid AccountId, decimal? Amount, Guid? CategoryId = null);
 public record BillResponse(Guid Id, string Name, Guid CategoryId, decimal Amount, int DueDayOfMonth, bool IsPaidThisMonth);
 public record CreateInstallmentRequest(string? CardName, string? Description, decimal TotalAmount, int TotalInstallments, int PaidInstallments = 0, int CutOffDay = 15, int DueDay = 2);
 public record PayInstallmentRequest(Guid AccountId, Guid CategoryId);
-public record InstallmentResponse(Guid Id, string CardName, string Description, decimal TotalAmount, int TotalInstallments, int PaidInstallments, decimal MonthlyQuota, int CutOffDay, int DueDay)
+public record InstallmentResponse(Guid Id, string CardName, string Description, decimal TotalAmount, int TotalInstallments, int PaidInstallments, decimal PaidAmount, decimal MonthlyQuota, decimal NextQuota, int CutOffDay, int DueDay)
 {
     public static InstallmentResponse From(CreditCardInstallment i) =>
-        new(i.Id, i.CardName, i.Description, i.TotalAmount, i.TotalInstallments, i.PaidInstallments, i.MonthlyQuota, i.CutOffDay, i.DueDay);
+        new(i.Id, i.CardName, i.Description, i.TotalAmount, i.TotalInstallments, i.PaidInstallments, i.PaidAmount, i.MonthlyQuota, i.NextQuota, i.CutOffDay, i.DueDay);
 }
 public record CreateGoalRequest(string? Title, decimal TargetAmount, DateTimeOffset TargetDate, decimal CurrentAmount = 0);
 public record ContributionRequest(decimal Amount);

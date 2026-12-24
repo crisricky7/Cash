@@ -1,0 +1,18 @@
+# Render Blueprint: hosts the API. The database lives in Neon, because Render's free PostgreSQL expires after 30 days.
+services:
+  - type: web
+    name: cash-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: ASPNETCORE_FORWARDEDHEADERS_ENABLED
+        value: true
+      - key: Jwt__Secret
+        generateValue: true
+      - key: ConnectionStrings__DefaultConnection
+        sync: false # Render asks for it. Use Neon's .NET connection string.

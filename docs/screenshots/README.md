@@ -1,5 +1,3 @@
 # Screenshots
 
-The SVG files here are placeholders. Replace each one with a real screenshot, then update its link in the main [README](../../README.md).
-
-Use clearly fake data in every screenshot.
+Taken from the web build at 430 × 900, connected to a local API. All people, emails and amounts are fake. Keep it that way when you replace them.
