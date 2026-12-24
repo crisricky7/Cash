@@ -43,7 +43,7 @@ void main() {
   test('movements still to be sent count in their month', () {
     TxItem pending(double amount, DateTime date) => TxItem(
         id: '$amount', description: 'x', amount: amount, type: 2, categoryName: 'Comida',
-        accountName: 'Banco', memberName: 'Ana', date: date, isPending: true);
+        accountName: 'Banco', memberName: 'Ana', date: date, isExtra: true);
     final months = mergeMonths([
       MonthSummary(DateTime(2025, 12)),
       MonthSummary(DateTime(2026), expense: 50, expenseByCategory: const {'Comida': 50}),

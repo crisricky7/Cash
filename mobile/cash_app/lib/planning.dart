@@ -80,17 +80,17 @@ MonthSummary _summarize(DateTime month, List<TxItem> movements) {
       smallTotal: _cents(smallTotal));
 }
 
-/// Suma a los meses del servidor lo que falta por enviar. El servidor decide en qué mes cae cada movimiento,
+/// Suma a los meses del servidor los movimientos que aún no incluye. El servidor decide en qué mes cae cada movimiento,
 /// según la hora del hogar. Si no respondió todavía por el mes actual, este sale de [movements].
 List<MonthSummary> mergeMonths(
     List<MonthSummary> server, List<TxItem> movements, DateTime now) {
   final byMonth = {for (final m in server) m.month: m};
   final current = DateTime(now.year, now.month);
   byMonth[current] ??= summarizeMonths(
-          movements.where((t) => !t.isPending).toList(), now, 1)
+          movements.where((t) => !t.isExtra).toList(), now, 1)
       .single;
   for (final m in summarizeMonths(
-      movements.where((t) => t.isPending).toList(), now, 12)) {
+      movements.where((t) => t.isExtra).toList(), now, 12)) {
     byMonth[m.month] = byMonth[m.month]?.plus(m) ?? m;
   }
   final months = byMonth.values.toList()

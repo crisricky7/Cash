@@ -14,7 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Two people against a running API: CASH_TEST_API=http://localhost:5000 flutter test
 final _url = Platform.environment['CASH_TEST_API'];
 
-enum _Network { on, off, losesAnswers }
+enum _Network { on, off, losesAnswers, onlySends }
 
 /// The real client, with a connection that the test can cut.
 class _TestApi extends ApiClient {
@@ -32,7 +32,9 @@ class _TestApi extends ApiClient {
   }
 
   @override
-  Future<dynamic> get(String path) => _through(() => super.get(path));
+  Future<dynamic> get(String path) => network == _Network.onlySends
+      ? throw const CashActionException('No connection', noConnection: true)
+      : _through(() => super.get(path));
   @override
   Future<dynamic> post(String path, Map<String, dynamic> body) =>
       _through(() => super.post(path, body));
@@ -331,6 +333,16 @@ void main() {
         throwsA(isA<CashActionException>()));
     expect(person.read(transactionsListProvider), hasLength(1));
     expect(person.read(syncStatusProvider).pending, 0);
+
+    // The server has it, but the new totals did not arrive: it still counts, once.
+    final before = person.read(monthsProvider).last.expense;
+    person.api.network = _Network.onlySends;
+    await person.actions.addMovement(_expense(4, category));
+    expect(person.read(syncStatusProvider).pending, 0);
+    expect(person.read(monthsProvider).last.expense, before + 4);
+    person.api.network = _Network.on;
+    await person.refresh();
+    expect(person.read(monthsProvider).last.expense, before + 4);
 
     // One refused later stays to be corrected, but not while it is being sent again.
     person.api.network = _Network.off;

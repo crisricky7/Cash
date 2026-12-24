@@ -87,6 +87,7 @@ class PendingMovement {
         memberId: movement.memberId,
         date: movement.date,
         isPending: !isSent,
+        isExtra: true,
         sendError: error,
       );
 }

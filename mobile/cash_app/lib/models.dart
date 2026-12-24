@@ -188,6 +188,7 @@ class TxItem {
   final String? billId; // Pago fijo que cubre este movimiento
   final String? installmentId; // Diferido cuya cuota paga este movimiento
   final bool isPending; // Anotado aquí, todavía no llega al servidor
+  final bool isExtra; // No está en lo último que respondió el servidor, aunque ya lo tenga
   final String? sendError; // Por qué el servidor no lo aceptó
 
   TxItem({
@@ -204,6 +205,7 @@ class TxItem {
     this.billId,
     this.installmentId,
     this.isPending = false,
+    this.isExtra = false,
     this.sendError,
   }) : date = date ?? DateTime.now();
 
