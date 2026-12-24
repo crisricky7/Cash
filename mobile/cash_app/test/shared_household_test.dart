@@ -80,7 +80,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     globalPrefs = await SharedPreferences.getInstance();
-    anonymous = ApiClient(baseUrl: _url!, token: () => null);
+    anonymous = ApiClient(baseUrl: _url ?? '', token: () => null);
   });
 
   test('two people share accounts, payments and plans', () async {
