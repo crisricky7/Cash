@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using Cash.Api;
@@ -6,6 +7,7 @@ using Cash.Application.DTOs;
 using Cash.Application.Features.Auth.Commands;
 using Cash.Application.Features.Catalogs.Queries;
 using Cash.Application.Features.Dashboard.Queries;
+using Cash.Application.Features.Households;
 using Cash.Application.Features.Transactions.Commands;
 using Cash.Domain.Enums;
 using Cash.Domain.Interfaces;
@@ -43,6 +45,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidIssuer = "Cash.Api", ValidAudience = "Cash.Mobile",
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
         };
+        // A changed password or household closes the sessions that were open.
+        opt.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var db = context.HttpContext.RequestServices.GetRequiredService<CashDbContext>();
+                var isCurrent = Guid.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+                    && int.TryParse(context.Principal?.FindFirstValue(ICurrentUser.SessionVersionClaim), out var version)
+                    && await db.Users.AnyAsync(u => u.Id == id && u.SessionVersion == version, context.HttpContext.RequestAborted);
+                if (!isCurrent) context.Fail("La sesión ya no es válida.");
+            }
+        };
     });
 builder.Services.AddAuthorization();
 
@@ -78,7 +92,18 @@ api.MapPost("/auth/login", async (LoginCommand cmd, ISender sender) => Results.O
 
 api.MapPost("/auth/register", async (RegisterMemberCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
+api.MapPost("/auth/reset-password", async (ResetPasswordCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
+
 var protectedApi = api.MapGroup("").RequireAuthorization();
+
+protectedApi.MapPost("/account/recovery-code", async (NewRecoveryCodeCommand cmd, ISender sender) =>
+    Results.Ok(new { recoveryCode = await sender.Send(cmd) })).RequireRateLimiting(AuthLimit);
+
+protectedApi.MapPost("/import", async (ImportCommand cmd, ISender sender, CancellationToken ct) =>
+{
+    await sender.Send(cmd, ct);
+    return Results.NoContent();
+});
 
 protectedApi.MapGet("/dashboard", async (int? year, int? month, ISender sender) => Results.Ok(await sender.Send(new GetDashboardQuery(year, month))));
 
@@ -96,7 +121,7 @@ protectedApi.MapGet("/transactions/recent", async (IUnitOfWork uow, Cancellation
 
 protectedApi.MapPost("/transactions", async (CreateTransactionRequest req, ISender sender) =>
 {
-    var id = await sender.Send(new CreateTransactionCommand(req.AccountId, req.CategoryId, req.Amount, req.Type, req.Description, req.Date));
+    var id = await sender.Send(new CreateTransactionCommand(req.AccountId, req.CategoryId, req.Amount, req.Type, req.Description, req.Date, req.Id));
     return Results.Created($"/api/transactions/{id}", new { id });
 });
 
@@ -113,6 +138,6 @@ app.MapFamilyEndpoints();
 
 app.Run();
 
-public record CreateTransactionRequest(Guid AccountId, Guid CategoryId, decimal Amount, TransactionType Type, string? Description, DateTimeOffset? Date = null);
+public record CreateTransactionRequest(Guid AccountId, Guid CategoryId, decimal Amount, TransactionType Type, string? Description, DateTimeOffset? Date = null, Guid? Id = null);
 
 public partial class Program;

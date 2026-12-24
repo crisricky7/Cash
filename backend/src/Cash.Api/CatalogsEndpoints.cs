@@ -39,7 +39,7 @@ public static class CatalogsEndpoints
         });
 
         group.MapPost("/accounts/transfer", async (TransferBalanceRequest req, ISender sender, CancellationToken ct) =>
-            Results.Ok(await sender.Send(new TransferCommand(req.SourceAccountId, req.DestinationAccountId, req.Amount, req.Description), ct)));
+            Results.Ok(await sender.Send(new TransferCommand(req.SourceAccountId, req.DestinationAccountId, req.Amount, req.Description, req.Date, req.Id), ct)));
 
         group.MapDelete("/accounts/{id:guid}", async (Guid id, IUnitOfWork uow, CancellationToken ct) =>
         {
@@ -95,5 +95,5 @@ public static class CatalogsEndpoints
 
 public record CreateAccountRequest(string? Name, string? AccountType, decimal InitialBalance, string Currency = "USD");
 public record UpdateAccountRequest(string? Name, string? AccountType, decimal? Balance);
-public record TransferBalanceRequest(Guid SourceAccountId, Guid DestinationAccountId, decimal Amount, string? Description = null);
+public record TransferBalanceRequest(Guid SourceAccountId, Guid DestinationAccountId, decimal Amount, string? Description = null, DateTimeOffset? Date = null, Guid? Id = null);
 public record CreateCategoryRequest(string? Name, TransactionType Type, decimal MonthlyBudget, string Icon = "category", string? Bucket503020 = null);

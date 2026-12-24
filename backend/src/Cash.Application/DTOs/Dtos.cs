@@ -4,10 +4,10 @@ using Cash.Domain.Interfaces;
 
 namespace Cash.Application.DTOs;
 
-public record AuthResponseDto(Guid UserId, Guid HouseholdId, string FullName, string Email, string Role, string Token)
+public record AuthResponseDto(Guid UserId, Guid HouseholdId, string FullName, string Email, string Role, string Token, string? RecoveryCode = null)
 {
-    public static AuthResponseDto For(User user, IJwtProvider jwt) =>
-        new(user.Id, user.HouseholdId, user.FullName, user.Email, user.Role, jwt.GenerateToken(user));
+    public static AuthResponseDto For(User user, IJwtProvider jwt, string? recoveryCode = null) =>
+        new(user.Id, user.HouseholdId, user.FullName, user.Email, user.Role, jwt.GenerateToken(user), recoveryCode);
 }
 public record MemberExpenseSummaryDto(string MemberName, decimal TotalSpent);
 public record TransactionDto(Guid Id, string Description, decimal Amount, TransactionType Type, string CategoryName, string AccountName, string? DestinationAccountName, string MemberName, DateTime Date)

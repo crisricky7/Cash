@@ -16,10 +16,12 @@ public class Ledger(IUnitOfWork unitOfWork, ICurrentUser currentUser)
         if (decimal.Round(amount, 2) != amount) throw new InvalidRequestException("El monto admite máximo dos decimales.");
     }
 
+    /// <param name="id">Set by an app that may send the same movement twice, after losing the connection. It is recorded once.</param>
     public async Task<Transaction> RecordAsync(
         Guid accountId, Guid categoryId, decimal amount, TransactionType type, string? description,
-        DateTime? dateUtc = null, Guid? installmentId = null, CancellationToken ct = default)
+        DateTime? dateUtc = null, Guid? installmentId = null, Guid? id = null, CancellationToken ct = default)
     {
+        if (id is { } sent && await unitOfWork.Transactions.GetByIdAsync(sent, ct) is { } recorded) return recorded;
         RequireValidAmount(amount);
         if (type is not (TransactionType.Income or TransactionType.Expense))
             throw new InvalidRequestException("El tipo debe ser ingreso o gasto. Usa la transferencia entre cuentas para mover dinero.");
@@ -30,6 +32,7 @@ public class Ledger(IUnitOfWork unitOfWork, ICurrentUser currentUser)
 
         var transaction = new Transaction
         {
+            Id = id ?? Guid.NewGuid(),
             AccountId = account.Id,
             CategoryId = category.Id,
             InstallmentId = installmentId,
@@ -46,7 +49,7 @@ public class Ledger(IUnitOfWork unitOfWork, ICurrentUser currentUser)
         return transaction;
     }
 
-    public async Task<(decimal SourceBalance, decimal DestinationBalance)> TransferAsync(Guid sourceId, Guid destinationId, decimal amount, string? description, CancellationToken ct = default)
+    public async Task<(decimal SourceBalance, decimal DestinationBalance)> TransferAsync(Guid sourceId, Guid destinationId, decimal amount, string? description, DateTime? dateUtc = null, Guid? id = null, CancellationToken ct = default)
     {
         RequireValidAmount(amount);
         if (sourceId == destinationId) throw new InvalidRequestException("La cuenta de origen y la de destino deben ser distintas.");
@@ -54,8 +57,12 @@ public class Ledger(IUnitOfWork unitOfWork, ICurrentUser currentUser)
         var source = await unitOfWork.Accounts.GetByIdAsync(sourceId, ct) ?? throw new KeyNotFoundException("La cuenta de origen no existe.");
         var destination = await unitOfWork.Accounts.GetByIdAsync(destinationId, ct) ?? throw new KeyNotFoundException("La cuenta de destino no existe.");
 
+        if (id is { } sent && await unitOfWork.Transactions.AnyAsync(t => t.Id == sent, ct)) return (source.Balance, destination.Balance);
+
         await unitOfWork.Transactions.AddAsync(new Transaction
         {
+            Id = id ?? Guid.NewGuid(),
+            Date = dateUtc ?? DateTime.UtcNow,
             AccountId = source.Id,
             DestinationAccountId = destination.Id,
             UserId = currentUser.UserId,

@@ -44,9 +44,13 @@ public sealed class CashApiFixture : IAsyncLifetime
             invitationToken
         });
         response.EnsureSuccessStatusCode();
-        var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
+        return ClientFor((await response.Content.ReadFromJsonAsync<AuthResponse>())!.Token);
+    }
+
+    public HttpClient ClientFor(string token)
+    {
         var client = _factory!.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth!.Token);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }
 

@@ -24,6 +24,7 @@ public class JwtProvider(IConfiguration configuration) : IJwtProvider
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim("fullName", user.FullName),
             new Claim("householdId", user.HouseholdId.ToString()),
+            new Claim(ICurrentUser.SessionVersionClaim, user.SessionVersion.ToString()),
             new Claim(ClaimTypes.Role, user.Role)
         };
 

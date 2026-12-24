@@ -1,0 +1,149 @@
+using Cash.Application.Features.Transactions;
+using Cash.Domain;
+using Cash.Domain.Entities;
+using Cash.Domain.Enums;
+using Cash.Domain.Interfaces;
+using MediatR;
+
+namespace Cash.Application.Features.Households;
+
+public record ImportedAccount(string? Name, string? Type, decimal Balance);
+public record ImportedCategory(string? Name, TransactionType Type, decimal MonthlyBudget, string? Bucket503020);
+public record ImportedMovement(string? Description, decimal Amount, TransactionType Type, string? Category, string? Account, string? DestinationAccount, string? MemberName, DateTimeOffset Date, string? BillId, string? InstallmentId);
+public record ImportedBill(string Id, string? Name, string? Category, decimal Amount, int DueDay);
+public record ImportedInstallment(string Id, string? CardName, string? Description, decimal TotalAmount, int TotalInstallments, int PaidInstallments, decimal PaidAmount, int CutOffDay, int DueDay);
+public record ImportedGoal(string? Title, decimal TargetAmount, decimal CurrentAmount, DateTimeOffset TargetDate);
+
+/// <summary>
+/// Copies the data that the app kept on one device into an empty household. It is all or nothing, and a second try
+/// fails because the household is no longer empty, so nothing is duplicated.
+/// </summary>
+public record ImportCommand(
+    IReadOnlyList<ImportedAccount> Accounts, IReadOnlyList<ImportedCategory> Categories, IReadOnlyList<ImportedMovement> Movements,
+    IReadOnlyList<ImportedBill> Bills, IReadOnlyList<ImportedInstallment> Installments, IReadOnlyList<ImportedGoal> Goals) : IRequest;
+
+public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUser, HouseholdCalendar calendar) : IRequestHandler<ImportCommand>
+{
+    private const int MaxItems = 50_000;
+
+    public Task Handle(ImportCommand request, CancellationToken ct) => unitOfWork.InTransactionAsync(async () =>
+    {
+        if (request is not { Accounts: not null, Categories: not null, Movements: not null, Bills: not null, Installments: not null, Goals: not null })
+            throw new InvalidRequestException("Faltan datos para completar la copia.");
+        if (request.Movements.Count > MaxItems) throw new InvalidRequestException($"Se pueden pasar hasta {MaxItems} movimientos.");
+        var household = await unitOfWork.Households.LockAsync(currentUser.HouseholdId ?? Guid.Empty, ct) ?? throw new KeyNotFoundException("El hogar no existe.");
+        if (household.OwnerId != currentUser.UserId) throw new ForbiddenException("Solo quien creó el hogar puede pasar datos a él.");
+        if (await HouseholdContents.HasDataAsync(unitOfWork, ct)) throw new ConflictException("Tu hogar ya tiene datos. Solo se pueden pasar a un hogar vacío.");
+
+        var accounts = await ReplaceAccountsAsync(request, household.Id, ct);
+        var categories = await ReplaceCategoriesAsync(request, household.Id, ct);
+
+        var bills = new Dictionary<string, RecurringBill>();
+        foreach (var b in request.Bills)
+        {
+            var bill = new RecurringBill { Name = Text(b.Name, "Pago fijo"), CategoryId = categories[Key(b.Category)].Id, Amount = Amount(b.Amount), DueDayOfMonth = Day(b.DueDay) };
+            bills[b.Id] = bill;
+            await unitOfWork.Bills.AddAsync(bill, ct);
+        }
+        var installments = new Dictionary<string, CreditCardInstallment>();
+        foreach (var i in request.Installments)
+        {
+            var total = Amount(i.TotalAmount);
+            var paid = Round(i.PaidAmount);
+            if (i.TotalInstallments is < 1 or > 120 || i.PaidInstallments < 0 || i.PaidInstallments > i.TotalInstallments || paid < 0 || paid > total)
+                throw new InvalidRequestException($"El diferido {i.Description} no es válido.");
+            var item = new CreditCardInstallment
+            {
+                CardName = Text(i.CardName, "Tarjeta"), Description = Text(i.Description, "Diferido"), TotalAmount = total, PaidAmount = paid,
+                TotalInstallments = i.TotalInstallments, PaidInstallments = i.PaidInstallments, CutOffDay = Day(i.CutOffDay), DueDay = Day(i.DueDay)
+            };
+            installments[i.Id] = item;
+            await unitOfWork.Installments.AddAsync(item, ct);
+        }
+        foreach (var g in request.Goals)
+            await unitOfWork.Goals.AddAsync(new SavingsGoal { Title = Text(g.Title, "Meta"), TargetAmount = Amount(g.TargetAmount), CurrentAmount = Math.Max(0, Round(g.CurrentAmount)), TargetDate = g.TargetDate.UtcDateTime }, ct);
+
+        // Balances already include these movements, so they are stored without adjusting them.
+        var paidMonths = new HashSet<(Guid, int, int)>();
+        foreach (var m in request.Movements)
+        {
+            var transfer = m.Type == TransactionType.Transfer;
+            var movement = new Transaction
+            {
+                AccountId = accounts[Key(m.Account)].Id,
+                DestinationAccountId = transfer && !string.IsNullOrWhiteSpace(m.DestinationAccount) ? accounts[Key(m.DestinationAccount)].Id : null,
+                CategoryId = transfer ? null : categories[Key(m.Category)].Id,
+                InstallmentId = m.InstallmentId is not null && installments.TryGetValue(m.InstallmentId, out var installment) ? installment.Id : null,
+                UserId = currentUser.UserId,
+                MemberName = Text(m.MemberName, currentUser.FullName),
+                Amount = Amount(m.Amount),
+                Type = m.Type,
+                Description = Text(m.Description, "Movimiento"),
+                Date = m.Date.UtcDateTime
+            };
+            await unitOfWork.Transactions.AddAsync(movement, ct);
+
+            if (m.BillId is null || !bills.TryGetValue(m.BillId, out var bill)) continue;
+            var day = calendar.ToLocal(movement.Date);
+            if (paidMonths.Add((bill.Id, day.Year, day.Month)))
+                await unitOfWork.BillPayments.AddAsync(new BillPayment { RecurringBillId = bill.Id, Year = day.Year, Month = day.Month, TransactionId = movement.Id }, ct);
+        }
+        await unitOfWork.SaveChangesAsync(ct);
+        return true;
+    }, ct);
+
+    private async Task<Dictionary<string, Account>> ReplaceAccountsAsync(ImportCommand request, Guid householdId, CancellationToken ct)
+    {
+        var result = new Dictionary<string, Account>();
+        foreach (var a in request.Accounts)
+        {
+            // Older versions of the app allowed two accounts with the same name, and movements only know the name.
+            if (result.TryGetValue(Key(a.Name), out var same)) same.Balance += Round(a.Balance);
+            else result[Key(a.Name)] = new Account { Name = Text(a.Name, "Cuenta"), AccountType = Text(a.Type, "Banco"), Balance = Round(a.Balance) };
+        }
+        // An account deleted on the device can still have movements.
+        foreach (var name in request.Movements.SelectMany(m => new[] { m.Account, m.Type == TransactionType.Transfer ? m.DestinationAccount ?? m.Account : m.Account }))
+            result.TryAdd(Key(name), new Account { Name = Text(name, "Cuenta") });
+
+        var startingNames = HouseholdDefaults.Accounts(householdId).Select(a => Key(a.Name)).ToHashSet();
+        foreach (var existing in await unitOfWork.Accounts.GetAllAsync(ct))
+            if (startingNames.Contains(Key(existing.Name)) || result.ContainsKey(Key(existing.Name))) unitOfWork.Accounts.Delete(existing);
+        foreach (var account in result.Values) await unitOfWork.Accounts.AddAsync(account, ct);
+        return result;
+    }
+
+    private async Task<Dictionary<string, Category>> ReplaceCategoriesAsync(ImportCommand request, Guid householdId, CancellationToken ct)
+    {
+        var result = new Dictionary<string, Category>();
+        foreach (var c in request.Categories)
+            result.TryAdd(Key(c.Name), new Category
+            {
+                Name = Text(c.Name, "General"),
+                Type = c.Type == TransactionType.Income ? TransactionType.Income : TransactionType.Expense,
+                MonthlyBudget = Math.Max(0, Round(c.MonthlyBudget)),
+                Bucket503020 = Text(c.Bucket503020, "Necesidades (50%)")
+            });
+        foreach (var m in request.Movements.Where(m => m.Type != TransactionType.Transfer))
+            result.TryAdd(Key(m.Category), new Category { Name = Text(m.Category, "General"), Type = m.Type });
+        foreach (var b in request.Bills)
+            result.TryAdd(Key(b.Category), new Category { Name = Text(b.Category, "General"), Type = TransactionType.Expense });
+
+        var startingNames = HouseholdDefaults.Categories(householdId).Select(c => Key(c.Name)).ToHashSet();
+        foreach (var existing in await unitOfWork.Categories.GetAllAsync(ct))
+            if (startingNames.Contains(Key(existing.Name)) || result.ContainsKey(Key(existing.Name))) unitOfWork.Categories.Delete(existing);
+        foreach (var category in result.Values) await unitOfWork.Categories.AddAsync(category, ct);
+        return result;
+    }
+
+    private static string Key(string? name) => (name ?? "").Trim().ToLowerInvariant();
+    private static string Text(string? value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+    private static decimal Round(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+    private static int Day(int day) => Math.Clamp(day, 1, 31);
+
+    private static decimal Amount(decimal value)
+    {
+        var amount = Round(value);
+        Ledger.RequireValidAmount(amount);
+        return amount;
+    }
+}

@@ -31,8 +31,6 @@ public record RegisterMemberCommand(string? FullName, string? Email, string? Pas
 public class RegisterMemberCommandHandler(IUnitOfWork unitOfWork, IJwtProvider jwtProvider)
     : IRequestHandler<RegisterMemberCommand, AuthResponseDto>
 {
-    private const int MinPasswordLength = 8;
-
     public async Task<AuthResponseDto> Handle(RegisterMemberCommand request, CancellationToken cancellationToken)
     {
         var fullName = (request.FullName ?? "").Trim();
@@ -40,13 +38,21 @@ public class RegisterMemberCommandHandler(IUnitOfWork unitOfWork, IJwtProvider j
         if (fullName.Length == 0) throw new InvalidRequestException("Ingresa tu nombre completo.");
         if (!System.Net.Mail.MailAddress.TryCreate(email, out var parsed) || parsed.Address != email)
             throw new InvalidRequestException("Ingresa un correo electrónico válido.");
-        if ((request.Password ?? "").Length < MinPasswordLength)
-            throw new InvalidRequestException($"La contraseña debe tener al menos {MinPasswordLength} caracteres.");
+        Passwords.RequireValid(request.Password);
 
         if (await unitOfWork.Users.AnyAsync(u => u.Email == email, cancellationToken))
-            throw new ConflictException("El correo ya está registrado.");
+            throw new ConflictException(string.IsNullOrWhiteSpace(request.InvitationToken)
+                ? "El correo ya está registrado."
+                : "El correo ya está registrado. Entra con tu cuenta y usa la invitación en la pestaña Familia.");
 
-        var user = new User { FullName = fullName, Email = email, PasswordHash = jwtProvider.HashPassword(request.Password!) };
+        var recoveryCode = Passwords.NewRecoveryCode();
+        var user = new User
+        {
+            FullName = fullName,
+            Email = email,
+            PasswordHash = jwtProvider.HashPassword(request.Password!),
+            RecoveryCodeHash = Passwords.HashRecoveryCode(recoveryCode)
+        };
 
         await unitOfWork.InTransactionAsync(async () =>
         {
@@ -55,33 +61,19 @@ public class RegisterMemberCommandHandler(IUnitOfWork unitOfWork, IJwtProvider j
             return true;
         }, cancellationToken);
 
-        return AuthResponseDto.For(user, jwtProvider);
+        return AuthResponseDto.For(user, jwtProvider, recoveryCode);
     }
 
     private async Task CreateHouseholdAsync(User user, CancellationToken ct)
     {
-        var household = new Household { Name = $"Hogar de {user.FullName}", OwnerId = user.Id };
-        user.HouseholdId = household.Id;
-        await unitOfWork.Households.AddAsync(household, ct);
+        await HouseholdDefaults.CreateForAsync(user, unitOfWork, ct);
         await unitOfWork.Users.AddAsync(user, ct);
-        foreach (var account in HouseholdDefaults.Accounts(household.Id)) await unitOfWork.Accounts.AddAsync(account, ct);
-        foreach (var category in HouseholdDefaults.Categories(household.Id)) await unitOfWork.Categories.AddAsync(category, ct);
         await unitOfWork.SaveChangesAsync(ct);
     }
 
     private async Task JoinHouseholdAsync(User user, string token, CancellationToken ct)
     {
-        var invitation = await unitOfWork.Invitations.GetByTokenAsync(token.Trim(), ct);
-        if (invitation is null || invitation.Status != "Pending" || invitation.ExpiresAt <= DateTime.UtcNow || invitation.InvitedEmail != user.Email)
-            throw new InvalidRequestException("La invitación no es válida, ya se usó, caducó o es para otro correo.");
-
-        await unitOfWork.Households.LockAsync(invitation.HouseholdId, ct);
-        var members = await unitOfWork.Users.FindAsync(u => u.HouseholdId == invitation.HouseholdId, ct);
-        if (members.Count >= Household.MaxMembers) throw new ConflictException($"Un hogar admite hasta {Household.MaxMembers} personas.");
-
-        invitation.Status = "Accepted";
-        invitation.AcceptedAt = DateTime.UtcNow;
-        user.HouseholdId = invitation.HouseholdId;
+        await Invitations.AcceptAsync(user, token, unitOfWork, ct);
         await unitOfWork.Users.AddAsync(user, ct);
         await unitOfWork.SaveChangesAsync(ct);
     }
