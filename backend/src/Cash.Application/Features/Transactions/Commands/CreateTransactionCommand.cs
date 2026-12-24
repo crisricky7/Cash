@@ -13,6 +13,18 @@ public class CreateTransactionCommandHandler(IUnitOfWork unitOfWork, Ledger ledg
             (await ledger.RecordAsync(request.AccountId, request.CategoryId, request.Amount, request.Type, request.Description, request.Date?.UtcDateTime, id: request.Id, ct: ct)).Id, ct);
 }
 
+public record UpdateTransactionCommand(Guid Id, Guid AccountId, Guid? CategoryId, Guid? DestinationAccountId, decimal Amount, string? Description, DateTimeOffset Date) : IRequest;
+
+public class UpdateTransactionCommandHandler(IUnitOfWork unitOfWork, Ledger ledger) : IRequestHandler<UpdateTransactionCommand>
+{
+    public Task Handle(UpdateTransactionCommand request, CancellationToken ct) =>
+        unitOfWork.InTransactionAsync(async () =>
+        {
+            await ledger.UpdateAsync(request.Id, request.AccountId, request.CategoryId, request.DestinationAccountId, request.Amount, request.Description, request.Date.UtcDateTime, ct);
+            return true;
+        }, ct);
+}
+
 public record DeleteTransactionCommand(Guid Id) : IRequest;
 
 public class DeleteTransactionCommandHandler(IUnitOfWork unitOfWork, Ledger ledger) : IRequestHandler<DeleteTransactionCommand>

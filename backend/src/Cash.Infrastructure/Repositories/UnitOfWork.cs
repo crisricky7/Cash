@@ -40,6 +40,9 @@ public class TransactionRepository(CashDbContext context) : Repository<Transacti
     private IQueryable<Transaction> WithDetails => _context.Transactions.AsNoTracking()
         .Include(t => t.Account).Include(t => t.DestinationAccount).Include(t => t.Category).OrderByDescending(t => t.Date);
 
+    public Task<Transaction?> LockAsync(Guid id, CancellationToken ct = default) =>
+        _context.Transactions.FromSql($"SELECT * FROM \"Transactions\" WHERE \"Id\" = {id} FOR UPDATE").FirstOrDefaultAsync(ct);
+
     public async Task<IReadOnlyList<Transaction>> GetRecentWithDetailsAsync(int count, CancellationToken ct = default) =>
         await WithDetails.Take(count).ToListAsync(ct);
 
