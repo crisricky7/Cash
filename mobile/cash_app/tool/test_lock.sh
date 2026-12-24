@@ -17,7 +17,8 @@ trap 'kill $test 2>/dev/null || true' EXIT
 
 phase() {
   for _ in $(seq 600); do
-    if adb logcat -d | grep -q "CASH_LOCK_PHASE $1"; then echo "Phase: $1"; return; fi
+    # Without -q: closing the pipe early would make adb fail, and with it the whole condition.
+    if adb logcat -d -s flutter | grep "CASH_LOCK_PHASE $1" > /dev/null; then echo "Phase: $1"; return; fi
     if ! kill -0 "$test" 2>/dev/null; then echo "The test ended before: $1"; exit 1; fi
     sleep 1
   done
@@ -27,7 +28,7 @@ top() { adb shell dumpsys activity activities | tr -d '\r' | grep -m1 -E 'topRes
 # expect_top <text> <seconds> <screenshot>
 expect_top() {
   for _ in $(seq "$2"); do
-    if top | grep -q "$1"; then echo "On screen: $1"; adb exec-out screencap -p > "$screens/$3.png"; return; fi
+    if top | grep -F "$1" > /dev/null; then echo "On screen: $1"; adb exec-out screencap -p > "$screens/$3.png"; return; fi
     sleep 1
   done
   echo "Expected $1, but found: $(top)"
@@ -49,7 +50,7 @@ sleep 2
 expect_top BlockActivity 15 lock-settings
 adb shell input keyevent KEYCODE_BACK
 sleep 2
-if top | grep -q "$settings"; then echo "Going back opened the settings"; exit 1; fi
+if top | grep -F "$settings" > /dev/null; then echo "Going back opened the settings"; exit 1; fi
 
 phase using-minutes
 open_app "$other"
