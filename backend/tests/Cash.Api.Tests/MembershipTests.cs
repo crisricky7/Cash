@@ -63,7 +63,8 @@ public sealed class MembershipTests(CashApiFixture api)
     {
         var owner = await RegisterAsync();
         var other = await RegisterAsync();
-        await api.CreateAccountAsync(25m, other.Client);
+        // A budget without movements is also work that would be lost.
+        (await other.Client.PostAsJsonAsync("/api/catalogs/categories", new { name = "Mascotas", type = 2, monthlyBudget = 30m })).EnsureSuccessStatusCode();
         var (_, token) = await InviteAsync(owner, other.Email);
 
         Assert.Equal(HttpStatusCode.Conflict, (await other.Client.PostAsJsonAsync("/api/family/join", new { invitationToken = token })).StatusCode);
@@ -85,6 +86,16 @@ public sealed class MembershipTests(CashApiFixture api)
         Assert.Equal(HttpStatusCode.OK, (await LoginAsync(person.Email, "another-password")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await ResetAsync(person.Email, person.RecoveryCode)).StatusCode);
         Assert.NotEqual(person.RecoveryCode, reset.RecoveryCode);
+    }
+
+    [Fact]
+    public async Task Simultaneous_resets_with_one_code_change_the_password_once()
+    {
+        var person = await RegisterAsync();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => ResetAsync(person.Email, person.RecoveryCode!)));
+
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
     }
 
     [Fact]

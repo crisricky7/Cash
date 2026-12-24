@@ -46,14 +46,31 @@ class PendingMovement {
   /// El servidor ya lo tiene, pero lo que se muestra es anterior.
   final bool isSent;
 
+  /// Se intentó enviar, así que el servidor puede tenerlo aunque no haya respondido.
+  final bool wasTried;
+
+  /// La persona lo eliminó, pero falta confirmar que el servidor no lo tenga.
+  final bool isDeleted;
+
   PendingMovement(this.movement, this.path, this.body,
-      {DateTime? createdAt, this.error, this.isSent = false})
+      {DateTime? createdAt,
+      this.error,
+      this.isSent = false,
+      this.wasTried = false,
+      this.isDeleted = false})
       : createdAt = createdAt ?? DateTime.now();
 
   String get id => movement.id;
 
   PendingMovement withError(String error) =>
-      PendingMovement(movement, path, body, createdAt: createdAt, error: error);
+      PendingMovement(movement, path, body,
+          createdAt: createdAt, error: error, wasTried: true);
+
+  PendingMovement asTried() => PendingMovement(movement, path, body,
+      createdAt: createdAt, error: error, wasTried: true);
+
+  PendingMovement asDeleted() => PendingMovement(movement, path, body,
+      createdAt: createdAt, wasTried: true, isDeleted: true);
 
   PendingMovement asSent() =>
       PendingMovement(movement, path, body, createdAt: createdAt, isSent: true);
@@ -90,10 +107,14 @@ class PendingQueue {
         createdAt: DateTime.parse(json['createdAt']),
         error: json['error'],
         isSent: json['isSent'],
+        wasTried: json['wasTried'],
+        isDeleted: json['isDeleted'],
       );
 
-  static bool contains(String userId, String id) =>
-      globalPrefs.containsKey('${_prefix(userId)}$id');
+  static PendingMovement? find(String userId, String id) {
+    final raw = globalPrefs.getString('${_prefix(userId)}$id');
+    return raw == null ? null : _read(jsonDecode(raw));
+  }
 
   static Future<void> save(String userId, PendingMovement item) =>
       globalPrefs.setString(
@@ -105,6 +126,8 @@ class PendingQueue {
             'createdAt': item.createdAt.toIso8601String(),
             'error': item.error,
             'isSent': item.isSent,
+            'wasTried': item.wasTried,
+            'isDeleted': item.isDeleted,
           }));
 
   static Future<void> remove(String userId, String id) =>

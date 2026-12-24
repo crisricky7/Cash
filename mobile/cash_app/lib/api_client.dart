@@ -20,8 +20,9 @@ class CashActionException implements Exception {
 
   /// La solicitud no tuvo respuesta. Puede que haya llegado al servidor o no.
   final bool noConnection;
+  final bool notFound;
   const CashActionException(this.message,
-      {this.sessionExpired = false, this.noConnection = false});
+      {this.sessionExpired = false, this.noConnection = false, this.notFound = false});
   @override
   String toString() => message;
 }
@@ -108,7 +109,8 @@ class ApiClient {
     final detail = data is Map ? data['detail'] : null;
     return CashActionException(detail is String && status < 500
         ? detail
-        : 'El servidor no pudo completar la acción.');
+        : 'El servidor no pudo completar la acción.',
+        notFound: status == 404);
   }
 
   Future<ApiSession> login(String email, String password) async => sessionFrom(

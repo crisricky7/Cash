@@ -45,7 +45,7 @@ public class JoinHouseholdCommandHandler(IUnitOfWork unitOfWork, ICurrentUser cu
         var previous = await unitOfWork.Households.GetByIdAsync(user.HouseholdId, ct) ?? throw new KeyNotFoundException("El hogar no existe.");
         if (await unitOfWork.Users.AnyAsync(u => u.HouseholdId == previous.Id && u.Id != user.Id, ct))
             throw new ConflictException("Tu hogar tiene más personas, así que no puedes cambiarte a otro.");
-        if (await HouseholdContents.HasDataAsync(unitOfWork, ct))
+        if (await HouseholdContents.HasDataAsync(unitOfWork, ct) || await HouseholdContents.HasCustomCatalogsAsync(unitOfWork, ct))
             throw new ConflictException("Tu hogar ya tiene datos y se perderían al cambiarte a otro.");
 
         await Invitations.AcceptAsync(user, request.InvitationToken, unitOfWork, ct);

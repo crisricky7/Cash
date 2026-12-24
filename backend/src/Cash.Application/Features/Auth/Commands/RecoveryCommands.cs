@@ -15,7 +15,8 @@ public class ResetPasswordCommandHandler(IUnitOfWork unitOfWork, IJwtProvider jw
     {
         Passwords.RequireValid(request.NewPassword);
         var email = (request.Email ?? "").Trim().ToLowerInvariant();
-        var user = (await unitOfWork.Users.FindAsync(u => u.Email == email, ct)).FirstOrDefault();
+        var found = (await unitOfWork.Users.FindAsync(u => u.Email == email, ct)).FirstOrDefault();
+        var user = found is null ? null : await unitOfWork.Users.GetByIdAsync(found.Id, ct);
         // The same answer for an unknown email, so it does not reveal who has an account.
         if (user is null || !Passwords.VerifyRecoveryCode(request.RecoveryCode, user.RecoveryCodeHash))
             throw new InvalidRequestException("El correo o el código de recuperación no es correcto.");
@@ -24,7 +25,6 @@ public class ResetPasswordCommandHandler(IUnitOfWork unitOfWork, IJwtProvider jw
         user.PasswordHash = jwtProvider.HashPassword(request.NewPassword!);
         user.RecoveryCodeHash = Passwords.HashRecoveryCode(nextCode);
         user.SessionVersion++;
-        unitOfWork.Users.Update(user);
         await unitOfWork.SaveChangesAsync(ct);
         return AuthResponseDto.For(user, jwtProvider, nextCode);
     }

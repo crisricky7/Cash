@@ -426,6 +426,7 @@ class SharedHouseholdActions implements HouseholdActions {
   String? _snapshotUser;
   HouseholdSnapshot? _snapshot;
   Future<void>? _sending;
+  String? _sendingUser;
   SharedHouseholdActions(this._ref, this._api);
 
   /// Cuánto se espera al servidor antes de dejar que la persona siga. El envío continúa.
@@ -453,8 +454,7 @@ class SharedHouseholdActions implements HouseholdActions {
     }
     _render(user.id, loading: true);
     try {
-      await (_sending ??=
-          _sendPending(user.id).whenComplete(() => _sending = null));
+      await _send(user.id);
       final sent = PendingQueue.load(user.id).where((p) => p.isSent).toList();
       final names = [
         'catalogs',
@@ -476,7 +476,7 @@ class SharedHouseholdActions implements HouseholdActions {
         // El servidor recibió estos aunque su respuesta se haya perdido.
         for (final t in snapshot.data['transactions/recent']) t['id'] as String
       ]) {
-        if (PendingQueue.contains(user.id, id)) {
+        if (PendingQueue.find(user.id, id)?.isDeleted == false) {
           await PendingQueue.remove(user.id, id);
         }
       }
@@ -498,7 +498,8 @@ class SharedHouseholdActions implements HouseholdActions {
 
   /// Muestra lo último que se sabe del servidor más lo que falta por enviar.
   void _render(String userId, {bool loading = false, String? error}) {
-    final pending = PendingQueue.load(userId);
+    final queue = PendingQueue.load(userId);
+    final pending = queue.where((p) => !p.isDeleted).toList();
     final snapshot = _snapshot;
     if (snapshot != null) {
       _show(snapshot);
@@ -516,31 +517,62 @@ class SharedHouseholdActions implements HouseholdActions {
       loading: loading,
       loadedOnce: snapshot != null,
       error: error,
-      pending: pending.where((p) => !p.isSent).length,
+      pending: queue.where((p) => !p.isSent).length,
     );
   }
 
+  /// Un solo envío a la vez. El de otra persona se espera, sin heredar su resultado.
+  Future<void> _send(String userId) async {
+    while (_sending != null && _sendingUser != userId) {
+      try {
+        await _sending;
+      } on CashActionException {
+        // Le corresponde a la otra sesión.
+      }
+    }
+    _sendingUser = userId;
+    await (_sending ??=
+        _sendPending(userId).whenComplete(() => _sending = null));
+  }
+
   Future<void> _sendPending(String userId) async {
-    final tried = <String>{};
+    final tried = <(String, bool)>{};
     while (true) {
+      // La API usa la sesión abierta: lo de una persona no debe salir a nombre de otra.
+      if (_ref.read(authSessionProvider)?.id != userId) return;
       final next = PendingQueue.load(userId)
-          .where((p) => !p.isSent && !tried.contains(p.id))
+          .where((p) => !p.isSent && !tried.contains((p.id, p.isDeleted)))
           .firstOrNull;
       if (next == null) return;
-      tried.add(next.id);
+      tried.add((next.id, next.isDeleted));
+      if (next.isDeleted) {
+        await _sendDeletion(userId, next);
+        continue;
+      }
+      await PendingQueue.save(userId, next.asTried());
       try {
         await _api.post(next.path, next.body);
-        if (PendingQueue.contains(userId, next.id)) {
+        if (PendingQueue.find(userId, next.id)?.isDeleted == false) {
           await PendingQueue.save(userId, next.asSent());
         }
       } on CashActionException catch (e) {
         if (e.noConnection || e.sessionExpired) rethrow;
         // Los demás no deben esperar por uno que el servidor no acepta.
-        if (PendingQueue.contains(userId, next.id)) {
+        if (PendingQueue.find(userId, next.id)?.isDeleted == false) {
           await PendingQueue.save(userId, next.withError(e.message));
         }
       }
     }
+  }
+
+  Future<void> _sendDeletion(String userId, PendingMovement item) async {
+    try {
+      await _api.delete('/api/transactions/${item.id}');
+    } on CashActionException catch (e) {
+      // No encontrarlo es lo esperado cuando nunca llegó.
+      if (!e.notFound) rethrow;
+    }
+    await PendingQueue.remove(userId, item.id);
   }
 
   Future<void> _expireSession() async {
@@ -746,8 +778,15 @@ class SharedHouseholdActions implements HouseholdActions {
     if (!tx.isPending) {
       return _change(() => _api.delete('/api/transactions/${tx.id}'));
     }
-    await PendingQueue.remove(_userId, tx.id);
-    _render(_userId, error: _ref.read(syncStatusProvider).error);
+    final userId = _userId;
+    final item = PendingQueue.find(userId, tx.id);
+    if (item != null && item.wasTried) {
+      await PendingQueue.save(userId, item.asDeleted());
+      await Future.any([refresh(), Future<void>.delayed(_patience)]);
+      return;
+    }
+    await PendingQueue.remove(userId, tx.id);
+    _render(userId, error: _ref.read(syncStatusProvider).error);
   }
 
   @override

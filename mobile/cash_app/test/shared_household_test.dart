@@ -218,6 +218,39 @@ void main() {
     expect(person.read(transactionsListProvider).single.isPending, isFalse);
     expect(person.balance('Banco'), 90);
 
+    // Deleting one that the server got without answering also undoes it there.
+    person.api.network = _Network.losesAnswers;
+    await person.actions.addMovement(_expense(7, category));
+    final unconfirmed = person
+        .read(transactionsListProvider)
+        .firstWhere((t) => t.amount == 7);
+    expect(unconfirmed.isPending, isTrue);
+    await person.actions.deleteMovement(unconfirmed);
+    expect(person.balance('Banco'), 90);
+    person.api.network = _Network.on;
+    await person.refresh();
+    expect(person.read(syncStatusProvider).pending, 0);
+    expect(person.read(transactionsListProvider), hasLength(1));
+    expect(person.balance('Banco'), 90);
+
+    // What one person left to send never goes out under someone else's session.
+    person.api.network = _Network.off;
+    await person.actions.addMovement(_expense(3, category));
+    final other = await anonymous.register('Otra Demo', 'otra$email', 'demo-password');
+    person.api.network = _Network.on;
+    final container = ProviderContainer();
+    container.read(authSessionProvider.notifier).state = other.user;
+    final otherApi = _TestApi(token: () => other.token);
+    await container
+        .read(Provider((ref) => SharedHouseholdActions(ref, otherApi)))
+        .refresh();
+    expect(container.read(transactionsListProvider), isEmpty);
+    await person.refresh();
+    expect(person.balance('Banco'), 87);
+    await person.actions.deleteMovement(person
+        .read(transactionsListProvider)
+        .firstWhere((t) => t.amount == 3));
+
     // What the server refuses is reported and does not stay in the list.
     await expectLater(person.actions.addMovement(_expense(0.001, category)),
         throwsA(isA<CashActionException>()));
@@ -225,7 +258,7 @@ void main() {
     expect(person.read(syncStatusProvider).pending, 0);
 
     await person.actions.signOut();
-    expect(globalPrefs.getKeys(), isEmpty);
+    expect(globalPrefs.getKeys().where((k) => k.contains(session.user.id)), isEmpty);
   }, skip: _url == null ? 'Set CASH_TEST_API to run it' : false);
 
   test('a person leaves, comes back and is removed', () async {

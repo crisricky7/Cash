@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Cash.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(CashDbContext))]
-    [Migration("20261224134525_AccountRecovery")]
+    [Migration("20261224140916_AccountRecovery")]
     partial class AccountRecovery
     {
         /// <inheritdoc />
@@ -377,6 +377,7 @@ namespace Cash.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("RecoveryCodeHash")
+                        .IsConcurrencyToken()
                         .HasColumnType("text");
 
                     b.Property<string>("Role")
@@ -384,6 +385,7 @@ namespace Cash.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.Property<int>("SessionVersion")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
