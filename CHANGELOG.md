@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- Warm colors for adults and brighter pastels for a child's screen, both in light and dark mode. Every color is in `lib/theme.dart`.
 - Movements, categories, budgets, bills and goals can be edited. A movement can have a past date.
 - The last 12 months, with income, expenses and categories compared with the month before.
 - "Hoy" lists payments due within a week and budgets almost used or exceeded.

@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'money.dart';
 import 'planning.dart';
 import 'providers.dart';
+import 'theme.dart';
 
 final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
@@ -111,11 +112,11 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
                   const SizedBox(height: 20),
                   MonthsChart(months: months, selected: index, onSelect: show),
                 ] else
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(top: 14),
                     child: Text(
                         'Desde el segundo mes con movimientos verás aquí la comparación.',
-                        style: TextStyle(fontSize: 12, color: Colors.grey)),
+                        style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
                   ),
               ],
             ),
@@ -158,7 +159,7 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
                   amount: needs,
                   target: month.income * 0.50,
                   ratio: ratio(needs, 0.50),
-                  color: Colors.teal,
+                  color: context.scheme.primary,
                 ),
                 const SizedBox(height: 12),
                 _RuleBar(
@@ -166,7 +167,7 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
                   amount: wants,
                   target: month.income * 0.30,
                   ratio: ratio(wants, 0.30),
-                  color: Colors.amber.shade800,
+                  color: context.cashColors.waiting,
                 ),
                 const SizedBox(height: 12),
                 _RuleBar(
@@ -174,7 +175,7 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
                   amount: saved,
                   target: month.income * 0.20,
                   ratio: ratio(saved, 0.20),
-                  color: Colors.green.shade700,
+                  color: context.cashColors.done,
                 ),
               ],
             ),
@@ -184,8 +185,8 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
         Card(
           child: ListTile(
             leading: CircleAvatar(
-              backgroundColor: Colors.orange.shade100,
-              child: Icon(Icons.bug_report, color: Colors.orange.shade900),
+              backgroundColor: context.cashColors.waitingContainer,
+              child: Icon(Icons.bug_report, color: context.cashColors.waiting),
             ),
             title: const Text('Gastos hormiga (hasta \$15)',
                 style: TextStyle(fontWeight: FontWeight.bold)),
@@ -221,7 +222,7 @@ class _Figure extends StatelessWidget {
                   const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           if (before != null)
             Text('${_capital(monthName(beforeMonth!))}: ${_currency.format(before)}',
-                style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                style: TextStyle(fontSize: 11, color: context.scheme.onSurfaceVariant)),
         ],
       );
 }
@@ -259,7 +260,7 @@ class _CategoryRow extends StatelessWidget {
             Text(
               '${(share * 100).round()}% de los gastos'
               '${beforeMonth == null ? '' : ' • En ${monthName(beforeMonth!)}: ${_currency.format(before)}'}',
-              style: const TextStyle(fontSize: 11, color: Colors.grey),
+              style: TextStyle(fontSize: 11, color: context.scheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -281,9 +282,8 @@ class MonthsChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final incomeColor = Color(dark ? 0xff338ced : 0xff257de0);
-    final expenseColor = Color(dark ? 0xffe76624 : 0xfff47230);
+    final incomeColor = context.cashColors.incomeBar;
+    final expenseColor = context.cashColors.expenseBar;
     final top = months.fold(1.0, (m, s) => max(m, max(s.income, s.expense)));
     final scheme = Theme.of(context).colorScheme;
 
@@ -318,7 +318,7 @@ class MonthsChart extends StatelessWidget {
             legend('Gastos', expenseColor),
             const Spacer(),
             Text('Máximo ${_currency.format(top)}',
-                style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                style: TextStyle(fontSize: 11, color: context.scheme.onSurfaceVariant)),
           ],
         ),
         const SizedBox(height: 8),

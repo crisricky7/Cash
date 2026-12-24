@@ -14,6 +14,7 @@ import 'household_actions.dart';
 import 'main.dart' show showAdaptiveSheetOrDialog;
 import 'providers.dart';
 import 'storage.dart';
+import 'theme.dart';
 
 // ============================================================================
 // PESTAÑA DE TAREAS, PARA MADRES Y PADRES
@@ -410,10 +411,10 @@ class _ChildCard extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             if (child.chores.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Text('Todavía no tiene tareas.',
-                    style: TextStyle(color: Colors.grey)),
+                    style: TextStyle(color: context.scheme.onSurfaceVariant)),
               ),
             for (final chore in child.chores)
               ListTile(
@@ -458,10 +459,10 @@ class _StatusIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (status) {
         ChoreStatus.approved =>
-          const Icon(Icons.check_circle, color: Colors.green),
+          Icon(Icons.check_circle, color: context.cashColors.done),
         ChoreStatus.pending =>
-          const Icon(Icons.hourglass_top, color: Colors.orange),
-        ChoreStatus.rejected => const Icon(Icons.replay, color: Colors.orange),
+          Icon(Icons.hourglass_top, color: context.cashColors.waiting),
+        ChoreStatus.rejected => Icon(Icons.replay, color: context.cashColors.waiting),
         null => const Icon(Icons.radio_button_unchecked),
       };
 }
@@ -944,7 +945,8 @@ class _ChildHomeState extends ConsumerState<ChildHome>
   }
 
   Widget _content(BuildContext context, ChildProfile child) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.scheme;
+    final cards = context.cashColors.choreCards;
     final now = DateTime.now();
     final using = child.isUsingTime(now);
     final left = child.available(now);
@@ -1012,9 +1014,10 @@ class _ChildHomeState extends ConsumerState<ChildHome>
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           if (child.chores.isEmpty) const Text('No tienes tareas por ahora.'),
-          for (final chore in child.chores)
+          for (final (i, chore) in child.chores.indexed)
             Card(
               key: ValueKey(chore.id),
+              color: cards[i % cards.length],
               child: ListTile(
                 leading: _StatusIcon(chore.status),
                 title: Text(chore.title),

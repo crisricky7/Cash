@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'device_lock.dart';
 import 'household_actions.dart';
+import 'theme.dart';
 
 /// Pide el PIN de la persona adulta. Devuelve si es correcto.
 Future<bool> askPin(BuildContext context) async =>
@@ -176,7 +177,7 @@ class _DeviceLockSettingsState extends State<DeviceLockSettings>
                   child: ListTile(
                     leading: Icon(
                         status.isActive ? Icons.lock : Icons.lock_open,
-                        color: status.isActive ? Colors.green : Colors.orange),
+                        color: status.isActive ? context.cashColors.done : context.cashColors.waiting),
                     title: Text(status.isActive
                         ? 'Bloqueo activo'
                         : status.isConfigured
