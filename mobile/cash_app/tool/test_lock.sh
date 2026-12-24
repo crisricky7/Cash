@@ -6,20 +6,26 @@ screens=build/android-screens
 mkdir -p "$screens"
 package=$(sed -n 's/.*applicationId = "\(.*\)".*/\1/p' android/app/build.gradle.kts)
 settings=com.android.settings
-# An ordinary app that comes with the emulator and is not a phone, a keyboard or a home screen.
-other=$(adb shell pm list packages | tr -d '\r' | sed 's/package://' | grep -xE 'com.android.chrome|com.google.android.deskclock|com.google.android.calendar|com.android.camera2' | head -1)
-echo "Ordinary app: $other"
+# An ordinary app that comes with the emulator, is not a phone, a keyboard or a home screen, and asks nothing when it opens.
+installed=$(adb shell pm list packages | tr -d '\r' | sed 's/package://')
+other=""
+for app in com.android.deskclock com.google.android.deskclock com.android.contacts com.android.gallery3d com.android.camera2; do
+  if grep -xF "$app" <<< "$installed" > /dev/null; then other=$app; break; fi
+done
+echo "Ordinary app: ${other:?None of the expected apps is installed: $installed}"
+adb shell pm grant "$other" android.permission.POST_NOTIFICATIONS 2> /dev/null || true
 
 adb logcat -c
-flutter test integration_test/lock_test.dart &
+# What the test prints does not reach the device's log, and the reporter for GitHub holds it until the end.
+log=build/lock-test.log
+flutter test -r expanded integration_test/lock_test.dart > "$log" 2>&1 &
 test=$!
 trap 'kill $test 2>/dev/null || true' EXIT
 
 phase() {
   for _ in $(seq 600); do
-    # Without -q: closing the pipe early would make adb fail, and with it the whole condition.
-    if adb logcat -d -s flutter | grep "CASH_LOCK_PHASE $1" > /dev/null; then echo "Phase: $1"; return; fi
-    if ! kill -0 "$test" 2>/dev/null; then echo "The test ended before: $1"; exit 1; fi
+    if grep "CASH_LOCK_PHASE $1" "$log" > /dev/null; then echo "Phase: $1"; return; fi
+    if ! kill -0 "$test" 2>/dev/null; then echo "The test ended before: $1"; cat "$log"; exit 1; fi
     sleep 1
   done
   echo "Timed out before: $1"; exit 1
@@ -64,5 +70,6 @@ phase off
 open_app "$other"
 sleep 3
 expect_top "$other" 10 lock-off
-wait "$test"
+wait "$test" || { cat "$log"; exit 1; }
+echo "The lock works."
 trap - EXIT
