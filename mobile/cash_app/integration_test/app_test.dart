@@ -25,7 +25,7 @@ void main() {
 
     Future<void> tap(Finder finder) async {
       await waitFor(finder);
-      await tester.ensureVisible(finder.first);
+      await Scrollable.ensureVisible(tester.element(finder.first), alignment: 0.5);
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(finder.first);
       await tester.pump(const Duration(milliseconds: 500));
