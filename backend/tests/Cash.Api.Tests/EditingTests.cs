@@ -77,6 +77,38 @@ public class EditingTests(CashApiFixture api)
     }
 
     [Fact]
+    public async Task A_recorded_movement_can_pay_a_bill()
+    {
+        var home = await api.RegisterAsync("Editor");
+        var accountId = await api.CreateAccountAsync(100m, home);
+        var categoryId = await api.GetCategoryIdAsync(2, home);
+        var power = await CreateAsync(home, "/api/bills", new { name = "Power", categoryId, amount = 40m, dueDayOfMonth = 5 });
+        var water = await CreateAsync(home, "/api/bills", new { name = "Water", categoryId, amount = 10m, dueDayOfMonth = 5 });
+        async Task<bool> IsPaidAsync(Guid bill) => (await ListAsync(home, "/api/bills")).Single(b => b.GetProperty("id").GetGuid() == bill).GetProperty("isPaidThisMonth").GetBoolean();
+        Task<HttpResponseMessage> LinkAsync(Guid bill, Guid transactionId, HttpClient? client = null) => (client ?? home).PostAsJsonAsync($"/api/bills/{bill}/payments", new { transactionId });
+
+        // Sent twice by the app, and by a second person who also saw it in the bank.
+        var id = Guid.NewGuid();
+        foreach (var _ in new[] { 1, 2 }) await CreateAsync(home, "/api/transactions", new { id, accountId, categoryId, amount = 41.2m, type = 2, billId = power });
+        var other = await CreateAsync(home, "/api/transactions", new { accountId, categoryId, amount = 1m, type = 2, billId = power });
+        Assert.True(await IsPaidAsync(power));
+        Assert.Equal(57.8m, await api.GetBalanceAsync(accountId, home));
+
+        Assert.Equal(HttpStatusCode.Conflict, (await LinkAsync(power, other)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await LinkAsync(water, id)).StatusCode);
+        var income = await RecordAsync(home, accountId, await api.GetCategoryIdAsync(1, home), 10m, type: 1);
+        Assert.Equal(HttpStatusCode.Conflict, (await LinkAsync(water, income)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await LinkAsync(water, other, await api.RegisterAsync("Stranger"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await LinkAsync(water, other)).StatusCode);
+        Assert.True(await IsPaidAsync(water));
+
+        // A movement from another month pays that month.
+        (await home.DeleteAsync($"/api/transactions/{other}")).EnsureSuccessStatusCode();
+        await LinkAsync(water, await RecordAsync(home, accountId, categoryId, 9m, DateTime.UtcNow.AddDays(-40)));
+        Assert.False(await IsPaidAsync(water));
+    }
+
+    [Fact]
     public async Task A_recurring_income_is_received_once_a_month()
     {
         var home = await api.RegisterAsync("Editor");

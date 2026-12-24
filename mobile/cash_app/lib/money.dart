@@ -129,6 +129,20 @@ class SmartInputParser {
   static bool _mentions(Set<String> words, List<String> options) =>
       options.any((o) => words.contains(o) || words.contains('${o}s'));
 
+  /// Si los dos textos comparten una palabra que dice algo, como "luz" en "PAGO LUZ" y "Luz de la casa".
+  static bool shareWord(String a, String b) {
+    const common = {
+      'pago', 'pagos', 'mes', 'del', 'los', 'las', 'por', 'con', 'para', //
+      'una', 'uno', 'pos', 'casa', 'hogar', 'cuota', 'servicio'
+    };
+    final words = _words(a);
+    return _words(b).any((w) =>
+        w.length > 2 &&
+        !common.contains(w) &&
+        double.tryParse(w) == null &&
+        words.contains(w));
+  }
+
   /// La categoría del [type] que mejor va con el texto. Null si no hay ninguna de ese tipo.
   static CategoryModel? suggestCategory(
       String text, List<CategoryModel> categories, int type) {

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'household_actions.dart';
+import 'models.dart';
 import 'money.dart';
 import 'planning.dart';
 import 'providers.dart';
@@ -103,6 +105,51 @@ class AlertsCard extends ConsumerWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Ofrece marcar [bill] como pagado con algo que ya se anotó, para no anotarlo dos veces.
+class RecordedPayments extends ConsumerWidget {
+  final RecurringBillModel bill;
+  const RecordedPayments(this.bill, {super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final options = possiblePayments(bill,
+        ref.watch(transactionsListProvider), ref.watch(todayProvider));
+    if (options.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Text('¿Ya lo anotaste?',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          for (final t in options.take(3))
+            ListTile(
+              dense: true,
+              title: Text(t.description,
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(
+                  '${DateFormat('dd/MM').format(t.date)} • ${_currency.format(t.amount)}'),
+              trailing: TextButton(
+                onPressed: () async {
+                  final saved = await runAction(
+                      context,
+                      () async => ref
+                          .read(householdActionsProvider)
+                          .linkBill(bill, t));
+                  if (saved && context.mounted) Navigator.pop(context);
+                },
+                child: const Text('Es este'),
+              ),
+            ),
+        ],
       ),
     );
   }

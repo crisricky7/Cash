@@ -16,6 +16,7 @@ public record ImportedChore(string Id, string? Title, int Minutes, ChoreRepeat R
 public record ImportedCompletion(string ChoreId, string? Title, int Minutes, DateOnly Period, ChoreStatus Status, DateTimeOffset CreatedAt);
 public record ImportedScreenTime(int Minutes, string? Description, DateTimeOffset Date);
 public record ImportedChild(string? Name, DateTimeOffset? TimerStartedAt, IReadOnlyList<ImportedChore> Chores, IReadOnlyList<ImportedCompletion> Completions, IReadOnlyList<ImportedScreenTime> History);
+public record ImportedShoppingItem(string? Name, string? Quantity, decimal? Price, bool IsChecked, DateTimeOffset CreatedAt, DateTimeOffset? BoughtAt);
 public record ImportedGoal(string? Title, decimal TargetAmount, decimal CurrentAmount, DateTimeOffset TargetDate);
 
 /// <summary>
@@ -25,7 +26,7 @@ public record ImportedGoal(string? Title, decimal TargetAmount, decimal CurrentA
 public record ImportCommand(
     IReadOnlyList<ImportedAccount> Accounts, IReadOnlyList<ImportedCategory> Categories, IReadOnlyList<ImportedMovement> Movements,
     IReadOnlyList<ImportedBill> Bills, IReadOnlyList<ImportedInstallment> Installments, IReadOnlyList<ImportedGoal> Goals,
-    IReadOnlyList<ImportedChild>? Children = null) : IRequest;
+    IReadOnlyList<ImportedChild>? Children = null, IReadOnlyList<ImportedShoppingItem>? Shopping = null) : IRequest;
 
 public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUser, HouseholdCalendar calendar) : IRequestHandler<ImportCommand>
 {
@@ -94,6 +95,12 @@ public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUs
                 await unitOfWork.BillPayments.AddAsync(new BillPayment { RecurringBillId = bill.Id, Year = day.Year, Month = day.Month, TransactionId = movement.Id }, ct);
         }
         foreach (var c in request.Children ?? []) await AddChildAsync(c, ct);
+        foreach (var i in request.Shopping ?? [])
+            await unitOfWork.Shopping.AddAsync(new ShoppingItem
+            {
+                Name = Text(i.Name, "Producto"), Quantity = i.Quantity?.Trim() ?? "", Price = i.Price is > 0 ? Round(i.Price.Value) : null,
+                AddedBy = currentUser.FullName, IsChecked = i.IsChecked, CreatedAt = i.CreatedAt.UtcDateTime, BoughtAt = i.BoughtAt?.UtcDateTime
+            }, ct);
         await unitOfWork.SaveChangesAsync(ct);
         return true;
     }, ct);

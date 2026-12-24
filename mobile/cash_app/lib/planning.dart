@@ -146,6 +146,18 @@ List<DuePayment> duePayments(
   ]..sort((a, b) => a.date.compareTo(b.date));
 }
 
+/// Los movimientos de este mes que pueden ser el pago de [bill], porque se llaman parecido o tienen su monto.
+List<TxItem> possiblePayments(
+        RecurringBillModel bill, List<TxItem> movements, DateTime now) =>
+    transactionsInMonth(movements, now)
+        .where((t) =>
+            t.type == (bill.isIncome ? 1 : 2) &&
+            t.billId == null &&
+            t.installmentId == null &&
+            (_cents(t.amount) == _cents(bill.amount) ||
+                SmartInputParser.shareWord(t.description, bill.title)))
+        .toList();
+
 class BudgetAlert {
   final CategoryModel category;
   final double spent;

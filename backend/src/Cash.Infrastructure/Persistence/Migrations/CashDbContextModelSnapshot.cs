@@ -444,6 +444,46 @@ namespace Cash.Infrastructure.Persistence.Migrations
                     b.ToTable("ScreenTime");
                 });
 
+            modelBuilder.Entity("Cash.Domain.Entities.ShoppingItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AddedBy")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("BoughtAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsChecked")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal?>("Price")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Quantity")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HouseholdId", "BoughtAt");
+
+                    b.ToTable("ShoppingItems");
+                });
+
             modelBuilder.Entity("Cash.Domain.Entities.Transaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -682,6 +722,15 @@ namespace Cash.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Cash.Domain.Entities.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Cash.Domain.Entities.ShoppingItem", b =>
+                {
                     b.HasOne("Cash.Domain.Entities.Household", null)
                         .WithMany()
                         .HasForeignKey("HouseholdId")

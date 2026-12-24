@@ -33,6 +33,8 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
   Set<int> _recorded = {};
   Set<int> _chosen = {};
   List<String?> _categories = [];
+  Map<int, ({RecurringBillModel bill, bool isSure})> _bills = {};
+  Set<int> _paysBill = {};
 
   @override
   void dispose() {
@@ -114,6 +116,12 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
       _statement = statement;
       _recorded = alreadyRecorded(rows, existing!, account);
       _categories = [for (final r in rows) categoryFor(r, known, categories)];
+      _bills = billsFor(rows, _recorded, ref.read(recurringBillsProvider),
+          ref.read(clockProvider)());
+      _paysBill = {
+        for (final MapEntry(:key, :value) in _bills.entries)
+          if (value.isSure) key
+      };
       _chosen = {
         for (var i = 0; i < rows.length; i++)
           if (!_recorded.contains(i)) i
@@ -152,6 +160,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
           accountName: account,
           memberName: user.fullName,
           date: rows[i].date,
+          billId: _paysBill.contains(i) ? _bills[i]!.bill.id : null,
         )
     ];
     String? notice;
@@ -303,6 +312,21 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                                   overflow: TextOverflow.ellipsis))
                       ],
                       onChanged: (v) => setState(() => _categories[i] = v),
+                    ),
+                  ),
+                if (_bills[i]?.bill case final bill? when chosen)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 48, bottom: 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilterChip(
+                        label: Text(bill.isIncome
+                            ? 'Es tu ingreso fijo: ${bill.title}'
+                            : 'Es tu pago fijo: ${bill.title}'),
+                        selected: _paysBill.contains(i),
+                        onSelected: (v) => setState(() =>
+                            v ? _paysBill.add(i) : _paysBill.remove(i)),
+                      ),
                     ),
                   ),
               ],

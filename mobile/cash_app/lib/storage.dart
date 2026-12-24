@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chores.dart';
 import 'models.dart';
+import 'shopping.dart';
 
 late SharedPreferences globalPrefs;
 
@@ -154,6 +155,7 @@ class CashStorageEngine {
       getInstallments(email).isNotEmpty ||
       getGoals(email).isNotEmpty ||
       LocalChores(email).load().isNotEmpty ||
+      LocalShopping(email).load().isNotEmpty ||
       getAccounts(email).any((a) => a.balance != 0);
 
   static Future<void> replaceUser(RegisteredUser user) => saveRegisteredUsers([

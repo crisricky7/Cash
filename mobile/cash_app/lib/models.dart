@@ -216,7 +216,8 @@ class TxItem {
           String? memberId,
           String? categoryName,
           String? accountName,
-          String? destinationAccountName}) =>
+          String? destinationAccountName,
+          String? billId}) =>
       TxItem(
         id: id ?? this.id,
         description: description,
@@ -229,7 +230,7 @@ class TxItem {
         memberName: memberName,
         memberId: memberId ?? this.memberId,
         date: date,
-        billId: billId,
+        billId: billId ?? this.billId,
         installmentId: installmentId,
       );
 
