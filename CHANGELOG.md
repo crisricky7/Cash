@@ -6,6 +6,11 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- Movements, categories, budgets, bills and goals can be edited. A movement can have a past date.
+- The last 12 months, with income, expenses and categories compared with the month before.
+- "Hoy" lists payments due within a week and budgets almost used or exceeded.
+- The family split says who should pay whom.
+- Goals say how much to save each month.
 - Recovery codes to set a new password, without email.
 - The owner can remove a person, and anyone else can leave. A person with an account can join a household with an invitation.
 - Shared households open without a connection, and the movements recorded meanwhile are sent later, once each.
@@ -27,6 +32,8 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Changed
 
+- The money available each day also leaves out this month's unpaid installments.
+- Dates and system dialogs in the app are in Spanish.
 - Changing the password, leaving a household or being removed closes the sessions that were open. Everyone must sign in again after this update.
 - The database connection and JWT signing key come from the environment. The API refuses to start without them.
 

@@ -1,0 +1,176 @@
+import 'models.dart';
+import 'money.dart';
+
+// ============================================================================
+// CUENTAS DEL HOGAR: MESES, VENCIMIENTOS, PRESUPUESTOS Y REPARTO
+// ============================================================================
+const smallExpense = 15.0;
+
+double _cents(double value) => (value * 100).round() / 100;
+
+class MonthSummary {
+  final DateTime month; // El día 1
+  final double income;
+  final double expense;
+  final Map<String, double> expenseByCategory;
+  final int smallCount;
+  final double smallTotal;
+
+  const MonthSummary(this.month,
+      {this.income = 0,
+      this.expense = 0,
+      this.expenseByCategory = const {},
+      this.smallCount = 0,
+      this.smallTotal = 0});
+
+  double get balance => _cents(income - expense);
+  bool get isEmpty => income == 0 && expense == 0;
+}
+
+/// Los [count] meses que terminan en [last], sin los primeros que no tienen movimientos. Siempre incluye [last].
+List<MonthSummary> summarizeMonths(
+    List<TxItem> movements, DateTime last, int count) {
+  final byMonth = <DateTime, List<TxItem>>{};
+  for (final t in movements) {
+    if (t.type == 3) continue;
+    byMonth.putIfAbsent(DateTime(t.date.year, t.date.month), () => []).add(t);
+  }
+  final months = [
+    for (var i = count - 1; i >= 0; i--)
+      _summarize(DateTime(last.year, last.month - i),
+          byMonth[DateTime(last.year, last.month - i)] ?? const [])
+  ];
+  final first = months.indexWhere((m) => !m.isEmpty);
+  return first < 0 ? [months.last] : months.sublist(first);
+}
+
+MonthSummary _summarize(DateTime month, List<TxItem> movements) {
+  var income = 0.0, expense = 0.0, smallTotal = 0.0;
+  var smallCount = 0;
+  final byCategory = <String, double>{};
+  for (final t in movements) {
+    if (t.type == 1) {
+      income += t.amount;
+      continue;
+    }
+    expense += t.amount;
+    byCategory.update(t.categoryName, (v) => v + t.amount,
+        ifAbsent: () => t.amount);
+    if (t.amount <= smallExpense) {
+      smallCount++;
+      smallTotal += t.amount;
+    }
+  }
+  return MonthSummary(month,
+      income: _cents(income),
+      expense: _cents(expense),
+      expenseByCategory: byCategory.map((k, v) => MapEntry(k, _cents(v))),
+      smallCount: smallCount,
+      smallTotal: _cents(smallTotal));
+}
+
+/// El día [day] de este mes, o el último día si el mes es más corto.
+DateTime dueDateIn(DateTime month, int day) {
+  final lastDay = DateTime(month.year, month.month + 1, 0).day;
+  return DateTime(month.year, month.month, day < lastDay ? day : lastDay);
+}
+
+/// Un pago fijo o una cuota que falta pagar este mes.
+class DuePayment {
+  final String title;
+  final double amount;
+  final DateTime date;
+  final RecurringBillModel? bill;
+  final CreditInstallmentModel? installment;
+  const DuePayment(this.title, this.amount, this.date,
+      {this.bill, this.installment});
+
+  /// Negativo si ya venció.
+  int daysFrom(DateTime now) => DateTime.utc(date.year, date.month, date.day)
+      .difference(DateTime.utc(now.year, now.month, now.day))
+      .inDays;
+}
+
+List<DuePayment> duePayments(
+    List<RecurringBillModel> bills,
+    List<CreditInstallmentModel> installments,
+    List<TxItem> movements,
+    DateTime now) {
+  final paidInstallments = transactionsInMonth(movements, now)
+      .map((t) => t.installmentId)
+      .whereType<String>()
+      .toSet();
+  return [
+    for (final b in bills)
+      if (!b.isPaidIn(now))
+        DuePayment(b.title, b.amount, dueDateIn(now, b.dueDay), bill: b),
+    for (final i in installments)
+      if (i.paidMonths < i.totalMonths && !paidInstallments.contains(i.id))
+        DuePayment(
+            '${i.description} (cuota ${i.paidMonths + 1}/${i.totalMonths})',
+            i.nextQuota,
+            dueDateIn(now, i.paymentDueDay),
+            installment: i),
+  ]..sort((a, b) => a.date.compareTo(b.date));
+}
+
+class BudgetAlert {
+  final CategoryModel category;
+  final double spent;
+  const BudgetAlert(this.category, this.spent);
+
+  bool get isOver => spent > category.monthlyBudget;
+  double get difference => _cents((category.monthlyBudget - spent).abs());
+}
+
+/// Las categorías que ya usaron el 85% de su presupuesto o más. Primero las que más se pasan.
+List<BudgetAlert> budgetAlerts(
+    List<CategoryModel> categories, MonthSummary month) {
+  double used(BudgetAlert a) => a.spent / a.category.monthlyBudget;
+  return [
+    for (final c in categories)
+      if (c.type == 2 && c.monthlyBudget > 0)
+        BudgetAlert(c, month.expenseByCategory[c.name] ?? 0)
+  ].where((a) => used(a) >= 0.85).toList()
+    ..sort((a, b) => used(b).compareTo(used(a)));
+}
+
+class Settlement {
+  final String from;
+  final String to;
+  final double amount;
+  const Settlement(this.from, this.to, this.amount);
+}
+
+/// Quién debe pagar a quién para que todas las personas pongan lo mismo, con pocos pagos.
+List<Settlement> settleUp(Map<String, double> spentByMember) {
+  if (spentByMember.length < 2) return const [];
+  final spent = {
+    for (final e in spentByMember.entries) e.key: (e.value * 100).round()
+  };
+  final total = spent.values.fold(0, (s, v) => s + v);
+  final share = total ~/ spent.length;
+  var extra = total % spent.length;
+  // Los centavos que no se pueden dividir quedan a cargo de quienes más pagaron, para no crear deudas de un centavo.
+  final order = spent.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  final balances = [
+    for (final e in order) (e.key, e.value - share - (extra-- > 0 ? 1 : 0))
+  ];
+  final creditors = balances.where((b) => b.$2 > 0).toList();
+  final debtors = balances.where((b) => b.$2 < 0).toList().reversed;
+  final result = <Settlement>[];
+  var c = 0;
+  var pending = creditors.isEmpty ? 0 : creditors[0].$2;
+  for (final (name, balance) in debtors) {
+    var debt = -balance;
+    while (debt > 0) {
+      final paid = debt < pending ? debt : pending;
+      result.add(Settlement(name, creditors[c].$1, paid / 100));
+      debt -= paid;
+      pending -= paid;
+      if (pending == 0 && ++c < creditors.length) pending = creditors[c].$2;
+    }
+  }
+  return result;
+}

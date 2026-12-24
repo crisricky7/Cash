@@ -1,0 +1,153 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import 'planning.dart';
+import 'providers.dart';
+
+final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
+
+/// Lo que vence pronto y los presupuestos casi usados. No ocupa lugar si no hay nada que avisar.
+class AlertsCard extends ConsumerWidget {
+  final List<DuePayment> due;
+  final void Function(DuePayment payment) onPay;
+  const AlertsCard({super.key, required this.due, required this.onPay});
+
+  static String _when(DuePayment p, DateTime now) {
+    final days = p.daysFrom(now);
+    // Una compra recién diferida puede empezar a pagarse el mes siguiente, así que no se afirma que venció.
+    if (days < 0 && p.installment != null) return 'Se paga el día ${p.date.day}';
+    return switch (days) {
+      0 => 'Vence hoy',
+      1 => 'Vence mañana',
+      -1 => 'Venció ayer',
+      < 0 => 'Venció hace ${-days} días',
+      _ => 'Vence en $days días',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = DateTime.now();
+    final soon = due.where((p) => p.daysFrom(now) <= 7).toList();
+    final budgets = budgetAlerts(
+        ref.watch(categoriesProvider), ref.watch(monthsProvider).last);
+    if (soon.isEmpty && budgets.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final later = due.length - soon.length;
+
+    return Card(
+      margin: const EdgeInsets.only(top: 16),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14),
+              child: Text('Para atender',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            ),
+            for (final p in soon)
+              ListTile(
+                dense: true,
+                leading: Icon(
+                    p.daysFrom(now) < 0 && p.bill != null
+                        ? Icons.error_outline
+                        : Icons.schedule,
+                    color: p.daysFrom(now) < 0 && p.bill != null
+                        ? scheme.error
+                        : null),
+                title: Text(p.title,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text('${_when(p, now)} • ${_currency.format(p.amount)}'),
+                trailing: TextButton(
+                    onPressed: () => onPay(p), child: const Text('Pagar')),
+              ),
+            if (later > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                child: Text(
+                    later == 1
+                        ? 'Queda 1 pago más este mes.'
+                        : 'Quedan $later pagos más este mes.',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
+              ),
+            for (final b in budgets)
+              ListTile(
+                dense: true,
+                leading: Icon(
+                    b.isOver ? Icons.trending_up : Icons.speed_outlined,
+                    color: b.isOver ? scheme.error : null),
+                title: Text(b.category.name,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(b.isOver
+                    ? 'Pasaste el presupuesto por ${_currency.format(b.difference)}'
+                    : 'Te quedan ${_currency.format(b.difference)} de ${_currency.format(b.category.monthlyBudget)}'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Reparte por igual los gastos del mes y dice quién debe pagar a quién.
+class SplitCard extends ConsumerWidget {
+  const SplitCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final month = DateTime.now();
+    final spent = {
+      for (final m in ref.watch(householdMembersProvider)) m.name: 0.0
+    };
+    for (final t in ref.watch(transactionsListProvider)) {
+      if (t.type != 2 ||
+          t.date.year != month.year ||
+          t.date.month != month.month ||
+          !spent.containsKey(t.memberName)) continue;
+      spent[t.memberName] = spent[t.memberName]! + t.amount;
+    }
+    if (spent.length < 2) return const SizedBox.shrink();
+    final total = spent.values.fold(0.0, (s, v) => s + v);
+    final payments = settleUp(spent);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.balance, color: Colors.teal),
+                SizedBox(width: 10),
+                Text('Para quedar a mano este mes',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (payments.isEmpty)
+              Text(total == 0
+                  ? 'Todavía no hay gastos este mes.'
+                  : 'Todas las personas han puesto lo mismo.'),
+            for (final p in payments)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                    '${p.from} paga ${_currency.format(p.amount)} a ${p.to}',
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
+            const SizedBox(height: 6),
+            Text(
+              'Gastos del mes: ${_currency.format(total)}. A cada persona le tocan ${_currency.format(total / spent.length)}, si cada una pagó con su propio dinero.',
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

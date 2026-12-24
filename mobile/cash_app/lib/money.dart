@@ -56,6 +56,15 @@ List<TxItem> renameAccountInTransactions(
             ))
         .toList();
 
+/// Los movimientos y pagos fijos se vinculan a la categoría por nombre.
+List<TxItem> renameCategoryInTransactions(
+        List<TxItem> items, String oldName, String newName) =>
+    items
+        .map((t) => t.type != 3 && t.categoryName == oldName
+            ? t.copyWith(categoryName: newName)
+            : t)
+        .toList();
+
 // ============================================================================
 // EXPORTACIÓN CSV (RFC 4180)
 // ============================================================================

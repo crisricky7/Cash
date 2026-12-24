@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api_client.dart';
 import 'models.dart';
+import 'planning.dart';
 import 'storage.dart';
 
 // ============================================================================
@@ -55,6 +56,25 @@ final householdMembersProvider = StateProvider<List<HouseholdMember>>((ref) {
   final user = ref.watch(authSessionProvider);
   if (user == null || AppConfig.isShared) return [];
   return CashStorageEngine.getMembers(user.email);
+});
+
+// Los totales por mes que calculó el servidor. Sin servidor salen de los movimientos.
+final serverMonthsProvider = StateProvider<List<MonthSummary>>((ref) {
+  ref.watch(authSessionProvider);
+  return [];
+});
+
+/// Los últimos meses, del más antiguo al actual, desde el primero con movimientos.
+final monthsProvider = Provider<List<MonthSummary>>((ref) {
+  final movements = ref.watch(transactionsListProvider);
+  final now = DateTime.now();
+  if (!AppConfig.isShared) return summarizeMonths(movements, now, 12);
+  // El mes actual sale de la lista, que incluye lo que falta por enviar.
+  final current = summarizeMonths(movements, now, 1);
+  final earlier = ref
+      .watch(serverMonthsProvider)
+      .where((m) => m.month.isBefore(current.single.month));
+  return [...earlier.skipWhile((m) => m.isEmpty), ...current];
 });
 
 // Solo existen en un hogar compartido por el servidor.
