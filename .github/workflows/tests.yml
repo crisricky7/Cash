@@ -44,7 +44,7 @@ jobs:
           POSTGRES_DB: cash_db
         ports: [ "5432:5432" ]
         options: >-
-          --health-cmd pg_isready --health-interval 2s --health-retries 15
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 15
     steps:
       - uses: actions/checkout@v4
       - name: Build and start the API
@@ -77,7 +77,7 @@ jobs:
           POSTGRES_DB: cash_db
         ports: [ "5432:5432" ]
         options: >-
-          --health-cmd pg_isready --health-interval 2s --health-retries 15
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 15
     steps:
       - uses: actions/checkout@v4
       - name: Build and start the API

@@ -42,7 +42,8 @@ public class JoinHouseholdCommandHandler(IUnitOfWork unitOfWork, ICurrentUser cu
     public Task<AuthResponseDto> Handle(JoinHouseholdCommand request, CancellationToken ct) => unitOfWork.InTransactionAsync(async () =>
     {
         var user = await unitOfWork.Users.GetByIdAsync(currentUser.UserId ?? Guid.Empty, ct) ?? throw new KeyNotFoundException("La cuenta no existe.");
-        var previous = await unitOfWork.Households.GetByIdAsync(user.HouseholdId, ct) ?? throw new KeyNotFoundException("El hogar no existe.");
+        // Locked, so nothing can be added to it between the check and the deletion.
+        var previous = await unitOfWork.Households.LockAsync(user.HouseholdId, ct) ?? throw new KeyNotFoundException("El hogar no existe.");
         if (await unitOfWork.Users.AnyAsync(u => u.HouseholdId == previous.Id && u.Id != user.Id, ct))
             throw new ConflictException("Tu hogar tiene más personas, así que no puedes cambiarte a otro.");
         if (await HouseholdContents.HasDataAsync(unitOfWork, ct) || await HouseholdContents.HasCustomCatalogsAsync(unitOfWork, ct))
