@@ -17,6 +17,11 @@ public class CashDbContext(DbContextOptions<CashDbContext> options, ICurrentUser
     public DbSet<SavingsGoal> Goals => Set<SavingsGoal>();
     public DbSet<HouseholdInvitation> Invitations => Set<HouseholdInvitation>();
 
+    public DbSet<Child> Children => Set<Child>();
+    public DbSet<Chore> Chores => Set<Chore>();
+    public DbSet<ChoreCompletion> ChoreCompletions => Set<ChoreCompletion>();
+    public DbSet<ScreenTimeEntry> ScreenTime => Set<ScreenTimeEntry>();
+
     private Guid? CurrentHouseholdId => currentUser.HouseholdId;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -83,6 +88,30 @@ public class CashDbContext(DbContextOptions<CashDbContext> options, ICurrentUser
             e.HasIndex(x => x.InvitationToken).IsUnique();
             // Two people cannot accept the same invitation at once.
             e.Property(x => x.Status).IsConcurrencyToken();
+        });
+        modelBuilder.Entity<Child>(e =>
+        {
+            OwnedByHousehold(e);
+            e.HasIndex(x => x.LinkCodeHash).IsUnique();
+        });
+        modelBuilder.Entity<Chore>(e =>
+        {
+            OwnedByHousehold(e);
+            e.HasOne<Child>().WithMany().HasForeignKey(x => x.ChildId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ChoreCompletion>(e =>
+        {
+            OwnedByHousehold(e);
+            // A rejected chore can be tried again in the same period.
+            e.HasIndex(x => new { x.ChoreId, x.Period }).IsUnique().HasFilter($"\"Status\" <> {(int)ChoreStatus.Rejected}");
+            e.HasOne<Child>().WithMany().HasForeignKey(x => x.ChildId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Chore>().WithMany().HasForeignKey(x => x.ChoreId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ScreenTimeEntry>(e =>
+        {
+            OwnedByHousehold(e);
+            e.HasIndex(x => new { x.ChildId, x.Date });
+            e.HasOne<Child>().WithMany().HasForeignKey(x => x.ChildId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 

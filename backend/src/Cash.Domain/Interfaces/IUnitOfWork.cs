@@ -46,6 +46,15 @@ public interface IHouseholdRepository : IRepository<Household>
     Task<Household?> LockAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
+public interface IChildRepository : IRepository<Child>
+{
+    /// <summary>Loads a child and blocks other changes to their minutes until the transaction ends.</summary>
+    Task<Child?> LockAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Finds a child from any household, for a device that has no session yet.</summary>
+    Task<Child?> LockByLinkCodeAsync(string codeHash, CancellationToken cancellationToken = default);
+}
+
 public interface IInvitationRepository : IRepository<HouseholdInvitation>
 {
     /// <summary>Finds an invitation from any household, for someone who has no account yet.</summary>
@@ -55,6 +64,7 @@ public interface IInvitationRepository : IRepository<HouseholdInvitation>
 public interface IJwtProvider
 {
     string GenerateToken(User user);
+    string GenerateToken(Child child);
     string HashPassword(string password);
     bool VerifyPassword(string password, string hash);
 }
@@ -71,6 +81,10 @@ public interface IUnitOfWork : IDisposable
     IInstallmentRepository Installments { get; }
     ISavingsGoalRepository Goals { get; }
     IInvitationRepository Invitations { get; }
+    IChildRepository Children { get; }
+    IRepository<Chore> Chores { get; }
+    IRepository<ChoreCompletion> ChoreCompletions { get; }
+    IRepository<ScreenTimeEntry> ScreenTime { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken = default);
 }

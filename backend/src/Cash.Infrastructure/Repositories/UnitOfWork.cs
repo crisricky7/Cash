@@ -67,6 +67,15 @@ public class HouseholdRepository(CashDbContext context) : Repository<Household>(
         _context.Households.FromSql($"SELECT * FROM \"Households\" WHERE \"Id\" = {id} FOR UPDATE").AsNoTracking().FirstOrDefaultAsync(ct);
 }
 
+public class ChildRepository(CashDbContext context) : Repository<Child>(context), IChildRepository
+{
+    public Task<Child?> LockAsync(Guid id, CancellationToken ct = default) =>
+        _context.Children.FromSql($"SELECT * FROM \"Children\" WHERE \"Id\" = {id} FOR UPDATE").FirstOrDefaultAsync(ct);
+
+    public Task<Child?> LockByLinkCodeAsync(string codeHash, CancellationToken ct = default) =>
+        _context.Children.FromSql($"SELECT * FROM \"Children\" WHERE \"LinkCodeHash\" = {codeHash} FOR UPDATE").IgnoreQueryFilters().FirstOrDefaultAsync(ct);
+}
+
 public class InvitationRepository(CashDbContext context) : Repository<HouseholdInvitation>(context), IInvitationRepository
 {
     public Task<HouseholdInvitation?> GetByTokenAsync(string token, CancellationToken ct = default) =>
@@ -85,6 +94,10 @@ public class UnitOfWork(CashDbContext context) : IUnitOfWork
     public IInstallmentRepository Installments { get; } = new InstallmentRepository(context);
     public ISavingsGoalRepository Goals { get; } = new SavingsGoalRepository(context);
     public IInvitationRepository Invitations { get; } = new InvitationRepository(context);
+    public IChildRepository Children { get; } = new ChildRepository(context);
+    public IRepository<Chore> Chores { get; } = new Repository<Chore>(context);
+    public IRepository<ChoreCompletion> ChoreCompletions { get; } = new Repository<ChoreCompletion>(context);
+    public IRepository<ScreenTimeEntry> ScreenTime { get; } = new Repository<ScreenTimeEntry>(context);
 
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {

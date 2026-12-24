@@ -17,8 +17,13 @@ public static class Passwords
     }
 
     /// <summary>A code like ABCD-EFGH-JKMN-PQRS. Only its hash is stored, so it can be shown once.</summary>
-    public static string NewRecoveryCode() =>
-        string.Join('-', Enumerable.Range(0, 4).Select(_ => RandomNumberGenerator.GetString(CodeAlphabet, 4)));
+    public static string NewRecoveryCode() => NewCode(4);
+
+    /// <summary>A shorter code like ABCD-EFGH, for one that lasts minutes and works once.</summary>
+    public static string NewLinkCode() => NewCode(2);
+
+    private static string NewCode(int groups) =>
+        string.Join('-', Enumerable.Range(0, groups).Select(_ => RandomNumberGenerator.GetString(CodeAlphabet, 4)));
 
     // A plain hash is enough: the code is random, with about 79 bits, so it cannot be guessed like a password.
     public static string HashRecoveryCode(string code) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Normalize(code))));

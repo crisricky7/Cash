@@ -127,7 +127,7 @@ public static class PlanningEndpoints
         if (category.Type != TransactionType.Expense) throw new InvalidRequestException("La categoría debe ser de gasto.");
     }
 
-    private static async Task<IResult> DeleteAsync<T>(IRepository<T> repository, Guid id, IUnitOfWork uow, CancellationToken ct) where T : class
+    internal static async Task<IResult> DeleteAsync<T>(IRepository<T> repository, Guid id, IUnitOfWork uow, CancellationToken ct) where T : class
     {
         var entity = await repository.GetByIdAsync(id, ct);
         if (entity is null) return Results.NotFound();
