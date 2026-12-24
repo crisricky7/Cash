@@ -23,7 +23,7 @@ The app works in two modes, chosen when it is built:
 | Shared household | Build with `--dart-define=CASH_API_URL=https://your-api` | In the API. Everyone in the household sees the same accounts, movements and plans from their own phone. |
 | Local | Build without `CASH_API_URL` | Only on the device |
 
-Cash is a personal project under active development. There is no hosted API yet: see [Deployment](#deployment).
+Cash is a personal project under active development. No API is hosted yet: see [Deployment](#deployment).
 
 ## Features
 
@@ -44,18 +44,28 @@ These features work in both modes:
 - CSV export to the clipboard
 - Dark mode and a responsive layout for mobile and web
 
-In a shared household, the owner also invites people with a link. The app refreshes when it opens, when it comes back to the foreground, every minute, and with the refresh button.
+- A recovery code to set a new password. Cash sends no emails, so the code is shown once, when the account is created.
+
+In a shared household:
+
+- The owner invites people with a link, can remove them, and can create a recovery code for someone who lost theirs. Anyone else can leave. Their movements stay.
+- Movements can be recorded without a connection. The app opens with the last data it saw and sends the movements when the connection returns, each one once.
+- Data that was kept on a device can be copied to a new, empty household.
+
+ The app refreshes when it opens, when it comes back to the foreground, every minute, and with the refresh button.
 
 ### .NET API
 
 | Area | Endpoints | What they do |
 |---|---|---|
-| Auth | `POST /api/auth/register`, `POST /api/auth/login` | Create a household or join one with an invitation, and issue JWTs |
+| Auth | `POST /api/auth/register`, `/login` and `/reset-password`, `POST /api/account/recovery-code` | Create a household or join one with an invitation, issue JWTs, and recover a password with a code |
 | Dashboard | `GET /api/dashboard` | Balance, monthly totals, spending by member, budgets, recent transactions |
 | Transactions | `GET` and `POST /api/transactions`, `GET /api/transactions/recent`, `DELETE /api/transactions/{id}` | List a month or the last 500, record a movement, or delete it and restore the balance |
 | Catalogs | `GET /api/catalogs`, `POST`, `PUT` and `DELETE` under `/api/catalogs/accounts`, `POST` and `DELETE` under `/api/catalogs/categories`, `POST /api/catalogs/accounts/transfer` | Manage accounts and categories, and transfer between accounts |
 | Planning | `/api/bills`, `/api/installments`, `/api/goals` | Recurring bills, card installments and savings goals. `POST .../pay` records the expense. |
 | Household | `GET /api/family`, `POST` and `DELETE` under `/api/family/invitations` | Members and invitations. Only the owner can invite. |
+| Membership | `DELETE /api/family/members/{id}`, `POST /api/family/members/{id}/recovery-code`, `POST /api/family/join` | Remove a person or leave, help someone recover their password, and join with an existing account |
+| Import | `POST /api/import` | Copy the data of one device into an empty household |
 | Reports | `GET /api/reports/export-csv` | Export recent transactions |
 | Health | `GET /health` | Tells the host that the API and its database respond |
 
@@ -64,13 +74,12 @@ In a shared household, the owner also invites people with a link. The app refres
 | Area | Status |
 |---|---|
 | Hosting | There is no public API yet. |
-| Connection | A shared household needs an internet connection. There is no offline mode. |
-| Existing local data | It stays on the device. Nothing moves it to a shared household. |
+| Connection | Only income, expenses and transfers can be recorded without a connection. Other changes need it. |
 | Invoice reading | XML is parsed from pasted text. There is no OCR or camera capture. |
 | Invitations | The owner sends the link themselves. Cash sends no emails. Invitations expire after 7 days and only work for the invited email. |
-| Members | Up to 7 people per household. A person who joined cannot be removed yet. |
-| Authentication | No password recovery. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
-| Android | CI builds the APK, but it has not been tested on a phone. |
+| Members | Up to 7 people per household. The household cannot change owner. A person with data in their own household cannot join another one. |
+| Authentication | Without the recovery code, and without a household owner who can create another, a forgotten password cannot be changed. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
+| Android | CI runs the app on an emulator. It has not been tested on a real phone. |
 | Tests | CI runs the API and app tests on each pull request. There is no coverage report yet ([#2](https://github.com/crisricky7/Cash/issues/2)). |
 
 ## Screenshots
@@ -177,13 +186,11 @@ Docker Compose only starts PostgreSQL. The API runs on your machine at `http://l
 
 ### Flutter app
 
-The platform folders are not committed, so generate them first. `flutter create` can change existing files, so restore those afterwards. CI follows the same steps.
+The platform folders are not committed, so generate them first. CI uses the same script.
 
 ```bash
 cd mobile/cash_app
-flutter create . --platforms=android,ios,web --project-name cash_app
-git checkout -- lib/main.dart pubspec.yaml
-flutter pub get
+tool/create_platforms.sh
 flutter run -d chrome                                                      # Local mode
 flutter run -d chrome --dart-define=CASH_API_URL=http://localhost:5000     # Shared household
 ```
@@ -196,6 +203,9 @@ cd mobile/cash_app && flutter test
 
 # Also runs two people sharing a household against a running API
 CASH_TEST_API=http://localhost:5000 flutter test
+
+# The whole app on a connected device or emulator
+flutter test integration_test --dart-define=CASH_API_URL=http://10.0.2.2:5000
 ```
 
 ## Deployment
@@ -231,9 +241,14 @@ Cash/
 │   │   ├── main.dart          # Screens
 │   │   ├── household_actions.dart  # What a person can do, local or shared
 │   │   ├── api_client.dart    # HTTP client and build configuration
+│   │   ├── offline.dart       # Last known data and movements waiting to be sent
+│   │   ├── account_dialogs.dart  # Recovery codes, members and data import
 │   │   ├── money.dart         # Amounts, movements, CSV, free text and SRI invoices
 │   │   ├── models.dart, providers.dart, storage.dart
 │   ├── test/                  # Flutter tests
+│   ├── integration_test/      # A full session on a device
+│   ├── tool/                  # Platform folders and Android test scripts
+│   ├── web_offline/           # Service worker that opens the web app without a connection
 │   └── pubspec.yaml
 ├── .env.example               # Environment variable template
 ├── docker-compose.yml         # Local PostgreSQL
@@ -259,10 +274,10 @@ Unchecked items are planned.
 
 ### Mid-term
 
-- [ ] Password recovery, and removing a person from a household
+- [x] Password recovery, and removing a person from a household
 - [x] Connect the Flutter app to the API
 - [x] Add EF Core migrations, and persist installments, goals and recurring bills
-- [ ] Offline support: a local cache that syncs with the API
+- [x] Offline support: a local cache and movements that sync with the API
 - [ ] Internationalization in English and Spanish
 - [ ] Accessibility: screen reader labels, contrast and text scaling
 - [ ] Performance: paginated transaction lists and database-side aggregation
