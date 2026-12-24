@@ -15,4 +15,5 @@ if ! grep -q android.permission.INTERNET "$manifest"; then
   sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$manifest"
 fi
 grep -q android.permission.INTERNET "$manifest"
+python3 android_lock/install.py
 flutter pub get

@@ -12,6 +12,10 @@ public record ImportedCategory(string? Name, TransactionType Type, decimal Month
 public record ImportedMovement(string? Description, decimal Amount, TransactionType Type, string? Category, string? Account, string? DestinationAccount, string? MemberName, DateTimeOffset Date, string? BillId, string? InstallmentId);
 public record ImportedBill(string Id, string? Name, string? Category, decimal Amount, int DueDay);
 public record ImportedInstallment(string Id, string? CardName, string? Description, decimal TotalAmount, int TotalInstallments, int PaidInstallments, decimal PaidAmount, int CutOffDay, int DueDay);
+public record ImportedChore(string Id, string? Title, int Minutes, ChoreRepeat Repeat, DateTimeOffset CreatedAt);
+public record ImportedCompletion(string ChoreId, string? Title, int Minutes, DateOnly Period, ChoreStatus Status, DateTimeOffset CreatedAt);
+public record ImportedScreenTime(int Minutes, string? Description, DateTimeOffset Date);
+public record ImportedChild(string? Name, DateTimeOffset? TimerStartedAt, IReadOnlyList<ImportedChore> Chores, IReadOnlyList<ImportedCompletion> Completions, IReadOnlyList<ImportedScreenTime> History);
 public record ImportedGoal(string? Title, decimal TargetAmount, decimal CurrentAmount, DateTimeOffset TargetDate);
 
 /// <summary>
@@ -20,7 +24,8 @@ public record ImportedGoal(string? Title, decimal TargetAmount, decimal CurrentA
 /// </summary>
 public record ImportCommand(
     IReadOnlyList<ImportedAccount> Accounts, IReadOnlyList<ImportedCategory> Categories, IReadOnlyList<ImportedMovement> Movements,
-    IReadOnlyList<ImportedBill> Bills, IReadOnlyList<ImportedInstallment> Installments, IReadOnlyList<ImportedGoal> Goals) : IRequest;
+    IReadOnlyList<ImportedBill> Bills, IReadOnlyList<ImportedInstallment> Installments, IReadOnlyList<ImportedGoal> Goals,
+    IReadOnlyList<ImportedChild>? Children = null) : IRequest;
 
 public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUser, HouseholdCalendar calendar) : IRequestHandler<ImportCommand>
 {
@@ -88,9 +93,39 @@ public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUs
             if (paidMonths.Add((bill.Id, day.Year, day.Month)))
                 await unitOfWork.BillPayments.AddAsync(new BillPayment { RecurringBillId = bill.Id, Year = day.Year, Month = day.Month, TransactionId = movement.Id }, ct);
         }
+        foreach (var c in request.Children ?? []) await AddChildAsync(c, ct);
         await unitOfWork.SaveChangesAsync(ct);
         return true;
     }, ct);
+
+    private async Task AddChildAsync(ImportedChild imported, CancellationToken ct)
+    {
+        if (imported is not { Chores: not null, Completions: not null, History: not null }) throw new InvalidRequestException("Faltan datos para completar la copia.");
+        var child = new Child
+        {
+            Name = Text(imported.Name, "Hijo/a"), BalanceMinutes = imported.History.Sum(h => h.Minutes), TimerStartedAt = imported.TimerStartedAt?.UtcDateTime
+        };
+        if (child.BalanceMinutes < 0) throw new InvalidRequestException($"Los minutos de {child.Name} no son válidos.");
+        await unitOfWork.Children.AddAsync(child, ct);
+        var chores = new Dictionary<string, Chore>();
+        foreach (var c in imported.Chores)
+        {
+            var chore = new Chore { ChildId = child.Id, Title = Text(c.Title, "Tarea"), Minutes = ChoreMinutes(c.Minutes), Repeat = c.Repeat, CreatedAt = c.CreatedAt.UtcDateTime };
+            chores[c.Id] = chore;
+            await unitOfWork.Chores.AddAsync(chore, ct);
+        }
+        foreach (var c in imported.Completions)
+            if (chores.TryGetValue(c.ChoreId, out var chore))
+                await unitOfWork.ChoreCompletions.AddAsync(new ChoreCompletion
+                {
+                    ChildId = child.Id, ChoreId = chore.Id, Title = Text(c.Title, chore.Title), Minutes = ChoreMinutes(c.Minutes), Period = c.Period, Status = c.Status, CreatedAt = c.CreatedAt.UtcDateTime
+                }, ct);
+        foreach (var h in imported.History)
+            await unitOfWork.ScreenTime.AddAsync(new ScreenTimeEntry { ChildId = child.Id, Minutes = h.Minutes, Description = Text(h.Description, "Minutos"), Date = h.Date.UtcDateTime }, ct);
+    }
+
+    private static int ChoreMinutes(int minutes) => minutes is >= 1 and <= Chores.ScreenTime.MaxChoreMinutes
+        ? minutes : throw new InvalidRequestException("Los minutos de una tarea no son válidos.");
 
     private async Task<Dictionary<string, Account>> ReplaceAccountsAsync(ImportCommand request, Guid householdId, CancellationToken ct)
     {

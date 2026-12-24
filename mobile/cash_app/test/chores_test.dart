@@ -1,0 +1,271 @@
+import 'package:cash_app/chores.dart';
+import 'package:cash_app/chores_view.dart';
+import 'package:cash_app/main.dart';
+import 'package:cash_app/models.dart';
+import 'package:cash_app/providers.dart';
+import 'package:cash_app/storage.dart';
+import 'package:cash_app/api_client.dart';
+import 'package:cash_app/device_lock.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _email = 'alex@example.com';
+
+/// Answers once and accepts changes, but later reads can fail.
+class _ChildApi extends ApiClient {
+  bool answers = true;
+  bool stopped = false;
+  _ChildApi() : super(baseUrl: '');
+  @override
+  Future<dynamic> get(String path) async => answers
+      ? {'id': '1', 'name': 'Emma', 'balanceMinutes': 10, 'secondsLeft': 599, 'hasLinkedDevice': true, 'chores': [], 'requests': [], 'history': []}
+      : throw const CashActionException('No connection', noConnection: true);
+  @override
+  Future<dynamic> post(String path, Map<String, dynamic> body) async => stopped = path.endsWith('stop');
+}
+
+void main() {
+  // A Wednesday.
+  late DateTime now;
+  late LocalChores store;
+  ChildProfile child() => store.profiles().single;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    globalPrefs = await SharedPreferences.getInstance();
+    now = DateTime(2026, 1, 7, 15);
+    store = LocalChores(_email, clock: () => now);
+    await store.addChild('Emma');
+  });
+
+  Future<Chore> addChore(int minutes, ChoreRepeat repeat) async {
+    await store.addChore([child().id], 'Ordenar', minutes, repeat);
+    return child().chores.last;
+  }
+
+  final fails = throwsA(isA<CashActionException>());
+
+  test('minutes count once, after an adult approves', () async {
+    final chore = await addChore(30, ChoreRepeat.daily);
+    await store.complete(chore.id, byChild: true);
+    expect((child().balanceMinutes, child().chores.single.status), (0, ChoreStatus.pending));
+    await expectLater(store.complete(chore.id, byChild: true), fails);
+
+    final request = child().requests.single;
+    await store.review(request.id, approve: true);
+    await expectLater(store.review(request.id, approve: true), fails);
+    expect((child().balanceMinutes, child().chores.single.status), (30, ChoreStatus.approved));
+  });
+
+  test('a rejected chore can be done again', () async {
+    final chore = await addChore(20, ChoreRepeat.once);
+    await store.complete(chore.id, byChild: true);
+    await store.review(child().requests.single.id, approve: false);
+    expect(child().chores.single.status, ChoreStatus.rejected);
+    await store.complete(chore.id, byChild: false);
+    expect((child().balanceMinutes, child().chores.single.status), (20, ChoreStatus.approved));
+  });
+
+  test('chores start again each day or each Monday, and a single one leaves the list', () async {
+    for (final repeat in ChoreRepeat.values) {
+      await store.complete((await addChore(5, repeat)).id, byChild: false);
+    }
+    List<(ChoreRepeat, bool)> shown() =>
+        [for (final c in child().chores) (c.repeat, c.canBeDone)];
+
+    now = DateTime(2026, 1, 11, 23);
+    expect(shown(), [(ChoreRepeat.daily, true), (ChoreRepeat.weekly, false)]);
+    now = DateTime(2026, 1, 12);
+    expect(shown(), [(ChoreRepeat.daily, true), (ChoreRepeat.weekly, true)]);
+    expect(child().balanceMinutes, 15);
+  });
+
+  test('using time spends started minutes and never more than there are', () async {
+    final id = child().id;
+    await expectLater(store.startTimer(id), fails);
+    await store.adjust(id, 30, '');
+    await expectLater(store.adjust(id, -31, ''), fails);
+
+    await store.startTimer(id);
+    now = now.add(const Duration(minutes: 10, seconds: 1));
+    expect(child().available(now), const Duration(minutes: 19, seconds: 59));
+    await store.stopTimer(id);
+    expect(child().balanceMinutes, 19);
+
+    await store.startTimer(id);
+    now = now.add(const Duration(hours: 3));
+    expect((child().balanceMinutes, child().isUsingTime(now)), (0, false));
+    await store.adjust(id, 5, 'Premio');
+    expect((child().balanceMinutes, child().timerEndsAt), (5, null));
+  });
+
+  test('labels', () {
+    expect([0, 45, 60, 95].map(minutesLabel), ['0 min', '45 min', '1 h', '1 h 35 min']);
+    expect(countdownLabel(const Duration(seconds: 65)), '01:05');
+    expect(countdownLabel(const Duration(hours: 1, seconds: 1)), '1:00:01');
+  });
+
+  testWidgets('a parent creates a chore, hands over the device, and approves', (tester) async {
+    tester.view.physicalSize = const Size(500, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late final RegisteredUser user;
+    await tester.runAsync(() async {
+      user = RegisteredUser(id: '1', fullName: 'Alex', email: _email, role: 'Titular', passwordHash: await PasswordHasher.hash('demo-pass'));
+      await CashStorageEngine.saveRegisteredUsers([user]);
+      await LocalChores(_email).deleteChild(child().id);
+    });
+    await tester.pumpWidget(const ProviderScope(child: CashApp()));
+    final container = ProviderScope.containerOf(tester.element(find.byType(CashApp)));
+    container.read(authSessionProvider.notifier).state = user;
+    await tester.pump();
+    await tester.tap(find.text('Tareas'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Agregar hijo/a'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Emma');
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Nueva tarea'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Tarea'), 'Leer');
+    await tester.enterText(find.widgetWithText(TextField, 'Minutos que gana'), '25');
+    await tester.tap(find.text('Guardar tarea'));
+    await tester.pumpAndSettle();
+    expect(find.text('25 min • Cada día'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Opciones de Emma'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pasarle este dispositivo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChildHome), findsOneWidget);
+    expect(ChildDevice.load()?.name, 'Emma', reason: 'closing the app must not open the account');
+    await tester.tap(find.text('Ya la hice'));
+    await tester.pumpAndSettle();
+    expect(find.text('Esperando que la aprueben'), findsOneWidget);
+
+    Future<void> leaveWith(String password) async {
+      await tester.enterText(find.byType(TextField), password);
+      await tester.runAsync(() async {
+        await tester.tap(find.widgetWithText(FilledButton, 'Volver'));
+        await Future<void>.delayed(const Duration(seconds: 3));
+      });
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byTooltip('Para la persona adulta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Volver a la cuenta de la persona adulta'));
+    await tester.pumpAndSettle();
+    await leaveWith('wrong');
+    expect(find.text('La contraseña no es correcta.'), findsOneWidget);
+    await leaveWith('demo-pass');
+    expect(find.byType(ChildHome), findsNothing);
+
+    await tester.tap(find.text('Aprobar'));
+    await tester.pumpAndSettle();
+    expect(find.text('25 min disponibles'), findsOneWidget);
+    expect(find.text('Por aprobar (1)'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('without an answer from the server the PIN is still needed and stopping still locks', (tester) async {
+    final calls = <String, dynamic>{};
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('cash/device_lock'), (call) async {
+      calls[call.method] = call.arguments;
+      return call.method == 'status' ? {'configured': true, 'permission': true, 'allowed': <String>[]} : null;
+    });
+    const device = ChildDevice('1', 'Emma', token: 'token');
+    final api = _ChildApi();
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    Future<void> open() async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [childDeviceActionsProvider.overrideWith((ref, d) => ChildDeviceActions(d, api: api))],
+        child: const MaterialApp(home: ChildHome(device: device)),
+      ));
+      await settle();
+    }
+
+    await open();
+    expect(calls['setEndsAt']['millis'], greaterThan(0));
+    api.answers = false;
+    await tester.tap(find.text('Parar y guardar lo que queda'));
+    await settle();
+    expect(api.stopped, isTrue);
+    expect(calls['setEndsAt']['millis'], 0);
+    expect(find.text('9 min'), findsOneWidget);
+    // Starting also works without the answer that follows.
+    await tester.tap(find.text('Usar mi tiempo'));
+    await settle();
+    expect(calls['setEndsAt']['millis'], greaterThan(0));
+    expect(calls['setEndsAt']['token'], 'token');
+    expect(find.text('Parar y guardar lo que queda'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await open();
+    await tester.tap(find.byTooltip('Para la persona adulta'));
+    await settle();
+    await tester.tap(find.text('Desvincular este dispositivo'));
+    await settle();
+    expect(find.text('PIN de la persona adulta'), findsOneWidget);
+    expect(calls.containsKey('turnOff'), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('the device lock follows the minutes and needs the PIN', (tester) async {
+    final calls = <String, dynamic>{};
+    var configured = true;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('cash/device_lock'), (call) async {
+      calls[call.method] = call.arguments;
+      return switch (call.method) {
+        'status' => {'configured': configured, 'permission': true, 'allowed': <String>[]},
+        'checkPin' => call.arguments['pin'] == '2468' ? null : 'El PIN no es correcto.',
+        'turnOff' => configured = false,
+        'apps' => <Map>[],
+        _ => null,
+      };
+    });
+    final real = LocalChores(_email);
+    final id = real.profiles().single.id;
+    await real.adjust(id, 10, '');
+    final device = ChildDevice(id, 'Emma', email: _email);
+    await tester.pumpWidget(ProviderScope(child: MaterialApp(home: ChildHome(device: device))));
+    await tester.pump();
+    expect(DeviceLock.isSupported, isTrue);
+    expect(calls['setEndsAt']['millis'], 0);
+
+    await tester.tap(find.text('Usar mi tiempo'));
+    await tester.pump();
+    await tester.pump();
+    final left = DateTime.fromMillisecondsSinceEpoch(calls['setEndsAt']['millis']).difference(DateTime.now());
+    expect(left.inSeconds, inInclusiveRange(590, 600));
+
+    await tester.tap(find.byTooltip('Para la persona adulta'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Volver a la cuenta de la persona adulta'));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(find.byType(TextField), '0000');
+    await tester.tap(find.text('Continuar'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('El PIN no es correcto.'), findsOneWidget);
+    expect(calls.containsKey('turnOff'), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+}

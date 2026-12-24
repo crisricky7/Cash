@@ -1,0 +1,196 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Cash.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cash.Api.Tests;
+
+/// <summary>Chores that earn screen time, and the limited access of a child's device.</summary>
+[Collection(CashApiCollection.Name)]
+public sealed class ChoresTests(CashApiFixture api)
+{
+    [Fact]
+    public async Task A_chore_gives_its_minutes_once_an_adult_approves_it()
+    {
+        var parent = await api.RegisterAsync("Demo");
+        var id = await AddChildAsync(parent, "Emma");
+        var chore = await AddChoreAsync(parent, id, 30, repeat: 1);
+        var device = await LinkAsync(parent, id);
+
+        await OkAsync(device.PostAsync($"/api/child/chores/{chore}/done", null));
+        Assert.Equal(HttpStatusCode.Conflict, (await device.PostAsync($"/api/child/chores/{chore}/done", null)).StatusCode);
+        var waiting = await ChildAsync(parent, id);
+        Assert.Equal((0, 0), (waiting.GetProperty("balanceMinutes").GetInt32(), Status(waiting)));
+
+        var request = waiting.GetProperty("requests")[0].GetProperty("id").GetGuid();
+        var answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => parent.PostAsync($"/api/chore-requests/{request}/approve", null)));
+
+        Assert.Equal(1, answers.Count(a => a.IsSuccessStatusCode));
+        var approved = await device.GetFromJsonAsync<JsonElement>("/api/child");
+        Assert.Equal((30, 1), (approved.GetProperty("balanceMinutes").GetInt32(), Status(approved)));
+        Assert.Equal(1, approved.GetProperty("history").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_rejected_chore_can_be_done_again_and_an_adult_can_mark_it_directly()
+    {
+        var parent = await api.RegisterAsync("Demo");
+        var id = await AddChildAsync(parent, "Emma");
+        var chore = await AddChoreAsync(parent, id, 20);
+        var device = await LinkAsync(parent, id);
+
+        await OkAsync(device.PostAsync($"/api/child/chores/{chore}/done", null));
+        var request = (await ChildAsync(parent, id)).GetProperty("requests")[0].GetProperty("id").GetGuid();
+        await OkAsync(parent.PostAsync($"/api/chore-requests/{request}/reject", null));
+        Assert.Equal(HttpStatusCode.Conflict, (await parent.PostAsync($"/api/chore-requests/{request}/approve", null)).StatusCode);
+        Assert.Equal(2, Status(await ChildAsync(parent, id)));
+
+        await OkAsync(parent.PostAsync($"/api/chores/{chore}/done", null));
+        var child = await ChildAsync(parent, id);
+        Assert.Equal((20, 1), (child.GetProperty("balanceMinutes").GetInt32(), Status(child)));
+    }
+
+    [Fact]
+    public async Task Using_screen_time_spends_minutes_and_never_goes_below_zero()
+    {
+        var parent = await api.RegisterAsync("Demo");
+        var id = await AddChildAsync(parent, "Emma");
+        var device = await LinkAsync(parent, id);
+        Assert.Equal(HttpStatusCode.Conflict, (await device.PostAsync("/api/child/timer/start", null)).StatusCode);
+        await OkAsync(parent.PostAsJsonAsync($"/api/children/{id}/minutes", new { minutes = 30 }));
+        Assert.Equal(HttpStatusCode.Conflict, (await parent.PostAsJsonAsync($"/api/children/{id}/minutes", new { minutes = -31 })).StatusCode);
+
+        await OkAsync(device.PostAsync("/api/child/timer/start", null));
+        await OkAsync(device.PostAsync("/api/child/timer/start", null));
+        Assert.InRange((await ChildAsync(parent, id)).GetProperty("secondsLeft").GetInt32(), 1700, 1800);
+        await RewindTimerAsync(id, TimeSpan.FromSeconds(610));
+        await OkAsync(device.PostAsync("/api/child/timer/stop", null));
+        Assert.Equal(19, (await ChildAsync(parent, id)).GetProperty("balanceMinutes").GetInt32());
+
+        // Runs out while nobody is looking. Minutes given afterwards are not consumed.
+        await OkAsync(device.PostAsync("/api/child/timer/start", null));
+        await RewindTimerAsync(id, TimeSpan.FromHours(3));
+        await OkAsync(parent.PostAsJsonAsync($"/api/children/{id}/minutes", new { minutes = 5, reason = "Premio" }));
+        var child = await ChildAsync(parent, id);
+        Assert.Equal(5, child.GetProperty("balanceMinutes").GetInt32());
+        Assert.Equal(JsonValueKind.Null, child.GetProperty("secondsLeft").ValueKind);
+        Assert.Equal(5, child.GetProperty("history").EnumerateArray().Sum(h => h.GetProperty("minutes").GetInt32()));
+    }
+
+    [Fact]
+    public async Task A_childs_device_only_reaches_its_own_chores()
+    {
+        var parent = await api.RegisterAsync("Demo");
+        var emma = await AddChildAsync(parent, "Emma");
+        var leo = await AddChildAsync(parent, "Leo");
+        var leosChore = await AddChoreAsync(parent, leo, 10);
+        var device = await LinkAsync(parent, emma);
+
+        foreach (var path in new[] { "dashboard", "catalogs", "transactions", "transactions/recent", "bills", "installments", "goals", "family", "children", "reports/export-csv" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await device.GetAsync($"/api/{path}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await device.PostAsJsonAsync($"/api/children/{emma}/minutes", new { minutes = 60 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await device.PostAsync($"/api/chores/{leosChore}/done", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await device.PostAsync($"/api/child/chores/{leosChore}/done", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await parent.GetAsync("/api/child")).StatusCode);
+
+        // Another household sees and changes nothing.
+        var stranger = await api.RegisterAsync("Stranger");
+        Assert.Equal(0, (await stranger.GetFromJsonAsync<JsonElement>("/api/children")).GetArrayLength());
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PostAsJsonAsync($"/api/children/{emma}/minutes", new { minutes = 60 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PostAsync($"/api/children/{emma}/link-code", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PostAsync($"/api/chores/{leosChore}/done", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PostAsJsonAsync("/api/chores", new { childIds = new[] { emma }, title = "X", minutes = 5 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_link_code_works_once_and_an_adult_can_close_the_device()
+    {
+        var parent = await api.RegisterAsync("Demo");
+        var id = await AddChildAsync(parent, "Emma");
+        var code = await CodeAsync(parent, id);
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => api.Anonymous.PostAsJsonAsync("/api/auth/child", new { code })));
+        var session = Assert.Single(attempts, a => a.IsSuccessStatusCode);
+        var device = api.ClientFor((await session.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!);
+        await OkAsync(device.GetAsync("/api/child"));
+
+        var unused = await CodeAsync(parent, id);
+        await OkAsync(parent.DeleteAsync($"/api/children/{id}/devices"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await device.GetAsync("/api/child")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await api.Anonymous.PostAsJsonAsync("/api/auth/child", new { code = unused })).StatusCode);
+
+        var expired = await CodeAsync(parent, id);
+        await InDatabaseAsync(db => db.Children.IgnoreQueryFilters().Where(c => c.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.LinkCodeExpiresAt, DateTime.UtcNow.AddSeconds(-1))));
+        Assert.Equal(HttpStatusCode.BadRequest, (await api.Anonymous.PostAsJsonAsync("/api/auth/child", new { code = expired })).StatusCode);
+
+        var last = await LinkAsync(parent, id);
+        await OkAsync(parent.DeleteAsync($"/api/children/{id}"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await last.GetAsync("/api/child")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Chores_from_a_device_arrive_with_their_minutes()
+    {
+        var parent = await api.RegisterAsync("Demo");
+        var now = DateTime.UtcNow;
+        object Data(int used) => new
+        {
+            accounts = Array.Empty<object>(), categories = Array.Empty<object>(), movements = Array.Empty<object>(), bills = Array.Empty<object>(), installments = Array.Empty<object>(), goals = Array.Empty<object>(),
+            children = new[]
+            {
+                new
+                {
+                    name = "Emma",
+                    chores = new[] { new { id = "c1", title = "Leer", minutes = 15, repeat = 0, createdAt = now } },
+                    completions = new[] { new { choreId = "c1", title = "Leer", minutes = 15, period = "2000-01-01", status = 0, createdAt = now } },
+                    history = new[] { new { minutes = 40, description = "Premio", date = now }, new { minutes = -used, description = "Tiempo de uso", date = now } }
+                }
+            }
+        };
+        Assert.Equal(HttpStatusCode.BadRequest, (await parent.PostAsJsonAsync("/api/import", Data(used: 50))).StatusCode);
+
+        await OkAsync(parent.PostAsJsonAsync("/api/import", Data(used: 10)));
+
+        var child = (await parent.GetFromJsonAsync<JsonElement>("/api/children"))[0];
+        Assert.Equal((30, 0), (child.GetProperty("balanceMinutes").GetInt32(), Status(child)));
+        Assert.Equal(1, child.GetProperty("requests").GetArrayLength());
+        Assert.Equal(HttpStatusCode.Conflict, (await parent.PostAsJsonAsync("/api/import", Data(used: 10))).StatusCode);
+    }
+
+    private static int? Status(JsonElement child) =>
+        child.GetProperty("chores")[0].GetProperty("status") is { ValueKind: JsonValueKind.Number } status ? status.GetInt32() : null;
+
+    private static async Task<HttpResponseMessage> OkAsync(Task<HttpResponseMessage> request) => (await request).EnsureSuccessStatusCode();
+
+    private static async Task<Guid> AddChildAsync(HttpClient parent, string name) =>
+        (await (await OkAsync(parent.PostAsJsonAsync("/api/children", new { name }))).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+    private static async Task<JsonElement> ChildAsync(HttpClient parent, Guid id) =>
+        (await parent.GetFromJsonAsync<JsonElement>("/api/children")).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == id);
+
+    private static async Task<Guid> AddChoreAsync(HttpClient parent, Guid childId, int minutes, int repeat = 0)
+    {
+        await OkAsync(parent.PostAsJsonAsync("/api/chores", new { childIds = new[] { childId }, title = "Ordenar", minutes, repeat }));
+        return (await ChildAsync(parent, childId)).GetProperty("chores")[0].GetProperty("id").GetGuid();
+    }
+
+    private static async Task<string> CodeAsync(HttpClient parent, Guid childId) =>
+        (await (await OkAsync(parent.PostAsync($"/api/children/{childId}/link-code", null))).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+
+    private async Task<HttpClient> LinkAsync(HttpClient parent, Guid childId)
+    {
+        var response = await OkAsync(api.Anonymous.PostAsJsonAsync("/api/auth/child", new { code = (await CodeAsync(parent, childId)).ToLowerInvariant() }));
+        return api.ClientFor((await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!);
+    }
+
+    private Task RewindTimerAsync(Guid childId, TimeSpan time) => InDatabaseAsync(db => db.Children.IgnoreQueryFilters().Where(c => c.Id == childId)
+        .ExecuteUpdateAsync(s => s.SetProperty(c => c.TimerStartedAt, c => c.TimerStartedAt - time)));
+
+    private async Task InDatabaseAsync(Func<CashDbContext, Task> change)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        await change(scope.ServiceProvider.GetRequiredService<CashDbContext>());
+    }
+}

@@ -52,6 +52,7 @@ jobs:
           docker build -t cash-api backend
           docker run -d --name cash-api --network host \
             -e Jwt__Secret="$(openssl rand -hex 32)" \
+            -e RateLimit__AuthPerMinute=1000 \
             -e ConnectionStrings__DefaultConnection="Host=localhost;Database=cash_db;Username=postgres;Password=ci-only" \
             cash-api
           curl --retry 30 --retry-delay 1 --retry-all-errors -fsS http://localhost:8080/health || { docker logs cash-api; exit 1; }
