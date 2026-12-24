@@ -25,6 +25,8 @@ public interface IAccountRepository : IRepository<Account>
 
 public interface ITransactionRepository : IRepository<Transaction>
 {
+    /// <summary>Loads a movement and blocks other changes to it until the transaction ends.</summary>
+    Task<Transaction?> LockAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Transaction>> GetRecentWithDetailsAsync(int count, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Transaction>> GetBetweenAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken = default);
 }

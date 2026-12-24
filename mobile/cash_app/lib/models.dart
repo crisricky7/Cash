@@ -183,10 +183,12 @@ class TxItem {
   final String accountName;
   final String? destinationAccountName;
   final String memberName;
+  final String? memberId; // Solo en un hogar compartido, donde dos personas pueden llamarse igual
   final DateTime date;
   final String? billId; // Pago fijo que cubre este movimiento
   final String? installmentId; // Diferido cuya cuota paga este movimiento
   final bool isPending; // Anotado aquí, todavía no llega al servidor
+  final bool isExtra; // No está en lo último que respondió el servidor, aunque ya lo tenga
   final String? sendError; // Por qué el servidor no lo aceptó
 
   TxItem({
@@ -198,25 +200,34 @@ class TxItem {
     required this.accountName,
     this.destinationAccountName,
     required this.memberName,
+    this.memberId,
     DateTime? date,
     this.billId,
     this.installmentId,
     this.isPending = false,
+    this.isExtra = false,
     this.sendError,
   }) : date = date ?? DateTime.now();
 
   TxItem withId(String id) => copyWith(id: id);
 
-  TxItem copyWith({String? id, String? accountName, String? destinationAccountName}) => TxItem(
+  TxItem copyWith(
+          {String? id,
+          String? memberId,
+          String? categoryName,
+          String? accountName,
+          String? destinationAccountName}) =>
+      TxItem(
         id: id ?? this.id,
         description: description,
         amount: amount,
         type: type,
-        categoryName: categoryName,
+        categoryName: categoryName ?? this.categoryName,
         accountName: accountName ?? this.accountName,
         destinationAccountName:
             destinationAccountName ?? this.destinationAccountName,
         memberName: memberName,
+        memberId: memberId ?? this.memberId,
         date: date,
         billId: billId,
         installmentId: installmentId,
@@ -231,6 +242,7 @@ class TxItem {
         'accountName': accountName,
         'destinationAccountName': destinationAccountName,
         'memberName': memberName,
+        'memberId': memberId,
         'date': date.toIso8601String(),
         'billId': billId,
         'installmentId': installmentId,
@@ -245,6 +257,7 @@ class TxItem {
         accountName: j['accountName'] ?? '',
         destinationAccountName: j['destinationAccountName'],
         memberName: j['memberName'] ?? '',
+        memberId: j['memberId'],
         date: DateTime.tryParse(j['date'] ?? '') ?? DateTime.now(),
         billId: j['billId'],
         installmentId: j['installmentId'],
@@ -341,12 +354,28 @@ class SavingsGoalModel {
     required this.deadline,
   });
 
-  SavingsGoalModel copyWith({double? currentAmount}) => SavingsGoalModel(
+  double get missing => (targetAmount - currentAmount).clamp(0.0, targetAmount);
+
+  /// Cuánto ahorrar cada mes, contando este, para llegar a la fecha. Null si ya se cumplió o la fecha no sirve.
+  double? monthlyNeeded(DateTime today) {
+    final date = DateFormat('dd/MM/yyyy').tryParse(deadline);
+    if (date == null || missing <= 0) return null;
+    if (date.isBefore(DateTime(today.year, today.month, today.day))) return null;
+    final months = (date.year - today.year) * 12 + date.month - today.month + 1;
+    return (missing / months * 100).ceil() / 100;
+  }
+
+  SavingsGoalModel copyWith(
+          {String? title,
+          double? targetAmount,
+          double? currentAmount,
+          String? deadline}) =>
+      SavingsGoalModel(
         id: id,
-        title: title,
-        targetAmount: targetAmount,
+        title: title ?? this.title,
+        targetAmount: targetAmount ?? this.targetAmount,
         currentAmount: currentAmount ?? this.currentAmount,
-        deadline: deadline,
+        deadline: deadline ?? this.deadline,
       );
 
   Map<String, dynamic> toJson() => {
@@ -386,6 +415,17 @@ class RecurringBillModel {
   static String monthKey(DateTime date) => DateFormat('yyyy-MM').format(date);
 
   bool isPaidIn(DateTime date) => paidMonth == monthKey(date);
+
+  RecurringBillModel copyWith(
+          {String? title, String? category, double? amount, int? dueDay}) =>
+      RecurringBillModel(
+        id: id,
+        title: title ?? this.title,
+        category: category ?? this.category,
+        amount: amount ?? this.amount,
+        dueDay: dueDay ?? this.dueDay,
+        paidMonth: paidMonth,
+      );
 
   RecurringBillModel withPaidMonth(String? month) => RecurringBillModel(
         id: id,

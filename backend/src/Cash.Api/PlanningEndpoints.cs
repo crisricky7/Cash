@@ -37,6 +37,18 @@ public static class PlanningEndpoints
             return Results.Created($"/api/bills/{bill.Id}", new BillResponse(bill.Id, bill.Name, bill.CategoryId, bill.Amount, bill.DueDayOfMonth, false));
         });
 
+        bills.MapPut("/{id:guid}", async (Guid id, CreateBillRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        {
+            Ledger.RequireValidAmount(req.Amount);
+            RequireDay(req.DueDayOfMonth);
+            var bill = await uow.Bills.GetByIdAsync(id, ct);
+            if (bill is null) return Results.NotFound();
+            await RequireExpenseCategoryAsync(uow, req.CategoryId, ct);
+            (bill.Name, bill.CategoryId, bill.Amount, bill.DueDayOfMonth) = (RequireText(req.Name), req.CategoryId, req.Amount, req.DueDayOfMonth);
+            await uow.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
+
         bills.MapPost("/{id:guid}/pay", async (Guid id, PayBillRequest req, ISender sender, CancellationToken ct) =>
             Results.Ok(new { transactionId = await sender.Send(new PayBillCommand(id, req.AccountId, req.Amount, req.CategoryId), ct) }));
 
@@ -102,6 +114,21 @@ public static class PlanningEndpoints
             return Results.Created($"/api/goals/{goal.Id}", GoalResponse.From(goal));
         });
 
+        // The saved amount is only replaced when it is sent, so editing never undoes a contribution someone else just made.
+        goals.MapPut("/{id:guid}", async (Guid id, UpdateGoalRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        {
+            Ledger.RequireValidAmount(req.TargetAmount);
+            if (req.CurrentAmount is { } saved && saved != 0) Ledger.RequireValidAmount(saved);
+            var goal = await uow.Goals.GetByIdAsync(id, ct);
+            if (goal is null) return Results.NotFound();
+            goal.Title = RequireText(req.Title);
+            goal.TargetAmount = req.TargetAmount;
+            goal.TargetDate = req.TargetDate.UtcDateTime;
+            if (req.CurrentAmount is { } current) goal.CurrentAmount = current;
+            await uow.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
+
         // Only marks progress. The money stays in its account, so balances do not change.
         goals.MapPost("/{id:guid}/contributions", async (Guid id, ContributionRequest req, IUnitOfWork uow, CancellationToken ct) =>
         {
@@ -148,6 +175,7 @@ public record InstallmentResponse(Guid Id, string CardName, string Description, 
         new(i.Id, i.CardName, i.Description, i.TotalAmount, i.TotalInstallments, i.PaidInstallments, i.PaidAmount, i.MonthlyQuota, i.NextQuota, i.CutOffDay, i.DueDay);
 }
 public record CreateGoalRequest(string? Title, decimal TargetAmount, DateTimeOffset TargetDate, decimal CurrentAmount = 0);
+public record UpdateGoalRequest(string? Title, decimal TargetAmount, DateTimeOffset TargetDate, decimal? CurrentAmount = null);
 public record ContributionRequest(decimal Amount);
 public record GoalResponse(Guid Id, string Title, decimal TargetAmount, decimal CurrentAmount, DateTime TargetDate)
 {

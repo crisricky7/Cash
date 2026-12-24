@@ -9,6 +9,7 @@ import 'chores.dart';
 import 'models.dart';
 import 'money.dart';
 import 'offline.dart';
+import 'planning.dart';
 import 'providers.dart';
 import 'storage.dart';
 
@@ -26,6 +27,9 @@ abstract class HouseholdActions {
   Future<void> refresh();
   Future<void> addMovement(TxItem tx);
   Future<void> deleteMovement(TxItem tx);
+
+  /// [changed] conserva el id y el tipo de [original].
+  Future<void> updateMovement(TxItem original, TxItem changed);
   Future<void> addAccount(String name, String type, double balance);
 
   /// [balance] es null si la persona no lo cambió.
@@ -34,10 +38,12 @@ abstract class HouseholdActions {
   Future<void> deleteAccount(AccountModel account);
   Future<void> addCategory(CategoryModel category);
   Future<void> deleteCategory(CategoryModel category);
+  Future<void> updateCategory(CategoryModel category, CategoryModel changed);
   Future<void> addBill(RecurringBillModel bill);
   Future<void> payBill(RecurringBillModel bill, String account, String category,
       double amount);
   Future<void> deleteBill(RecurringBillModel bill);
+  Future<void> updateBill(RecurringBillModel changed);
   Future<void> addInstallment(CreditInstallmentModel item);
   Future<void> payInstallment(
       CreditInstallmentModel item, String account, String category);
@@ -45,6 +51,11 @@ abstract class HouseholdActions {
   Future<void> addGoal(SavingsGoalModel goal);
   Future<void> contributeToGoal(SavingsGoalModel goal, double amount);
   Future<void> deleteGoal(SavingsGoalModel goal);
+
+  /// [saved] es null si la persona no cambió lo ahorrado.
+  Future<void> updateGoal(
+      SavingsGoalModel goal, String title, double target, String deadline,
+      double? saved);
 
   /// Crea la invitación y devuelve el enlace que se comparte.
   Future<String> invite(String name, String email);
@@ -167,7 +178,8 @@ class LocalHouseholdActions implements HouseholdActions {
 
   @override
   Future<void> addMovement(TxItem tx) async {
-    await _movements([tx, ..._ref.read(transactionsListProvider)]);
+    await _movements([tx, ..._ref.read(transactionsListProvider)]
+      ..sort((a, b) => b.date.compareTo(a.date)));
     await _accounts(applyMovement(_ref.read(accountsProvider), tx));
   }
 
@@ -197,6 +209,30 @@ class LocalHouseholdActions implements HouseholdActions {
               : i)
           .toList());
     }
+  }
+
+  @override
+  Future<void> updateMovement(TxItem original, TxItem changed) async {
+    final current = _ref.read(transactionsListProvider);
+    if (!current.any((t) => t.id == original.id)) {
+      throw const CashActionException('El movimiento ya no existe.');
+    }
+    if (original.installmentId != null && changed.amount != original.amount) {
+      throw const CashActionException(
+          'Este movimiento paga una cuota, así que su monto no se puede cambiar.');
+    }
+    if (original.billId != null &&
+        RecurringBillModel.monthKey(changed.date) !=
+            RecurringBillModel.monthKey(original.date)) {
+      throw const CashActionException(
+          'Este movimiento paga un pago fijo, así que su fecha debe quedar en el mismo mes.');
+    }
+    await _movements(
+        current.map((t) => t.id == original.id ? changed : t).toList()
+          ..sort((a, b) => b.date.compareTo(a.date)));
+    await _accounts(applyMovement(
+        applyMovement(_ref.read(accountsProvider), original, revert: true),
+        changed));
   }
 
   void _requireFreeName(Iterable<(String, String)> existing, String name,
@@ -253,6 +289,32 @@ class LocalHouseholdActions implements HouseholdActions {
   Future<void> deleteCategory(CategoryModel category) => _categories(_ref
       .read(categoriesProvider)
       .where((c) => c.id != category.id)
+      .toList());
+
+  @override
+  Future<void> updateCategory(
+      CategoryModel category, CategoryModel changed) async {
+    final current = _ref.read(categoriesProvider);
+    _requireFreeName(current.map((c) => (c.id, c.name)), changed.name,
+        exceptId: category.id,
+        message: 'Ya existe una categoría con ese nombre.');
+    await _categories(
+        current.map((c) => c.id == category.id ? changed : c).toList());
+    if (category.name == changed.name) return;
+    await _movements(renameCategoryInTransactions(
+        _ref.read(transactionsListProvider), category.name, changed.name));
+    await _bills(_ref
+        .read(recurringBillsProvider)
+        .map((b) => b.category == category.name
+            ? b.copyWith(category: changed.name)
+            : b)
+        .toList());
+  }
+
+  @override
+  Future<void> updateBill(RecurringBillModel changed) => _bills(_ref
+      .read(recurringBillsProvider)
+      .map((b) => b.id == changed.id ? changed : b)
       .toList());
 
   @override
@@ -338,6 +400,20 @@ class LocalHouseholdActions implements HouseholdActions {
   @override
   Future<void> deleteGoal(SavingsGoalModel goal) => _goals(
       _ref.read(savingsGoalsProvider).where((g) => g.id != goal.id).toList());
+
+  @override
+  Future<void> updateGoal(SavingsGoalModel goal, String title, double target,
+          String deadline, double? saved) =>
+      _goals(_ref
+          .read(savingsGoalsProvider)
+          .map((g) => g.id == goal.id
+              ? g.copyWith(
+                  title: title,
+                  targetAmount: target,
+                  deadline: deadline,
+                  currentAmount: saved)
+              : g)
+          .toList());
 
   @override
   Future<String> invite(String name, String email) => throw const CashActionException(
@@ -428,6 +504,7 @@ class SharedHouseholdActions implements HouseholdActions {
   HouseholdSnapshot? _snapshot;
   Future<void>? _sending;
   String? _sendingUser;
+  String? _sendingId; // El movimiento cuya respuesta se espera
   SharedHouseholdActions(this._ref, this._api);
 
   /// Cuánto se espera al servidor antes de dejar que la persona siga. El envío continúa.
@@ -465,7 +542,8 @@ class SharedHouseholdActions implements HouseholdActions {
         'installments',
         'goals',
         'family',
-        'children'
+        'children',
+        'reports/months'
       ];
       final answers =
           await Future.wait(names.map((name) => _api.get('/api/$name')));
@@ -551,8 +629,9 @@ class SharedHouseholdActions implements HouseholdActions {
         await _sendDeletion(userId, next);
         continue;
       }
-      await PendingQueue.save(userId, next.asTried());
+      _sendingId = next.id;
       try {
+        await PendingQueue.save(userId, next.asTried());
         await _api.post(next.path, next.body);
         if (PendingQueue.find(userId, next.id)?.isDeleted == false) {
           await PendingQueue.save(userId, next.asSent());
@@ -563,6 +642,8 @@ class SharedHouseholdActions implements HouseholdActions {
         if (PendingQueue.find(userId, next.id)?.isDeleted == false) {
           await PendingQueue.save(userId, next.withError(e.message));
         }
+      } finally {
+        _sendingId = null;
       }
     }
   }
@@ -642,11 +723,29 @@ class SharedHouseholdActions implements HouseholdActions {
           accountName: t['accountName'],
           destinationAccountName: t['destinationAccountName'],
           memberName: t['memberName'],
+          memberId: t['userId'],
           date: DateTime.parse(t['date']).toLocal(),
+          installmentId: t['installmentId'],
         )
     }.values.toList()
       ..sort((a, b) => b.date.compareTo(a.date));
     _ref.read(transactionsListProvider.notifier).state = movements;
+    _ref.read(serverMonthsProvider.notifier).state = [
+      // Falta en lo que guardó una versión anterior.
+      for (final m in data['reports/months'] ?? const [])
+        MonthSummary(
+          DateTime(m['year'], m['month']),
+          income: _number(m['income']),
+          expense: _number(m['expense']),
+          expenseByCategory: {
+            for (final c in m['categories'])
+              if (categoryNames[c['categoryId']] case final name?)
+                name: _number(c['total'])
+          },
+          smallCount: m['small']['count'],
+          smallTotal: _number(m['small']['total']),
+        )
+    ];
     // El servidor dice si se pagó en el mes en que respondió, no en el mes actual.
     final paidMonth = RecurringBillModel.monthKey(snapshot.savedAt);
     _ref.read(recurringBillsProvider.notifier).state = [
@@ -742,42 +841,70 @@ class SharedHouseholdActions implements HouseholdActions {
           ?.id ??
       (throw const CashActionException('Esa categoría ya no existe.'));
 
+  Map<String, dynamic> _movementBody(TxItem tx) => {
+        'id': tx.id,
+        'amount': tx.amount,
+        'description': tx.description,
+        'date': tx.date.toUtc().toIso8601String(),
+        if (tx.type == 3) ...{
+          'sourceAccountId': _accountId(tx.accountName),
+          'destinationAccountId': _accountId(tx.destinationAccountName),
+        } else ...{
+          'accountId': _accountId(tx.accountName),
+          'categoryId': _categoryId(tx.categoryName),
+          'type': tx.type,
+        }
+      };
+
   @override
-  Future<void> addMovement(TxItem tx) async {
+  Future<void> addMovement(TxItem tx) => 
+      _enqueue(tx.copyWith(id: newMovementId(), memberId: _userId));
+
+  /// [previous] es lo que vuelve a quedar por enviar si el servidor no acepta el cambio.
+  Future<void> _enqueue(TxItem tx, {PendingMovement? previous}) async {
     final userId = _userId;
-    final id = newMovementId();
-    final date = tx.date.toUtc().toIso8601String();
-    final item = tx.type == 3
-        ? PendingMovement(
-            tx.withId(id), '/api/catalogs/accounts/transfer', {
-            'id': id,
-            'sourceAccountId': _accountId(tx.accountName),
-            'destinationAccountId': _accountId(tx.destinationAccountName),
-            'amount': tx.amount,
-            'description': tx.description,
-            'date': date,
-          })
-        : PendingMovement(tx.withId(id), '/api/transactions', {
-            'id': id,
-            'accountId': _accountId(tx.accountName),
-            'categoryId': _categoryId(tx.categoryName),
-            'amount': tx.amount,
-            'type': tx.type,
-            'description': tx.description,
-            'date': date,
-          });
+    final item = PendingMovement(
+        tx,
+        tx.type == 3
+            ? '/api/catalogs/accounts/transfer'
+            : '/api/transactions',
+        _movementBody(tx));
     // Se guarda antes de enviarlo: si se corta la conexión o se cierra la app, no se pierde.
     await PendingQueue.save(userId, item);
     await Future.any([refresh(), Future<void>.delayed(_patience)]);
 
     final rejected = PendingQueue.load(userId)
-        .where((p) => p.id == id && p.error != null)
+        .where((p) => p.id == tx.id && p.error != null)
         .firstOrNull;
     if (rejected != null) {
-      await PendingQueue.remove(userId, id);
+      await PendingQueue.remove(userId, tx.id);
+      if (previous != null) await PendingQueue.save(userId, previous);
       _render(userId);
       throw CashActionException(rejected.error!);
     }
+  }
+
+  @override
+  Future<void> updateMovement(TxItem original, TxItem changed) async {
+    final item = PendingQueue.find(_userId, original.id);
+    if (item != null && !item.isSent) {
+      // Si el servidor lo rechazó, no lo tiene. Si no respondió, puede que sí.
+      if (item.id == _sendingId || (item.wasTried && item.error == null)) {
+        throw const CashActionException(
+            'Podrás cambiarlo cuando llegue al servidor. Si no quieres esperar, elimínalo y anótalo otra vez.');
+      }
+      return _enqueue(changed, previous: item);
+    }
+    final isTransfer = changed.type == 3;
+    await _change(() => _api.put('/api/transactions/${original.id}', {
+          'accountId': _accountId(changed.accountName),
+          'categoryId': isTransfer ? null : _categoryId(changed.categoryName),
+          'destinationAccountId':
+              isTransfer ? _accountId(changed.destinationAccountName) : null,
+          'amount': changed.amount,
+          'description': changed.description,
+          'date': changed.date.toUtc().toIso8601String(),
+        }));
   }
 
   @override
@@ -825,13 +952,27 @@ class SharedHouseholdActions implements HouseholdActions {
       _change(() => _api.delete('/api/catalogs/categories/${category.id}'));
 
   @override
-  Future<void> addBill(RecurringBillModel bill) =>
-      _change(() => _api.post('/api/bills', {
-            'name': bill.title,
-            'categoryId': _categoryId(bill.category),
-            'amount': bill.amount,
-            'dueDayOfMonth': bill.dueDay,
+  Future<void> updateCategory(CategoryModel category, CategoryModel changed) =>
+      _change(() => _api.put('/api/catalogs/categories/${category.id}', {
+            'name': changed.name,
+            'monthlyBudget': changed.monthlyBudget,
+            'bucket503020': changed.bucket503020,
           }));
+
+  Map<String, dynamic> _billBody(RecurringBillModel bill) => {
+        'name': bill.title,
+        'categoryId': _categoryId(bill.category),
+        'amount': bill.amount,
+        'dueDayOfMonth': bill.dueDay,
+      };
+
+  @override
+  Future<void> addBill(RecurringBillModel bill) =>
+      _change(() => _api.post('/api/bills', _billBody(bill)));
+
+  @override
+  Future<void> updateBill(RecurringBillModel changed) => _change(
+      () => _api.put('/api/bills/${changed.id}', _billBody(changed)));
 
   @override
   Future<void> payBill(RecurringBillModel bill, String account, String category,
@@ -877,6 +1018,19 @@ class SharedHouseholdActions implements HouseholdActions {
           'title': goal.title,
           'targetAmount': goal.targetAmount,
           'currentAmount': goal.currentAmount,
+          'targetDate': DateTime.utc(day.year, day.month, day.day, 12)
+              .toIso8601String(),
+        }));
+  }
+
+  @override
+  Future<void> updateGoal(SavingsGoalModel goal, String title, double target,
+      String deadline, double? saved) {
+    final day = _day.parse(deadline);
+    return _change(() => _api.put('/api/goals/${goal.id}', {
+          'title': title,
+          'targetAmount': target,
+          'currentAmount': saved,
           'targetDate': DateTime.utc(day.year, day.month, day.day, 12)
               .toIso8601String(),
         }));

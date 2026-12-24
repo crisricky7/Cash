@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cash_app/api_client.dart';
 import 'package:cash_app/chores.dart';
 import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/models.dart';
+import 'package:cash_app/planning.dart';
 import 'package:cash_app/providers.dart';
 import 'package:cash_app/storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,23 +17,27 @@ final _url = Platform.environment['CASH_TEST_API'];
 
 final _refProvider = Provider<Ref>((ref) => ref);
 
-enum _Network { on, off, losesAnswers }
+enum _Network { on, off, losesAnswers, onlySends }
 
 /// The real client, with a connection that the test can cut.
 class _TestApi extends ApiClient {
   _Network network = _Network.on;
+  Completer<void>? hold; // While set, requests wait for it
   _TestApi({required super.token}) : super(baseUrl: _url!);
 
   Future<dynamic> _through(Future<dynamic> Function() send) async {
     const lost = CashActionException('No connection', noConnection: true);
     if (network == _Network.off) throw lost;
+    await hold?.future;
     final answer = await send();
     if (network == _Network.losesAnswers) throw lost;
     return answer;
   }
 
   @override
-  Future<dynamic> get(String path) => _through(() => super.get(path));
+  Future<dynamic> get(String path) => network == _Network.onlySends
+      ? throw const CashActionException('No connection', noConnection: true)
+      : _through(() => super.get(path));
   @override
   Future<dynamic> post(String path, Map<String, dynamic> body) =>
       _through(() => super.post(path, body));
@@ -194,6 +200,46 @@ void main() {
     final goal = member.read(savingsGoalsProvider).single;
     expect((goal.currentAmount, goal.deadline), (35.0, '15/08/2030'));
 
+    // Corrections made by one person reach the other.
+    final bought = member
+        .read(transactionsListProvider)
+        .firstWhere((t) => t.description == 'Compras');
+    await owner.actions.updateMovement(
+        bought,
+        TxItem(
+            id: bought.id,
+            description: 'Mercado',
+            amount: 30.25,
+            type: 2,
+            categoryName: food.name,
+            accountName: 'Bolsillo',
+            memberName: bought.memberName,
+            date: bought.date.subtract(const Duration(days: 62))));
+    await owner.actions.updateCategory(food,
+        CategoryModel(id: food.id, name: 'Mercado', type: 2, monthlyBudget: 90));
+    await owner.actions.updateBill(
+        owner.read(recurringBillsProvider).single.copyWith(amount: 33, dueDay: 9));
+    await member.actions.updateGoal(goal, 'Playa', 400, '16/08/2030', null);
+    await member.refresh();
+    expect((member.balance('Bolsillo'), member.balance('Banco Familiar')), (-30.25, 435.17));
+    expect(member.read(categoriesProvider).firstWhere((c) => c.id == food.id).monthlyBudget, 90);
+    final edited = member.read(recurringBillsProvider).single;
+    expect((edited.amount, edited.dueDay, edited.category, edited.isPaidIn(DateTime.now())),
+        (33.0, 9, 'Mercado', true));
+    final trip = member.read(savingsGoalsProvider).single;
+    expect((trip.title, trip.targetAmount, trip.currentAmount, trip.deadline),
+        ('Playa', 400.0, 35.0, '16/08/2030'));
+
+    // An installment paid this month is no longer due, and months come from the server.
+    expect(
+        duePayments(member.read(recurringBillsProvider), member.read(installmentsProvider),
+            member.read(transactionsListProvider), DateTime.now()),
+        isEmpty);
+    final months = member.read(monthsProvider);
+    expect(months.first.expenseByCategory, {'Mercado': 30.25});
+    expect(months.last.expense, 64.83);
+    expect(months.length, 3);
+
     // Errors arrive as text for the person.
     final used = owner.read(accountsProvider).firstWhere((a) => a.name == 'Banco Familiar');
     await expectLater(
@@ -228,10 +274,41 @@ void main() {
     expect(person.read(syncStatusProvider).pending, 2);
     expect(person.read(syncStatusProvider).error, contains('Sin conexión'));
 
+    // Correcting one before it is sent changes what is sent.
+    TxItem corrected(double amount) {
+      final tx = person
+          .read(transactionsListProvider)
+          .firstWhere((t) => t.amount == 10);
+      return TxItem(
+          id: tx.id,
+          description: tx.description,
+          amount: amount,
+          type: 2,
+          categoryName: category,
+          accountName: 'Banco',
+          memberName: tx.memberName);
+    }
+
+    // The network is off, but a request was already tried for the first one.
+    await expectLater(person.actions.updateMovement(corrected(10), corrected(12)),
+        throwsA(isA<CashActionException>()));
+    final second = person.read(transactionsListProvider).firstWhere((t) => t.amount == 5);
+    await person.actions.updateMovement(
+        second,
+        TxItem(
+            id: second.id,
+            description: 'Corregido',
+            amount: 6,
+            type: 2,
+            categoryName: category,
+            accountName: 'Banco',
+            memberName: second.memberName));
+    expect(person.balance('Banco'), 84);
+
     // One is discarded before it is sent.
     await person.actions.deleteMovement(person
         .read(transactionsListProvider)
-        .firstWhere((t) => t.amount == 5));
+        .firstWhere((t) => t.amount == 6));
     expect(person.balance('Banco'), 90);
 
     // The app opens again, still offline, with everything in place.
@@ -294,6 +371,47 @@ void main() {
         throwsA(isA<CashActionException>()));
     expect(person.read(transactionsListProvider), hasLength(1));
     expect(person.read(syncStatusProvider).pending, 0);
+
+    // The server has it, but the new totals did not arrive: it still counts, once.
+    final before = person.read(monthsProvider).last.expense;
+    person.api.network = _Network.onlySends;
+    await person.actions.addMovement(_expense(4, category));
+    expect(person.read(syncStatusProvider).pending, 0);
+    expect(person.read(monthsProvider).last.expense, before + 4);
+    person.api.network = _Network.on;
+    await person.refresh();
+    expect(person.read(monthsProvider).last.expense, before + 4);
+
+    // One refused later stays to be corrected, but not while it is being sent again.
+    person.api.network = _Network.off;
+    await person.actions.addMovement(_expense(0.001, category));
+    person.api.network = _Network.on;
+    await person.actions.refresh();
+    final refused = person
+        .read(transactionsListProvider)
+        .firstWhere((t) => t.sendError != null);
+    final fixed = TxItem(
+        id: refused.id,
+        description: 'Corregido',
+        amount: 2,
+        type: 2,
+        categoryName: category,
+        accountName: 'Banco',
+        memberName: refused.memberName);
+    person.api.hold = Completer();
+    final retry = person.actions.refresh();
+    await expectLater(person.actions.updateMovement(refused, fixed),
+        throwsA(isA<CashActionException>()));
+    person.api.hold!.complete();
+    person.api.hold = null;
+    await retry;
+    await person.actions.updateMovement(refused, fixed);
+    expect(person.read(syncStatusProvider).pending, 0);
+    final arrived = person
+        .read(transactionsListProvider)
+        .firstWhere((t) => t.description == 'Corregido');
+    expect((arrived.amount, arrived.memberId, arrived.isPending),
+        (2.0, session.user.id, false));
 
     await person.actions.signOut();
     expect(globalPrefs.getKeys().where((k) => k.contains(session.user.id)), isEmpty);

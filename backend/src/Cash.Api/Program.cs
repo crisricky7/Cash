@@ -139,6 +139,14 @@ protectedApi.MapPost("/transactions", async (CreateTransactionRequest req, ISend
     return Results.Created($"/api/transactions/{id}", new { id });
 });
 
+protectedApi.MapPut("/transactions/{id:guid}", async (Guid id, UpdateTransactionRequest req, ISender sender) =>
+{
+    await sender.Send(new UpdateTransactionCommand(id, req.AccountId, req.CategoryId, req.DestinationAccountId, req.Amount, req.Description, req.Date));
+    return Results.NoContent();
+});
+
+protectedApi.MapGet("/reports/months", async (int? count, ISender sender) => Results.Ok(await sender.Send(new GetMonthsQuery(count ?? 12))));
+
 protectedApi.MapDelete("/transactions/{id:guid}", async (Guid id, ISender sender) =>
 {
     await sender.Send(new DeleteTransactionCommand(id));
@@ -154,5 +162,7 @@ app.MapChoresEndpoints();
 app.Run();
 
 public record CreateTransactionRequest(Guid AccountId, Guid CategoryId, decimal Amount, TransactionType Type, string? Description, DateTimeOffset? Date = null, Guid? Id = null);
+
+public record UpdateTransactionRequest(Guid AccountId, Guid? CategoryId, decimal Amount, string? Description, DateTimeOffset Date, Guid? DestinationAccountId = null);
 
 public partial class Program;

@@ -56,10 +56,8 @@ public static class CatalogsEndpoints
         {
             if (req.Type is not (TransactionType.Income or TransactionType.Expense))
                 throw new InvalidRequestException("La categoría debe ser de ingreso o de gasto.");
-            if (req.MonthlyBudget < 0) throw new InvalidRequestException("El presupuesto no puede ser negativo.");
             var name = PlanningEndpoints.RequireText(req.Name);
-            if ((await uow.Categories.GetAllAsync(ct)).Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)))
-                throw new ConflictException("Ya existe una categoría con ese nombre.");
+            await RequireValidCategoryAsync(uow, name, req.MonthlyBudget, null, ct);
             var category = new Category
             {
                 Name = name,
@@ -71,6 +69,23 @@ public static class CatalogsEndpoints
             await uow.Categories.AddAsync(category, ct);
             await uow.SaveChangesAsync(ct);
             return Results.Created($"/api/catalogs/categories/{category.Id}", category);
+        });
+
+        // The type stays the same, because the movements already recorded depend on it.
+        group.MapPut("/categories/{id:guid}", async (Guid id, UpdateCategoryRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        {
+            var name = PlanningEndpoints.RequireText(req.Name);
+            await RequireValidCategoryAsync(uow, name, req.MonthlyBudget, id, ct);
+            var category = await uow.Categories.GetByIdAsync(id, ct);
+            if (category is null) return Results.NotFound();
+            category.Name = name;
+            if (category.Type == TransactionType.Expense)
+            {
+                category.MonthlyBudget = req.MonthlyBudget;
+                if (!string.IsNullOrWhiteSpace(req.Bucket503020)) category.Bucket503020 = req.Bucket503020;
+            }
+            await uow.SaveChangesAsync(ct);
+            return Results.NoContent();
         });
 
         group.MapDelete("/categories/{id:guid}", async (Guid id, IUnitOfWork uow, CancellationToken ct) =>
@@ -85,6 +100,13 @@ public static class CatalogsEndpoints
         });
     }
 
+    private static async Task RequireValidCategoryAsync(IUnitOfWork uow, string name, decimal budget, Guid? exceptId, CancellationToken ct)
+    {
+        if (budget < 0) throw new InvalidRequestException("El presupuesto no puede ser negativo.");
+        if ((await uow.Categories.GetAllAsync(ct)).Any(c => c.Id != exceptId && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)))
+            throw new ConflictException("Ya existe una categoría con ese nombre.");
+    }
+
     private static async Task RequireFreeAccountNameAsync(IUnitOfWork uow, string name, Guid? exceptId, CancellationToken ct)
     {
         var accounts = await uow.Accounts.GetAllAsync(ct);
@@ -97,3 +119,4 @@ public record CreateAccountRequest(string? Name, string? AccountType, decimal In
 public record UpdateAccountRequest(string? Name, string? AccountType, decimal? Balance);
 public record TransferBalanceRequest(Guid SourceAccountId, Guid DestinationAccountId, decimal Amount, string? Description = null, DateTimeOffset? Date = null, Guid? Id = null);
 public record CreateCategoryRequest(string? Name, TransactionType Type, decimal MonthlyBudget, string Icon = "category", string? Bucket503020 = null);
+public record UpdateCategoryRequest(string? Name, decimal MonthlyBudget, string? Bucket503020 = null);
