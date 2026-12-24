@@ -6,6 +6,8 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- Movements from a bank statement, as a CSV file or rows pasted from a spreadsheet. The app marks the ones already recorded.
+- Income that repeats every month, such as a salary.
 - White and oak for adults, and brighter pastels for a child's screen, both in light and dark mode. Every color is in `lib/theme.dart`.
 - Chores that earn screen time: children, approvals, a balance of minutes, a timer, and a limited session for a child's own device.
 - An Android lock that closes other apps while a child is not using minutes. `android_lock/` is added to the generated Android project.

@@ -240,6 +240,28 @@ void main() {
     expect(months.last.expense, 64.83);
     expect(months.length, 3);
 
+    // A recurring income is received once and is not a payment due.
+    final salaryName = owner.read(categoriesProvider).firstWhere((c) => c.type == 1).name;
+    await owner.actions.addBill(RecurringBillModel(
+        id: '', title: 'Sueldo', category: salaryName, amount: 900, dueDay: 30, isIncome: true));
+    await member.refresh();
+    final salary = member.read(recurringBillsProvider).firstWhere((b) => b.isIncome);
+    expect(duePayments([salary], [], [], DateTime.now()).single.isIncome, isTrue);
+    final beforeSalary = member.balance('Bolsillo');
+    await member.actions.payBill(salary, 'Bolsillo', salaryName, 900);
+    expect(member.balance('Bolsillo'), beforeSalary + 900);
+
+    // A bank statement arrives in one go, with the balance that the bank says.
+    TxItem fromBank(double amount) => TxItem(
+        id: '', description: 'Banco $amount', amount: amount, type: 2, categoryName: 'Mercado',
+        accountName: 'Banco Familiar', memberName: '', date: DateTime.now().subtract(const Duration(days: 40)));
+    expect(await member.actions.importMovements('Banco Familiar', [fromBank(7), fromBank(8)], 321.5), isNull);
+    await owner.refresh();
+    expect(owner.balance('Banco Familiar'), 321.5);
+    final since = DateTime.now().subtract(const Duration(days: 43));
+    expect((await owner.actions.movementsBetween(since, since.add(const Duration(days: 6))))
+        .where((t) => t.description.startsWith('Banco')).map((t) => t.amount).toSet(), {7, 8});
+
     // Errors arrive as text for the person.
     final used = owner.read(accountsProvider).firstWhere((a) => a.name == 'Banco Familiar');
     await expectLater(
@@ -382,6 +404,22 @@ void main() {
     await person.refresh();
     expect(person.read(monthsProvider).last.expense, before + 4);
 
+    // A statement that cannot be sent yet is kept, and says so.
+    person.api.network = _Network.off;
+    final notice = await person.actions
+        .importMovements('Banco', [_expense(1, category), _expense(1.5, category)], 500);
+    expect(notice, allOf(contains('Faltan 2'), contains('saldo no se cambió')));
+    final waiting = person.balance('Banco');
+    // The server may already have one that still waits here. It counts once.
+    person.api.network = _Network.losesAnswers;
+    await person.actions.refresh();
+    person.api.network = _Network.on;
+    final known = await person.actions.movementsBetween(DateTime.now(), DateTime.now());
+    expect(known.map((t) => t.id).toSet().length, known.length);
+    await person.refresh();
+    expect(person.read(syncStatusProvider).pending, 0);
+    expect(person.balance('Banco'), waiting);
+
     // One refused later stays to be corrected, but not while it is being sent again.
     person.api.network = _Network.off;
     await person.actions.addMovement(_expense(0.001, category));
@@ -390,6 +428,10 @@ void main() {
     final refused = person
         .read(transactionsListProvider)
         .firstWhere((t) => t.sendError != null);
+    final beforeImport = person.balance('Banco');
+    expect(await person.actions.importMovements('Banco', [], 500),
+        contains('saldo no se cambió'));
+    expect(person.balance('Banco'), beforeImport);
     final fixed = TxItem(
         id: refused.id,
         description: 'Corregido',

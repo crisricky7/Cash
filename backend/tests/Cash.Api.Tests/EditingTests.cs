@@ -77,6 +77,25 @@ public class EditingTests(CashApiFixture api)
     }
 
     [Fact]
+    public async Task A_recurring_income_is_received_once_a_month()
+    {
+        var home = await api.RegisterAsync("Editor");
+        var accountId = await api.CreateAccountAsync(100m, home);
+        var (income, expense) = (await api.GetCategoryIdAsync(1, home), await api.GetCategoryIdAsync(2, home));
+        var salary = await CreateAsync(home, "/api/bills", new { name = "Salary", categoryId = income, amount = 900m, dueDayOfMonth = 30 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await home.PostAsJsonAsync($"/api/bills/{salary}/pay", new { accountId, categoryId = expense })).StatusCode);
+        var payment = await PayAsync(home, $"/api/bills/{salary}/pay", new { accountId, amount = 950m });
+        Assert.Equal(1050m, await api.GetBalanceAsync(accountId, home));
+        Assert.Equal(HttpStatusCode.Conflict, (await home.PostAsJsonAsync($"/api/bills/{salary}/pay", new { accountId })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await home.PutAsJsonAsync($"/api/bills/{salary}", new { name = "Salary", categoryId = expense, amount = 900m, dueDayOfMonth = 30 })).StatusCode);
+
+        (await home.DeleteAsync($"/api/transactions/{payment}")).EnsureSuccessStatusCode();
+        Assert.Equal(100m, await api.GetBalanceAsync(accountId, home));
+        Assert.False(Assert.Single(await ListAsync(home, "/api/bills")).GetProperty("isPaidThisMonth").GetBoolean());
+    }
+
+    [Fact]
     public async Task Another_household_cannot_edit()
     {
         var home = await api.RegisterAsync("Editor");

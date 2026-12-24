@@ -17,6 +17,14 @@ class AlertsCard extends ConsumerWidget {
 
   static String _when(DuePayment p, DateTime now) {
     final days = p.daysFrom(now);
+    if (p.isIncome) {
+      return switch (days) {
+        0 => 'Llega hoy',
+        1 => 'Llega mañana',
+        < 0 => 'Se esperaba el día ${p.date.day}',
+        _ => 'Llega en $days días',
+      };
+    }
     // Una compra recién diferida puede empezar a pagarse el mes siguiente, así que no se afirma que venció.
     if (days < 0 && p.installment != null) return 'Se paga el día ${p.date.day}';
     return switch (days) {
@@ -36,7 +44,11 @@ class AlertsCard extends ConsumerWidget {
         ref.watch(categoriesProvider), ref.watch(monthsProvider).last);
     if (soon.isEmpty && budgets.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    final later = due.length - soon.length;
+    final later =
+        due.where((p) => !p.isIncome && p.daysFrom(now) > 7).length;
+
+    bool isLate(DuePayment p) =>
+        p.daysFrom(now) < 0 && p.bill != null && !p.isIncome;
 
     return Card(
       margin: const EdgeInsets.only(top: 16),
@@ -54,17 +66,19 @@ class AlertsCard extends ConsumerWidget {
               ListTile(
                 dense: true,
                 leading: Icon(
-                    p.daysFrom(now) < 0 && p.bill != null
+                    isLate(p)
                         ? Icons.error_outline
-                        : Icons.schedule,
-                    color: p.daysFrom(now) < 0 && p.bill != null
+                        : p.isIncome
+                            ? Icons.south_west
+                            : Icons.schedule,
+                    color: isLate(p)
                         ? scheme.error
                         : null),
                 title: Text(p.title,
                     maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text('${_when(p, now)} • ${_currency.format(p.amount)}'),
                 trailing: TextButton(
-                    onPressed: () => onPay(p), child: const Text('Pagar')),
+                    onPressed: () => onPay(p), child: Text(p.isIncome ? 'Recibir' : 'Pagar')),
               ),
             if (later > 0)
               Padding(

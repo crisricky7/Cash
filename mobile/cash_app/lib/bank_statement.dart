@@ -1,0 +1,346 @@
+import 'models.dart';
+import 'money.dart';
+
+// ============================================================================
+// ESTADO DE CUENTA DEL BANCO (CSV O FILAS COPIADAS DE EXCEL)
+// ============================================================================
+class StatementRow {
+  final DateTime date;
+  final String description;
+  final double amount; // Negativo si salió dinero
+  const StatementRow(this.date, this.description, this.amount);
+}
+
+class BankStatement {
+  final List<StatementRow> rows;
+  final double? balance; // El saldo del movimiento más reciente
+  final int skipped; // Filas con datos que no se pudieron leer
+  const BankStatement(this.rows, {this.balance, this.skipped = 0});
+
+  /// Reconoce las columnas por su título, porque cada banco usa su propio orden.
+  /// Lanza [FormatException] con un texto para la persona.
+  static BankStatement parse(String text) {
+    for (final separator in [';', '\t', ',', '|']) {
+      final table = _split(text.replaceFirst('\ufeff', ''), separator);
+      for (final (i, row) in table.indexed) {
+        final columns = _Columns.find(row);
+        if (columns != null) return _read(table.sublist(i + 1), columns);
+      }
+    }
+    throw const FormatException(
+        'No encontré los títulos de las columnas. Hace falta una fila con "Fecha" y con "Valor", "Monto" o "Débito" y "Crédito".');
+  }
+
+  static BankStatement _read(List<List<String>> table, _Columns columns) {
+    final monthFirst = _isMonthFirst(table, columns.date);
+    final rows = <StatementRow>[];
+    final balances = <double?>[];
+    var skipped = 0;
+    var hasNegative = false;
+    String cellOf(List<String> row, int? i) =>
+        i == null || i >= row.length ? '' : row[i].trim();
+    var hasUnclear = false;
+    for (final row in table) {
+      String cell(int? i) => cellOf(row, i);
+      if (cell(columns.date).isEmpty) continue; // Totales y notas al pie
+      final date = _date(cell(columns.date), monthFirst: monthFirst);
+      // "Tipo" también puede decir "Transferencia", que no indica si entró o salió dinero.
+      final direction = _Columns.direction(cell(columns.type));
+      final amount = columns.amountOf(cell, direction);
+      if (date == null || amount == null || amount == 0) {
+        skipped++;
+        continue;
+      }
+      if (columns.amount != null) {
+        hasNegative |= _number(cell(columns.amount))! < 0;
+        hasUnclear |= direction == null;
+      }
+      final description = columns.descriptions
+          .map(cell)
+          .firstWhere((d) => d.isNotEmpty, orElse: () => 'Movimiento del banco')
+          .replaceAll(RegExp(r'\s+'), ' ');
+      rows.add(StatementRow(date, description, amount));
+      balances.add(_number(cell(columns.balance)));
+    }
+    if (rows.isEmpty) {
+      throw const FormatException('No encontré movimientos en el archivo.');
+    }
+    if (hasUnclear && !hasNegative) {
+      throw const FormatException(
+          'El archivo no dice qué es gasto y qué es ingreso. Hace falta el signo menos, una columna "Tipo", o columnas de "Débito" y "Crédito".');
+    }
+    // Unos bancos ponen primero lo más reciente y otros al final. Sin un orden claro
+    // no se sabe cuál es el saldo final.
+    var ascending = true, descending = true;
+    for (var i = 1; i < rows.length; i++) {
+      final order = rows[i].date.compareTo(rows[i - 1].date);
+      if (order < 0) ascending = false;
+      if (order > 0) descending = false;
+    }
+    return BankStatement(rows,
+        balance: rows.length > 1 && ascending == descending
+            ? null
+            : ascending
+                ? balances.last
+                : balances.first,
+        skipped: skipped);
+  }
+
+  /// Filas y columnas de un CSV, con campos entre comillas.
+  static List<List<String>> _split(String text, String separator) {
+    final rows = <List<String>>[];
+    var row = <String>[];
+    final field = StringBuffer();
+    var quoted = false;
+    void endField() {
+      row.add(field.toString());
+      field.clear();
+    }
+
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
+      if (quoted) {
+        if (c != '"') {
+          field.write(c);
+        } else if (i + 1 < text.length && text[i + 1] == '"') {
+          field.write('"');
+          i++;
+        } else {
+          quoted = false;
+        }
+      } else if (c == '"' && field.toString().trim().isEmpty) {
+        field.clear();
+        quoted = true;
+      } else if (c == separator) {
+        endField();
+      } else if (c == '\n' || c == '\r') {
+        endField();
+        rows.add(row);
+        row = [];
+      } else {
+        field.write(c);
+      }
+    }
+    endField();
+    rows.add(row);
+    return rows.where((r) => r.any((f) => f.trim().isNotEmpty)).toList();
+  }
+
+  static final _numericDate = RegExp(r'^(\d{1,4})[/\-.](\d{1,2})[/\-.](\d{2,4})');
+  static final _namedDate = RegExp(r'^(\d{1,2})[/\-. ]+(?:de )?([a-z]{3})[a-z]*\.?[/\-. ]+(?:de )?(\d{2,4})');
+  static const _months = [
+    'ene', 'feb', 'mar', 'abr', 'may', 'jun', //
+    'jul', 'ago', 'sep', 'oct', 'nov', 'dic'
+  ];
+
+  /// "12/24/2026" solo puede tener el mes primero. Si ninguna fecha lo demuestra, va primero el día.
+  static bool _isMonthFirst(List<List<String>> table, int column) {
+    var found = false;
+    for (final row in table) {
+      if (column >= row.length) continue;
+      final m = _numericDate.firstMatch(row[column].trim());
+      if (m == null || m.group(1)!.length > 2) continue;
+      if (int.parse(m.group(1)!) > 12) return false;
+      if (int.parse(m.group(2)!) > 12) found = true;
+    }
+    return found;
+  }
+
+  static DateTime? _date(String raw, {required bool monthFirst}) {
+    final text = normalizeText(raw);
+    int year, month, day;
+    final numeric = _numericDate.firstMatch(text);
+    if (numeric != null) {
+      final [a, b, c] = [
+        for (var i = 1; i <= 3; i++) int.parse(numeric.group(i)!)
+      ];
+      (year, month, day) = a > 31
+          ? (a, b, c)
+          : monthFirst
+              ? (c, a, b)
+              : (c, b, a);
+    } else {
+      final named = _namedDate.firstMatch(text);
+      if (named == null) return null;
+      day = int.parse(named.group(1)!);
+      month = _months.indexOf(named.group(2)!) + 1;
+      year = int.parse(named.group(3)!);
+    }
+    if (year < 100) year += 2000;
+    // Al mediodía UTC es el mismo día en Ecuador y en casi todo el mundo, así que la fecha
+    // no cambia aunque el teléfono tenga otra zona horaria que el hogar.
+    final date = DateTime.utc(year, month, day, 12);
+    return year < 2000 || year > 2100 || date.month != month || date.day != day
+        ? null
+        : date.toLocal();
+  }
+
+  static double? _number(String raw) {
+    var text = raw.replaceAll(RegExp(r'USD|US\$|\$|\s', caseSensitive: false), '');
+    final negative =
+        text.startsWith('-') || text.endsWith('-') || text.startsWith('(');
+    text = text.replaceAll(RegExp(r'[()+\-]'), '');
+    if (text.isEmpty) return null;
+    final value = parseAmount(text);
+    return value == null ? null : (negative ? -value : value);
+  }
+}
+
+class _Columns {
+  final int date;
+  final List<int> descriptions; // De la más útil a la menos útil
+  final int? amount, debit, credit, type, balance;
+  _Columns(this.date, this.descriptions,
+      {this.amount, this.debit, this.credit, this.type, this.balance});
+
+  static _Columns? find(List<String> row) {
+    final titles = row.map((t) => normalizeText(t).trim()).toList();
+    int? first(List<String> names, {Set<int?> except = const {}}) {
+      for (final name in names) {
+        for (final (i, title) in titles.indexed) {
+          // Un título es corto. Una frase larga es una nota del banco.
+          if (title.length < 40 && title.contains(name) && !except.contains(i)) {
+            return i;
+          }
+        }
+      }
+      return null;
+    }
+
+    final date = first(['fecha']);
+    if (date == null) return null;
+    final dates = {
+      for (final (i, title) in titles.indexed)
+        if (title.contains('fecha')) i
+    };
+    final balance = first(['saldo'], except: dates);
+    final both = titles.indexWhere(
+        (t) => t.contains('debito') && t.contains('credito') || t == 'd/c');
+    final used = <int?>{...dates, balance, if (both >= 0) both};
+    // "Valor débito" y "Valor crédito" son columnas aparte, no una columna "Valor".
+    int? debit = first(['debito', 'cargo', 'retiro', 'egreso', 'debe'], except: used);
+    int? credit = first(['credito', 'abono', 'deposito', 'ingreso', 'haber'],
+        except: {...used, debit});
+    int? amount, type;
+    if (debit == null || credit == null) {
+      debit = credit = null;
+      amount = first(['monto', 'valor', 'importe', 'cantidad'], except: used);
+      if (amount == null) return null;
+      type = both >= 0
+          ? both
+          : first(['tipo', 'signo', 'naturaleza'], except: {...used, amount});
+    }
+    final taken = {...used, amount, debit, credit, type};
+    return _Columns(
+      date,
+      [
+        for (final name in [
+          'descripcion', 'concepto', 'detalle', 'transaccion', //
+          'movimiento', 'referencia', 'beneficiario', 'comentario'
+        ])
+          if (first([name], except: taken) case final i?) i
+      ],
+      amount: amount,
+      debit: debit,
+      credit: credit,
+      type: type,
+      balance: balance,
+    );
+  }
+
+  /// 1 si entró dinero, -1 si salió. Null si el texto no lo dice.
+  static int? direction(String text) {
+    final kind = normalizeText(text).trim();
+    if (RegExp(r'^(d|nd|-|n/d|db)$|debito|cargo|egreso|retiro').hasMatch(kind)) {
+      return -1;
+    }
+    if (RegExp(r'^(c|nc|\+|n/c|cr)$|credito|abono|ingreso|deposito')
+        .hasMatch(kind)) return 1;
+    return null;
+  }
+
+  /// El signo menos del banco manda. Sin él, decide [direction].
+  double? amountOf(String Function(int?) cell, int? direction) {
+    if (amount == null) {
+      final out = BankStatement._number(cell(debit))?.abs() ?? 0;
+      final into = BankStatement._number(cell(credit))?.abs() ?? 0;
+      return into - out;
+    }
+    final value = BankStatement._number(cell(amount));
+    return value == null || value < 0 ? value : value * (direction ?? 1);
+  }
+}
+
+/// Las filas que ya están anotadas en [account]: mismo monto y sentido, con hasta 3 días de diferencia.
+/// Cada movimiento anotado explica una sola fila.
+Set<int> alreadyRecorded(
+    List<StatementRow> rows, List<TxItem> existing, String account) {
+  int cents(double value) => (value * 100).round();
+  int days(DateTime a, DateTime b) => DateTime.utc(a.year, a.month, a.day)
+      .difference(DateTime.utc(b.year, b.month, b.day))
+      .inDays
+      .abs();
+  final free = [
+    for (final t in existing)
+      if (t.accountName == account)
+        (t.date, cents(t.type == 1 ? t.amount : -t.amount))
+      else if (t.type == 3 && t.destinationAccountName == account)
+        (t.date, cents(t.amount))
+  ];
+  final rowOf = <int, int>{}; // De cada movimiento anotado, la fila que explica
+  int distance(int row, int f) => free[f].$2 == cents(rows[row].amount)
+      ? days(free[f].$1, rows[row].date)
+      : 4;
+  // Primero lo que coincide en el día, para que una fila cercana no le quite su movimiento.
+  final found = <int>{};
+  for (var d = 0; d <= 3; d++) {
+    for (var row = 0; row < rows.length; row++) {
+      if (found.contains(row)) continue;
+      for (var f = 0; f < free.length; f++) {
+        if (rowOf.containsKey(f) || distance(row, f) != d) continue;
+        rowOf[f] = row;
+        found.add(row);
+        break;
+      }
+    }
+  }
+  // Si a una fila no le quedó movimiento, otra puede cederle el suyo y tomar uno distinto.
+  bool take(int row, Set<int> seen) {
+    for (var f = 0; f < free.length; f++) {
+      if (distance(row, f) > 3 || !seen.add(f)) continue;
+      final other = rowOf[f];
+      if (other == null || take(other, seen)) {
+        rowOf[f] = row;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  for (var row = 0; row < rows.length; row++) {
+    if (!found.contains(row) && take(row, {})) found.add(row);
+  }
+  return found;
+}
+
+/// La categoría que la persona usó la última vez para algo igual, o la que mejor va con el texto.
+String? categoryFor(
+    StatementRow row, List<TxItem> existing, List<CategoryModel> categories) {
+  final type = row.amount > 0 ? 1 : 2;
+  // Los números cambian en cada compra: "POS 0012 MI COMISARIATO".
+  String key(String text) =>
+      normalizeText(text).replaceAll(RegExp(r'[^a-zñ]+'), ' ').trim();
+  final names =
+      categories.where((c) => c.type == type).map((c) => c.name).toSet();
+  final text = key(row.description);
+  final before = existing
+      .where((t) =>
+          t.type == type &&
+          text.isNotEmpty &&
+          key(t.description) == text &&
+          names.contains(t.categoryName))
+      .toList()
+    ..sort((a, b) => b.date.compareTo(a.date));
+  return before.firstOrNull?.categoryName ??
+      SmartInputParser.suggestCategory(row.description, categories, type)?.name;
+}

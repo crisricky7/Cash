@@ -30,6 +30,14 @@ abstract class HouseholdActions {
 
   /// [changed] conserva el id y el tipo de [original].
   Future<void> updateMovement(TxItem original, TxItem changed);
+
+  /// Los movimientos de los meses que van de [from] a [to].
+  Future<List<TxItem>> movementsBetween(DateTime from, DateTime to);
+
+  /// Anota varios movimientos de la cuenta [account] y, si se indica, deja su saldo en [balance].
+  /// Devuelve lo que la persona debe saber si algo quedó pendiente.
+  Future<String?> importMovements(
+      String account, List<TxItem> movements, double? balance);
   Future<void> addAccount(String name, String type, double balance);
 
   /// [balance] es null si la persona no lo cambió.
@@ -235,6 +243,24 @@ class LocalHouseholdActions implements HouseholdActions {
         changed));
   }
 
+  @override
+  Future<List<TxItem>> movementsBetween(DateTime from, DateTime to) async =>
+      _ref.read(transactionsListProvider);
+
+  @override
+  Future<String?> importMovements(
+      String account, List<TxItem> movements, double? balance) async {
+    await _movements([...movements, ..._ref.read(transactionsListProvider)]
+      ..sort((a, b) => b.date.compareTo(a.date)));
+    final accounts =
+        movements.fold(_ref.read(accountsProvider), applyMovement);
+    await _accounts([
+      for (final a in accounts)
+        a.name == account ? a.copyWith(balance: balance) : a
+    ]);
+    return null;
+  }
+
   void _requireFreeName(Iterable<(String, String)> existing, String name,
       {String? exceptId, required String message}) {
     if (existing.any(
@@ -286,10 +312,18 @@ class LocalHouseholdActions implements HouseholdActions {
   }
 
   @override
-  Future<void> deleteCategory(CategoryModel category) => _categories(_ref
-      .read(categoriesProvider)
-      .where((c) => c.id != category.id)
-      .toList());
+  Future<void> deleteCategory(CategoryModel category) async {
+    if (_ref
+        .read(recurringBillsProvider)
+        .any((b) => b.category == category.name)) {
+      throw const CashActionException(
+          'La categoría tiene pagos o ingresos fijos, así que no se puede eliminar.');
+    }
+    await _categories(_ref
+        .read(categoriesProvider)
+        .where((c) => c.id != category.id)
+        .toList());
+  }
 
   @override
   Future<void> updateCategory(
@@ -329,7 +363,7 @@ class LocalHouseholdActions implements HouseholdActions {
       id: newLocalId(),
       description: bill.title,
       amount: amount,
-      type: 2,
+      type: bill.isIncome ? 1 : 2,
       categoryName: category,
       accountName: account,
       memberName: _user.fullName,
@@ -683,6 +717,20 @@ class SharedHouseholdActions implements HouseholdActions {
 
   static double _number(dynamic value) => (value as num).toDouble();
 
+  static TxItem _movement(dynamic t) => TxItem(
+        id: t['id'],
+        description: t['description'],
+        amount: _number(t['amount']),
+        type: t['type'],
+        categoryName: t['categoryName'],
+        accountName: t['accountName'],
+        destinationAccountName: t['destinationAccountName'],
+        memberName: t['memberName'],
+        memberId: t['userId'],
+        date: DateTime.parse(t['date']).toLocal(),
+        installmentId: t['installmentId'],
+      );
+
   void _show(HouseholdSnapshot snapshot) {
     final data = snapshot.data;
     final catalogs = data['catalogs'];
@@ -698,6 +746,7 @@ class SharedHouseholdActions implements HouseholdActions {
         )
     ];
     final categoryNames = {for (final c in categories) c.id: c.name};
+    final incomeIds = {for (final c in categories) if (c.type == 1) c.id};
 
     _ref.read(accountsProvider.notifier).state = [
       for (final a in catalogs['accounts'])
@@ -714,19 +763,7 @@ class SharedHouseholdActions implements HouseholdActions {
         ...data['transactions/recent'],
         ...data['transactions']
       ])
-        t['id'] as String: TxItem(
-          id: t['id'],
-          description: t['description'],
-          amount: _number(t['amount']),
-          type: t['type'],
-          categoryName: t['categoryName'],
-          accountName: t['accountName'],
-          destinationAccountName: t['destinationAccountName'],
-          memberName: t['memberName'],
-          memberId: t['userId'],
-          date: DateTime.parse(t['date']).toLocal(),
-          installmentId: t['installmentId'],
-        )
+        t['id'] as String: _movement(t)
     }.values.toList()
       ..sort((a, b) => b.date.compareTo(a.date));
     _ref.read(transactionsListProvider.notifier).state = movements;
@@ -756,6 +793,7 @@ class SharedHouseholdActions implements HouseholdActions {
           category: categoryNames[b['categoryId']] ?? '',
           amount: _number(b['amount']),
           dueDay: b['dueDayOfMonth'],
+          isIncome: incomeIds.contains(b['categoryId']),
           paidMonth: b['isPaidThisMonth'] ? paidMonth : null,
         )
     ];
@@ -840,6 +878,64 @@ class SharedHouseholdActions implements HouseholdActions {
           .firstOrNull
           ?.id ??
       (throw const CashActionException('Esa categoría ya no existe.'));
+
+  @override
+  Future<List<TxItem>> movementsBetween(DateTime from, DateTime to) async {
+    final months = [
+      for (var m = DateTime(from.year, from.month);
+          !m.isAfter(to);
+          m = DateTime(m.year, m.month + 1))
+        m
+    ];
+    final answers = await Future.wait(months.map((m) =>
+        _api.get('/api/transactions?year=${m.year}&month=${m.month}')));
+    // Uno sin enviar puede estar ya en el servidor, si solo se perdió la respuesta.
+    return {
+      for (final t in _ref.read(transactionsListProvider))
+        if (t.isPending) t.id: t,
+      for (final answer in answers)
+        for (final t in answer) t['id'] as String: _movement(t),
+    }.values.toList();
+  }
+
+  @override
+  Future<String?> importMovements(
+      String account, List<TxItem> movements, double? balance) async {
+    final userId = _userId;
+    final items = [
+      for (final tx in movements)
+        tx.copyWith(id: newMovementId(), memberId: userId)
+    ];
+    for (final tx in items) {
+      await PendingQueue.save(userId,
+          PendingMovement(tx, '/api/transactions', _movementBody(tx)));
+    }
+    await refresh();
+    final ids = items.map((t) => t.id).toSet();
+    final waiting = PendingQueue.load(userId)
+        .where((p) => !p.isSent && ids.contains(p.id))
+        .length;
+    if (waiting > 0) {
+      return 'Faltan $waiting movimientos por enviar. Los verás marcados en Hoy.'
+          '${balance == null ? '' : ' El saldo no se cambió. Cuando se envíen, corrígelo en Billeteras.'}';
+    }
+    if (balance == null) return null;
+    // El saldo del banco ya puede incluir un movimiento anterior que sigue sin enviar.
+    if (PendingQueue.load(userId).any((p) =>
+        !p.isSent &&
+        (p.movement.accountName == account ||
+            p.movement.destinationAccountName == account))) {
+      return 'El saldo no se cambió, porque esta cuenta tiene movimientos sin enviar. Cuando se envíen, corrígelo en Billeteras.';
+    }
+    final target =
+        _ref.read(accountsProvider).firstWhere((a) => a.name == account);
+    try {
+      await updateAccount(target, target.name, target.type, balance);
+      return null;
+    } on CashActionException {
+      return 'Los movimientos se guardaron, pero el saldo no se cambió. Corrígelo en Billeteras.';
+    }
+  }
 
   Map<String, dynamic> _movementBody(TxItem tx) => {
         'id': tx.id,

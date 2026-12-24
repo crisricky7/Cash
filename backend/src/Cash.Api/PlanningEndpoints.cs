@@ -9,7 +9,7 @@ using MediatR;
 
 namespace Cash.Api;
 
-/// <summary>Recurring bills, card installments and savings goals.</summary>
+/// <summary>Recurring bills and incomes, card installments and savings goals.</summary>
 public static class PlanningEndpoints
 {
     public static void MapPlanningEndpoints(this IEndpointRouteBuilder app)
@@ -30,7 +30,7 @@ public static class PlanningEndpoints
         {
             Ledger.RequireValidAmount(req.Amount);
             RequireDay(req.DueDayOfMonth);
-            await RequireExpenseCategoryAsync(uow, req.CategoryId, ct);
+            await CategoryTypeAsync(uow, req.CategoryId, ct);
             var bill = new RecurringBill { Name = RequireText(req.Name), CategoryId = req.CategoryId, Amount = req.Amount, DueDayOfMonth = req.DueDayOfMonth };
             await uow.Bills.AddAsync(bill, ct);
             await uow.SaveChangesAsync(ct);
@@ -43,7 +43,9 @@ public static class PlanningEndpoints
             RequireDay(req.DueDayOfMonth);
             var bill = await uow.Bills.GetByIdAsync(id, ct);
             if (bill is null) return Results.NotFound();
-            await RequireExpenseCategoryAsync(uow, req.CategoryId, ct);
+            // The payments already recorded depend on it.
+            if (await CategoryTypeAsync(uow, req.CategoryId, ct) != await CategoryTypeAsync(uow, bill.CategoryId, ct))
+                throw new InvalidRequestException("Un pago fijo no se puede convertir en ingreso, ni al revés.");
             (bill.Name, bill.CategoryId, bill.Amount, bill.DueDayOfMonth) = (RequireText(req.Name), req.CategoryId, req.Amount, req.DueDayOfMonth);
             await uow.SaveChangesAsync(ct);
             return Results.NoContent();
@@ -148,11 +150,8 @@ public static class PlanningEndpoints
         if (day is < 1 or > 31) throw new InvalidRequestException("El día debe estar entre 1 y 31.");
     }
 
-    private static async Task RequireExpenseCategoryAsync(IUnitOfWork uow, Guid id, CancellationToken ct)
-    {
-        var category = await uow.Categories.GetByIdAsync(id, ct) ?? throw new KeyNotFoundException("La categoría no existe.");
-        if (category.Type != TransactionType.Expense) throw new InvalidRequestException("La categoría debe ser de gasto.");
-    }
+    private static async Task<TransactionType> CategoryTypeAsync(IUnitOfWork uow, Guid id, CancellationToken ct) =>
+        (await uow.Categories.GetByIdAsync(id, ct) ?? throw new KeyNotFoundException("La categoría no existe.")).Type;
 
     internal static async Task<IResult> DeleteAsync<T>(IRepository<T> repository, Guid id, IUnitOfWork uow, CancellationToken ct) where T : class
     {
