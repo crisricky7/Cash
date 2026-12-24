@@ -404,6 +404,11 @@ class RecurringBillModel {
   final int dueDay;
   final bool isIncome; // Un ingreso que se repite, como el sueldo
   final String? paidMonth; // Último mes pagado, 'yyyy-MM'
+  final int everyMonths; // Uno de [frequencies]
+  final int dueMonth; // Un mes en que vence, de 1 a 12. No importa si es de cada mes
+
+  /// Todas dividen el año, así que vence siempre en los mismos meses.
+  static const frequencies = [1, 2, 3, 6, 12];
 
   RecurringBillModel({
     required this.id,
@@ -413,14 +418,23 @@ class RecurringBillModel {
     required this.dueDay,
     this.isIncome = false,
     this.paidMonth,
+    this.everyMonths = 1,
+    this.dueMonth = 1,
   });
 
   static String monthKey(DateTime date) => DateFormat('yyyy-MM').format(date);
 
   bool isPaidIn(DateTime date) => paidMonth == monthKey(date);
 
+  bool isDueIn(DateTime date) => (date.month - dueMonth) % everyMonths == 0;
+
   RecurringBillModel copyWith(
-          {String? title, String? category, double? amount, int? dueDay}) =>
+          {String? title,
+          String? category,
+          double? amount,
+          int? dueDay,
+          int? everyMonths,
+          int? dueMonth}) =>
       RecurringBillModel(
         id: id,
         title: title ?? this.title,
@@ -429,6 +443,8 @@ class RecurringBillModel {
         dueDay: dueDay ?? this.dueDay,
         isIncome: isIncome,
         paidMonth: paidMonth,
+        everyMonths: everyMonths ?? this.everyMonths,
+        dueMonth: dueMonth ?? this.dueMonth,
       );
 
   RecurringBillModel withPaidMonth(String? month) => RecurringBillModel(
@@ -439,6 +455,8 @@ class RecurringBillModel {
         dueDay: dueDay,
         isIncome: isIncome,
         paidMonth: month,
+        everyMonths: everyMonths,
+        dueMonth: dueMonth,
       );
 
   Map<String, dynamic> toJson() => {
@@ -449,6 +467,8 @@ class RecurringBillModel {
         'dueDay': dueDay,
         'isIncome': isIncome,
         'paidMonth': paidMonth,
+        'everyMonths': everyMonths,
+        'dueMonth': dueMonth,
       };
 
   factory RecurringBillModel.fromJson(Map<String, dynamic> j) => RecurringBillModel(
@@ -459,5 +479,7 @@ class RecurringBillModel {
         dueDay: j['dueDay'] ?? 15,
         isIncome: j['isIncome'] ?? false,
         paidMonth: j['paidMonth'],
+        everyMonths: j['everyMonths'] ?? 1,
+        dueMonth: j['dueMonth'] ?? 1,
       );
 }

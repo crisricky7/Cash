@@ -843,6 +843,9 @@ class SharedHouseholdActions implements HouseholdActions {
           dueDay: b['dueDayOfMonth'],
           isIncome: incomeIds.contains(b['categoryId']),
           paidMonth: b['isPaidThisMonth'] ? paidMonth : null,
+          // Lo guardado por una versión anterior no los tiene.
+          everyMonths: b['everyMonths'] ?? 1,
+          dueMonth: b['dueMonth'] ?? 1,
         )
     ];
     _ref.read(installmentsProvider.notifier).state = [
@@ -1112,6 +1115,8 @@ class SharedHouseholdActions implements HouseholdActions {
         'categoryId': _categoryId(bill.category),
         'amount': bill.amount,
         'dueDayOfMonth': bill.dueDay,
+        'everyMonths': bill.everyMonths,
+        'dueMonth': bill.dueMonth,
       };
 
   @override
@@ -1312,6 +1317,8 @@ Map<String, dynamic> deviceData(String email) {
           'category': b.category,
           'amount': b.amount,
           'dueDay': b.dueDay,
+          'everyMonths': b.everyMonths,
+          'dueMonth': b.dueMonth,
         }
     ],
     'installments': [

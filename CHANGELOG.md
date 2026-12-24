@@ -6,6 +6,8 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- Bills and incomes that repeat every 2, 3, 6 or 12 months.
+- A backup file of the data kept on a device, without the password.
 - A shopping list for the household. What was bought becomes one expense.
 - A bill can be paid with a movement from the bank statement, or with one already recorded.
 - Movements from a bank statement, as a CSV file or rows pasted from a spreadsheet. The app marks the ones already recorded.

@@ -152,7 +152,7 @@ public sealed class MembershipTests(CashApiFixture api)
                 new { description = "Cuota", amount = 33.33m, type = 2, category = "Servicios", account = "Banco Demo", memberName = "Ana Demo", date = now, installmentId = "i1" },
                 new { description = "Retiro", amount = 20m, type = 3, category = "Transferencia", account = "Banco Demo", destinationAccount = "Cuenta borrada", memberName = "Ana Demo", date = now }
             },
-            bills = new[] { new { id = "b1", name = "Luz", category = "Servicios", amount = 40m, dueDay = 5 } },
+            bills = new[] { new { id = "b1", name = "Luz", category = "Servicios", amount = 40m, dueDay = 5, everyMonths = 2, dueMonth = 12 } },
             installments = new[] { new { id = "i1", cardName = "Visa", description = "Silla", totalAmount = 100m, totalInstallments = 3, paidInstallments = 1, paidAmount = 33.33m, cutOffDay = 15, dueDay = 2 } },
             goals = new[] { new { title = "Viaje", targetAmount = 500m, currentAmount = 50m, targetDate = now.AddYears(1) } }
         };
@@ -164,7 +164,8 @@ public sealed class MembershipTests(CashApiFixture api)
         Assert.Contains(catalogs.GetProperty("accounts").EnumerateArray(), a => a.GetProperty("balance").GetDecimal() == 250.10m);
         var movements = await GetAsync(owner.Client, "/api/transactions");
         Assert.Equal(3, movements.GetArrayLength());
-        Assert.True((await GetAsync(owner.Client, "/api/bills"))[0].GetProperty("isPaidThisMonth").GetBoolean());
+        var bill = (await GetAsync(owner.Client, "/api/bills"))[0];
+        Assert.Equal((true, 2, 12), (bill.GetProperty("isPaidThisMonth").GetBoolean(), bill.GetProperty("everyMonths").GetInt32(), bill.GetProperty("dueMonth").GetInt32()));
 
         // The links survive: undoing the installment payment makes it pending again.
         var payment = movements.EnumerateArray().Single(m => m.GetProperty("description").GetString() == "Cuota").GetProperty("id").GetGuid();

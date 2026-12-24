@@ -20,6 +20,21 @@ TxItem _tx(double amount, DateTime date,
 void main() {
   final now = DateTime(2026, 2, 20);
 
+  test('a yearly bill counts only in its month, and is announced 30 days before', () {
+    RecurringBillModel bill(int every, int month, {int day = 15, String? paid}) => RecurringBillModel(
+        id: '$every$month', title: 'Seguro', category: 'Comida', amount: 240, dueDay: day, everyMonths: every, dueMonth: month, paidMonth: paid);
+
+    expect([for (var m = 1; m <= 12; m++) if (bill(3, 11).isDueIn(DateTime(2026, m))) m], [2, 5, 8, 11]);
+    expect(duePayments([bill(12, 2), bill(12, 3), bill(6, 8), bill(1, 7)], [], [], now).length, 3);
+    expect(nextDueDate(bill(12, 1), now), DateTime(2027, 1, 15));
+    expect(nextDueDate(bill(12, 2, day: 31, paid: '2026-02'), now), DateTime(2027, 2, 28));
+    expect(nextDueDate(bill(6, 8), now), DateTime(2026, 2, 15));
+
+    // Hoy es 20 de febrero.
+    final coming = comingPayments([bill(12, 3, day: 22), bill(12, 3, day: 23), bill(12, 2), bill(1, 1), bill(2, 1, day: 5)], now);
+    expect(coming.map((p) => p.date), [DateTime(2026, 3, 5), DateTime(2026, 3, 22)]);
+  });
+
   test('months start at the first one with movements and cross the year', () {
     final months = summarizeMonths([
       _tx(700, DateTime(2025, 12, 31, 23), type: 1),

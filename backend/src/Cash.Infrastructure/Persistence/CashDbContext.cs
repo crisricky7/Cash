@@ -61,6 +61,8 @@ public class CashDbContext(DbContextOptions<CashDbContext> options, ICurrentUser
         {
             OwnedByHousehold(e);
             e.Property(x => x.Amount).HasColumnType("numeric(18,2)");
+            e.Property(x => x.EveryMonths).HasDefaultValue(1);
+            e.Property(x => x.DueMonth).HasDefaultValue(1);
             e.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<BillPayment>(e =>

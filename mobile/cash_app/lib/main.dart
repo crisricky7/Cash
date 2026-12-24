@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_dialogs.dart';
+import 'backup.dart';
 import 'api_client.dart';
 import 'bank_import.dart';
 import 'chores.dart';
@@ -90,6 +91,26 @@ Future<void> showAdaptiveSheetOrDialog({
       },
     );
   }
+}
+
+String _frequencyName(int everyMonths) => switch (everyMonths) {
+      1 => 'Cada mes',
+      12 => 'Una vez al año',
+      _ => 'Cada $everyMonths meses',
+    };
+
+String _billDetails(RecurringBillModel b, DateTime now, NumberFormat currency) {
+  final amount = currency.format(b.amount);
+  final verb = b.isIncome ? 'Llega' : 'Vence';
+  if (b.everyMonths == 1) return '$verb el día ${b.dueDay} • $amount';
+  final next = nextDueDate(b, now);
+  return [
+    '$verb el ${next.day} de ${monthName(next)}',
+    amount,
+    _frequencyName(b.everyMonths).toLowerCase(),
+    if (!b.isIncome)
+      'aparta ${currency.format(b.amount / b.everyMonths)} al mes',
+  ].join(' • ');
 }
 
 /// Los pagos se abren desde el aviso de Hoy y desde cada lista.
@@ -1679,7 +1700,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text('2. Pagos e Ingresos Fijos del Mes',
+            const Text('2. Pagos e Ingresos Fijos',
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
             Wrap(
               spacing: 8,
@@ -1715,18 +1736,17 @@ class WalletsAndCatalogsView extends ConsumerWidget {
         ...bills.map((b) => Card(
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
-                leading: Icon(b.isPaidIn(now) ? Icons.check_circle : Icons.schedule,
-                    color: b.isPaidIn(now) ? context.cashColors.done : context.cashColors.waiting),
+                leading: Icon(b.isPaidIn(now) ? Icons.check_circle : b.isDueIn(now) ? Icons.schedule : Icons.event_outlined,
+                    color: b.isPaidIn(now) ? context.cashColors.done : b.isDueIn(now) ? context.cashColors.waiting : null),
                 title: Text(b.title,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(
-                    '${b.isIncome ? 'Llega' : 'Vence'} el día ${b.dueDay} • ${currency.format(b.amount)}'),
+                subtitle: Text(_billDetails(b, now, currency)),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (b.isPaidIn(now))
                       Chip(label: Text(b.isIncome ? 'Recibido' : 'Pagado'))
-                    else
+                    else if (b.isDueIn(now))
                       FilledButton.tonal(
                         onPressed: () => openBillPayment(context, ref, b),
                         child: Text(b.isIncome ? 'Recibir' : 'Pagar'),
@@ -1999,6 +2019,10 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
   late final _dueDayCtrl =
       TextEditingController(text: '${_existing?.dueDay ?? 10}');
   late String? _category = _existing?.category;
+  late int _everyMonths = _existing?.everyMonths ?? 1;
+  late int _dueMonth = (_existing?.everyMonths ?? 1) > 1
+      ? _existing!.dueMonth
+      : ref.read(todayProvider).month;
 
   @override
   Widget build(BuildContext context) {
@@ -2022,8 +2046,8 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
         Text(
             _existing == null
                 ? (_isIncome
-                    ? 'Nuevo ingreso de cada mes'
-                    : 'Nuevo Pago Fijo o Suscripción Mensual')
+                    ? 'Nuevo ingreso fijo'
+                    : 'Nuevo pago fijo')
                 : (_isIncome ? 'Editar ingreso fijo' : 'Editar pago fijo'),
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 14),
@@ -2032,7 +2056,7 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
           decoration: InputDecoration(
             labelText: _isIncome
                 ? 'Concepto (Ej. Sueldo o pensión)'
-                : 'Concepto (Ej. Internet, Luz, Arriendo, Colegio)',
+                : 'Concepto (Ej. Internet, Arriendo, Seguro)',
           ),
         ),
         const SizedBox(height: 12),
@@ -2040,7 +2064,7 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
           controller: _amountCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(
-            labelText: 'Monto Mensual (USD)',
+            labelText: 'Monto de cada pago (USD)',
             prefixIcon: Icon(Icons.attach_money),
           ),
         ),
@@ -2055,6 +2079,33 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
             prefixIcon: const Icon(Icons.calendar_today),
           ),
         ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<int>(
+          initialValue: _everyMonths,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Se repite'),
+          items: [
+            for (final n in RecurringBillModel.frequencies)
+              DropdownMenuItem(value: n, child: Text(_frequencyName(n)))
+          ],
+          onChanged: (v) => setState(() => _everyMonths = v!),
+        ),
+        if (_everyMonths > 1) ...[
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            initialValue: _dueMonth,
+            isExpanded: true,
+            decoration: InputDecoration(
+                labelText: _everyMonths == 12
+                    ? 'Mes'
+                    : 'Uno de los meses en que toca'),
+            items: [
+              for (var m = 1; m <= 12; m++)
+                DropdownMenuItem(value: m, child: Text(monthNames[m - 1]))
+            ],
+            onChanged: (v) => setState(() => _dueMonth = v!),
+          ),
+        ],
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           initialValue: _category,
@@ -2100,7 +2151,9 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
                             title: title,
                             category: _category,
                             amount: amt,
-                            dueDay: day))
+                            dueDay: day,
+                            everyMonths: _everyMonths,
+                            dueMonth: _dueMonth))
                         : actions.addBill(RecurringBillModel(
                             id: newLocalId(),
                             title: title,
@@ -2108,6 +2161,8 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
                             amount: amt,
                             dueDay: day,
                             isIncome: _isIncome,
+                            everyMonths: _everyMonths,
+                            dueMonth: _dueMonth,
                           )),
                   );
                   if (saved && context.mounted) Navigator.pop(context);
@@ -3191,6 +3246,7 @@ class _FamilyViewState
         const SplitCard(),
         if (AppConfig.isShared && !isFamily) const JoinHouseholdCard(),
         const RecoveryCodeCard(),
+        const BackupCard(),
       ],
     );
   }

@@ -10,7 +10,7 @@ namespace Cash.Application.Features.Households;
 public record ImportedAccount(string? Name, string? Type, decimal Balance);
 public record ImportedCategory(string? Name, TransactionType Type, decimal MonthlyBudget, string? Bucket503020);
 public record ImportedMovement(string? Description, decimal Amount, TransactionType Type, string? Category, string? Account, string? DestinationAccount, string? MemberName, DateTimeOffset Date, string? BillId, string? InstallmentId);
-public record ImportedBill(string Id, string? Name, string? Category, decimal Amount, int DueDay);
+public record ImportedBill(string Id, string? Name, string? Category, decimal Amount, int DueDay, int EveryMonths = 1, int DueMonth = 1);
 public record ImportedInstallment(string Id, string? CardName, string? Description, decimal TotalAmount, int TotalInstallments, int PaidInstallments, decimal PaidAmount, int CutOffDay, int DueDay);
 public record ImportedChore(string Id, string? Title, int Minutes, ChoreRepeat Repeat, DateTimeOffset CreatedAt);
 public record ImportedCompletion(string ChoreId, string? Title, int Minutes, DateOnly Period, ChoreStatus Status, DateTimeOffset CreatedAt);
@@ -47,7 +47,7 @@ public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUs
         var bills = new Dictionary<string, RecurringBill>();
         foreach (var b in request.Bills)
         {
-            var bill = new RecurringBill { Name = Text(b.Name, "Pago fijo"), CategoryId = categories[Key(b.Category)].Id, Amount = Amount(b.Amount), DueDayOfMonth = Day(b.DueDay) };
+            var bill = new RecurringBill { Name = Text(b.Name, "Pago fijo"), CategoryId = categories[Key(b.Category)].Id, Amount = Amount(b.Amount), DueDayOfMonth = Day(b.DueDay), EveryMonths = RecurringBill.Frequencies.Contains(b.EveryMonths) ? b.EveryMonths : 1, DueMonth = Math.Clamp(b.DueMonth, 1, 12) };
             bills[b.Id] = bill;
             await unitOfWork.Bills.AddAsync(bill, ct);
         }

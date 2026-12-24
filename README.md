@@ -44,6 +44,8 @@ These features work in both modes:
 - Importing a bank statement from a CSV file or pasted rows. The columns are recognized by their titles, and movements already recorded are left unchecked. A row that looks like a recurring bill can mark it as paid.
 - Marking a bill as paid with a movement that is already recorded, without a second expense
 - A shopping list for the household. What was bought becomes one expense, and items can be checked without a connection.
+- Bills that repeat every 1, 2, 3, 6 or 12 months, with how much to set aside each month
+- A backup file of the data kept on a device, to restore it there or on another one
 - Correcting movements, categories, bills and goals after saving them
 - Small-expense ("gastos hormiga") detection
 - Household members, an equal expense split and who should pay whom
@@ -257,6 +259,7 @@ Cash/
 │   │   ├── api_client.dart    # HTTP client and build configuration
 │   │   ├── offline.dart       # Last known data and movements waiting to be sent
 │   │   ├── account_dialogs.dart  # Recovery codes, members and data import
+│   │   ├── backup.dart        # Backup file of the data on a device
 │   │   ├── money.dart         # Amounts, movements, CSV, free text and SRI invoices
 │   │   ├── planning.dart      # Months, due payments, budgets and who owes whom
 │   │   ├── month_report.dart, household_cards.dart  # Months, reminders and split
