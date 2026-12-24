@@ -87,7 +87,7 @@ In a shared household:
 | Members | Up to 7 people per household. The household cannot change owner. A person with data in their own household cannot join another one. |
 | Authentication | Without the recovery code, and without a household owner who can create another, a forgotten password cannot be changed. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
 | Android | CI runs the app on an emulator. It has not been tested on a real phone. |
-| Screen time lock | Android only, tested on an emulator. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and learns about changes when Cash opens. Someone determined can get around it, for example with Android's safe mode. iPhone and iPad need Apple's [Family Controls](https://developer.apple.com/documentation/familycontrols) permission and are not built yet. |
+| Screen time lock | Android only, tested on an emulator. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. iPhone and iPad need Apple's [Family Controls](https://developer.apple.com/documentation/familycontrols) permission and are not built yet. |
 | Tests | CI runs the API and app tests on each pull request. There is no coverage report yet ([#2](https://github.com/crisricky7/Cash/issues/2)). |
 
 ## Screenshots

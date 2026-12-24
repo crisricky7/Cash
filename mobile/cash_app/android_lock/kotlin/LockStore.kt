@@ -22,9 +22,19 @@ class LockStore(private val context: Context) {
     val isConfigured get() = prefs.contains(PIN_HASH)
     val allowedApps: Set<String> get() = prefs.getStringSet(ALLOWED, emptySet())!!.toSet()
 
+    val endsAt get() = prefs.getLong(ENDS_AT, 0)
+
+    /** Null when the minutes are only kept on this device. */
+    val remoteTimer: RemoteTimer?
+        get() {
+            val url = prefs.getString(URL, null) ?: return null
+            val token = prefs.getString(TOKEN, null) ?: return null
+            return RemoteTimer(url, token)
+        }
+
     fun rules() = LockRules(
         isConfigured = isConfigured,
-        endsAt = prefs.getLong(ENDS_AT, 0),
+        endsAt = endsAt,
         adultUntil = prefs.getLong(ADULT_UNTIL, 0),
         allowedApps = allowedApps,
         essentialApps = essentialApps(),
@@ -32,6 +42,7 @@ class LockStore(private val context: Context) {
     )
 
     fun setEndsAt(millis: Long) = prefs.edit().putLong(ENDS_AT, millis).apply()
+    fun setServer(url: String?, token: String?) = prefs.edit().putString(URL, url).putString(TOKEN, token).apply()
     fun setAllowed(apps: Set<String>) = prefs.edit().putStringSet(ALLOWED, apps).apply()
     fun openForAdult(millis: Long) =
         prefs.edit().putLong(ADULT_UNTIL, System.currentTimeMillis() + millis).apply()
@@ -121,6 +132,8 @@ class LockStore(private val context: Context) {
         private const val WAIT_UNTIL = "pin_wait_until"
         private const val ALLOWED = "allowed_apps"
         private const val ENDS_AT = "ends_at"
+        private const val URL = "server_url"
+        private const val TOKEN = "server_token"
         private const val ADULT_UNTIL = "adult_until"
     }
 }

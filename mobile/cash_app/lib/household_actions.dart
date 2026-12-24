@@ -542,8 +542,8 @@ class SharedHouseholdActions implements HouseholdActions {
         'installments',
         'goals',
         'family',
-        'reports/months',
-        'children'
+        'children',
+        'reports/months'
       ];
       final answers =
           await Future.wait(names.map((name) => _api.get('/api/$name')));

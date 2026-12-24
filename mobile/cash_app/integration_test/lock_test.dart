@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:cash_app/chores.dart';
 import 'package:cash_app/device_lock.dart';
 import 'package:flutter/foundation.dart';
@@ -30,9 +33,35 @@ void main() {
     await endsAt(DateTime.now().add(const Duration(seconds: 40)));
     say('using-minutes');
     await Future<void>.delayed(const Duration(seconds: 70));
+
+    // An adult stops the timer from another device while Cash is in the background.
+    var isRunning = true;
+    String? authorization;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) {
+      authorization = request.headers.value('authorization');
+      request.response
+        ..write(jsonEncode({'secondsLeft': isRunning ? 300 : null}))
+        ..close();
+    });
+    await DeviceLock.sync(
+        ChildProfile(id: '1', name: 'Emma', timerEndsAt: DateTime.now().add(const Duration(seconds: 300))),
+        url: 'http://127.0.0.1:${server.port}',
+        token: 'child-token');
+    say('remote-using');
+    await Future<void>.delayed(const Duration(seconds: 30));
+    expect(authorization, 'Bearer child-token');
+    isRunning = false;
+    say('remote-stop');
+    await Future<void>.delayed(const Duration(seconds: 45));
+    isRunning = true;
+    say('remote-start');
+    await Future<void>.delayed(const Duration(seconds: 30));
+    await server.close();
+
     await DeviceLock.turnOff();
     expect((await DeviceLock.status()).isActive, isFalse);
     say('off');
     await Future<void>.delayed(const Duration(seconds: 20));
-  }, timeout: const Timeout(Duration(minutes: 6)));
+  }, timeout: const Timeout(Duration(minutes: 8)));
 }

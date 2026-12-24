@@ -55,9 +55,13 @@ class DeviceLock {
   static Future<void> turnOff() => _channel.invokeMethod('turnOff');
 
   /// Hasta cuándo se pueden usar las demás apps. El bloqueo llega a esa hora aunque Cash esté cerrada o sin conexión.
-  static Future<void> sync(ChildProfile child) async {
+  /// Con [url] y [token], pregunta además al servidor si una persona adulta paró el tiempo.
+  static Future<void> sync(ChildProfile child, {String? url, String? token}) async {
     if (!isSupported) return;
-    await _channel.invokeMethod(
-        'setEndsAt', {'millis': child.timerEndsAt?.millisecondsSinceEpoch ?? 0});
+    await _channel.invokeMethod('setEndsAt', {
+      'millis': child.timerEndsAt?.millisecondsSinceEpoch ?? 0,
+      'url': url,
+      'token': token,
+    });
   }
 }

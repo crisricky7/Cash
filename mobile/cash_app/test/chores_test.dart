@@ -207,6 +207,12 @@ void main() {
     expect(api.stopped, isTrue);
     expect(calls['setEndsAt']['millis'], 0);
     expect(find.text('9 min'), findsOneWidget);
+    // Starting also works without the answer that follows.
+    await tester.tap(find.text('Usar mi tiempo'));
+    await settle();
+    expect(calls['setEndsAt']['millis'], greaterThan(0));
+    expect(calls['setEndsAt']['token'], 'token');
+    expect(find.text('Parar y guardar lo que queda'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await open();

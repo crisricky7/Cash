@@ -7,13 +7,13 @@ Notable changes to this project, built from the git history. The project has no 
 ### Added
 
 - White and oak for adults, and brighter pastels for a child's screen, both in light and dark mode. Every color is in `lib/theme.dart`.
+- Chores that earn screen time: children, approvals, a balance of minutes, a timer, and a limited session for a child's own device.
+- An Android lock that closes other apps while a child is not using minutes. `android_lock/` is added to the generated Android project.
 - Movements, categories, budgets, bills and goals can be edited. A movement can have a past date.
 - The last 12 months, with income, expenses and categories compared with the month before.
 - "Hoy" lists payments due within a week and budgets almost used or exceeded.
 - The family split says who should pay whom.
 - Goals say how much to save each month.
-- Chores that earn screen time: children, approvals, a balance of minutes, a timer, and a limited session for a child's own device.
-- An Android lock that closes other apps while a child is not using minutes. `android_lock/` is added to the generated Android project.
 - Recovery codes to set a new password, without email.
 - The owner can remove a person, and anyone else can leave. A person with an account can join a household with an invitation.
 - Shared households open without a connection, and the movements recorded meanwhile are sent later, once each.
