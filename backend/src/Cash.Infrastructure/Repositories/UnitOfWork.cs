@@ -79,6 +79,15 @@ public class ChildRepository(CashDbContext context) : Repository<Child>(context)
         _context.Children.FromSql($"SELECT * FROM \"Children\" WHERE \"LinkCodeHash\" = {codeHash} FOR UPDATE").IgnoreQueryFilters().FirstOrDefaultAsync(ct);
 }
 
+public class ShoppingRepository(CashDbContext context) : Repository<ShoppingItem>(context), IShoppingRepository
+{
+    public async Task<bool> SetCheckedAsync(Guid id, bool isChecked, CancellationToken ct = default) =>
+        await _context.ShoppingItems.Where(i => i.Id == id && i.BoughtAt == null).ExecuteUpdateAsync(s => s.SetProperty(i => i.IsChecked, isChecked), ct) == 1;
+
+    public Task<int> MarkBoughtAsync(IReadOnlyCollection<Guid> ids, DateTime boughtAtUtc, CancellationToken ct = default) =>
+        _context.ShoppingItems.Where(i => ids.Contains(i.Id) && i.BoughtAt == null).ExecuteUpdateAsync(s => s.SetProperty(i => i.BoughtAt, boughtAtUtc), ct);
+}
+
 public class InvitationRepository(CashDbContext context) : Repository<HouseholdInvitation>(context), IInvitationRepository
 {
     public Task<HouseholdInvitation?> GetByTokenAsync(string token, CancellationToken ct = default) =>
@@ -101,6 +110,7 @@ public class UnitOfWork(CashDbContext context) : IUnitOfWork
     public IRepository<Chore> Chores { get; } = new Repository<Chore>(context);
     public IRepository<ChoreCompletion> ChoreCompletions { get; } = new Repository<ChoreCompletion>(context);
     public IRepository<ScreenTimeEntry> ScreenTime { get; } = new Repository<ScreenTimeEntry>(context);
+    public IShoppingRepository Shopping { get; } = new ShoppingRepository(context);
 
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {

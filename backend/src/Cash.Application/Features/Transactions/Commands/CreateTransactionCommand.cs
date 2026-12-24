@@ -1,16 +1,22 @@
+using Cash.Application.Features.Planning;
 using Cash.Domain.Enums;
 using Cash.Domain.Interfaces;
 using MediatR;
 
 namespace Cash.Application.Features.Transactions.Commands;
 
-public record CreateTransactionCommand(Guid AccountId, Guid CategoryId, decimal Amount, TransactionType Type, string? Description, DateTimeOffset? Date, Guid? Id = null) : IRequest<Guid>;
+/// <param name="BillId">The recurring bill that this movement pays. It is recorded anyway if someone already paid the bill or deleted it.</param>
+public record CreateTransactionCommand(Guid AccountId, Guid CategoryId, decimal Amount, TransactionType Type, string? Description, DateTimeOffset? Date, Guid? Id = null, Guid? BillId = null) : IRequest<Guid>;
 
-public class CreateTransactionCommandHandler(IUnitOfWork unitOfWork, Ledger ledger) : IRequestHandler<CreateTransactionCommand, Guid>
+public class CreateTransactionCommandHandler(IUnitOfWork unitOfWork, Ledger ledger, BillPayments payments) : IRequestHandler<CreateTransactionCommand, Guid>
 {
     public Task<Guid> Handle(CreateTransactionCommand request, CancellationToken ct) =>
         unitOfWork.InTransactionAsync(async () =>
-            (await ledger.RecordAsync(request.AccountId, request.CategoryId, request.Amount, request.Type, request.Description, request.Date?.UtcDateTime, id: request.Id, ct: ct)).Id, ct);
+        {
+            var transaction = await ledger.RecordAsync(request.AccountId, request.CategoryId, request.Amount, request.Type, request.Description, request.Date?.UtcDateTime, id: request.Id, ct: ct);
+            if (request.BillId is { } billId) await payments.TryLinkAsync(billId, transaction, ct);
+            return transaction.Id;
+        }, ct);
 }
 
 public record UpdateTransactionCommand(Guid Id, Guid AccountId, Guid? CategoryId, Guid? DestinationAccountId, decimal Amount, string? Description, DateTimeOffset Date) : IRequest;

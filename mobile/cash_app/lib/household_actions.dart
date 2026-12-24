@@ -11,6 +11,7 @@ import 'money.dart';
 import 'offline.dart';
 import 'planning.dart';
 import 'providers.dart';
+import 'shopping.dart';
 import 'storage.dart';
 
 final apiClientProvider =
@@ -52,6 +53,9 @@ abstract class HouseholdActions {
       double amount);
   Future<void> deleteBill(RecurringBillModel bill);
   Future<void> updateBill(RecurringBillModel changed);
+
+  /// Marca [bill] como pagado con un movimiento que ya estaba anotado.
+  Future<void> linkBill(RecurringBillModel bill, TxItem movement);
   Future<void> addInstallment(CreditInstallmentModel item);
   Future<void> payInstallment(
       CreditInstallmentModel item, String account, String category);
@@ -254,11 +258,37 @@ class LocalHouseholdActions implements HouseholdActions {
       ..sort((a, b) => b.date.compareTo(a.date)));
     final accounts =
         movements.fold(_ref.read(accountsProvider), applyMovement);
+    await _markPaid(movements);
     await _accounts([
       for (final a in accounts)
         a.name == account ? a.copyWith(balance: balance) : a
     ]);
     return null;
+  }
+
+  /// Los pagos fijos que cubren [movements] quedan pagados en el mes de cada uno.
+  Future<void> _markPaid(List<TxItem> movements) => _bills([
+        for (final b in _ref.read(recurringBillsProvider))
+          movements
+              .where((t) => t.billId == b.id)
+              .map((t) => RecurringBillModel.monthKey(t.date))
+              .fold(
+                  b,
+                  (bill, month) => month.compareTo(bill.paidMonth ?? '') > 0
+                      ? bill.withPaidMonth(month)
+                      : bill)
+      ]);
+
+  @override
+  Future<void> linkBill(RecurringBillModel bill, TxItem movement) async {
+    final current = _ref.read(transactionsListProvider);
+    if (!current.any((t) => t.id == movement.id && t.billId == null)) {
+      throw const CashActionException('Ese movimiento ya no se puede usar.');
+    }
+    final linked = movement.copyWith(billId: bill.id);
+    await _movements(
+        [for (final t in current) t.id == movement.id ? linked : t]);
+    await _markPaid([linked]);
   }
 
   void _requireFreeName(Iterable<(String, String)> existing, String name,
@@ -567,6 +597,8 @@ class SharedHouseholdActions implements HouseholdActions {
     _render(user.id, loading: true);
     try {
       await _send(user.id);
+      await PendingChecks.send(
+          _api, user.id, () => _ref.read(authSessionProvider)?.id == user.id);
       final sent = PendingQueue.load(user.id).where((p) => p.isSent).toList();
       final names = [
         'catalogs',
@@ -577,6 +609,7 @@ class SharedHouseholdActions implements HouseholdActions {
         'goals',
         'family',
         'children',
+        'shopping',
         'reports/months'
       ];
       final answers =
@@ -585,6 +618,7 @@ class SharedHouseholdActions implements HouseholdActions {
       final snapshot =
           HouseholdSnapshot(DateTime.now(), Map.fromIterables(names, answers));
       _snapshot = snapshot;
+      await PendingChecks.confirm(user.id, snapshot.data['shopping']);
       for (final id in [
         ...sent.map((p) => p.id),
         // El servidor recibió estos aunque su respuesta se haya perdido.
@@ -621,6 +655,19 @@ class SharedHouseholdActions implements HouseholdActions {
         _ref.read(accountsProvider.notifier).state = pending.fold(
             _ref.read(accountsProvider),
             (accounts, p) => applyMovement(accounts, p.movement));
+        final now = DateTime.now();
+        final paid = {
+          for (final p in pending)
+            if (RecurringBillModel.monthKey(p.movement.date) ==
+                RecurringBillModel.monthKey(now))
+              p.movement.billId
+        };
+        _ref.read(recurringBillsProvider.notifier).state = [
+          for (final b in _ref.read(recurringBillsProvider))
+            paid.contains(b.id)
+                ? b.withPaidMonth(RecurringBillModel.monthKey(now))
+                : b
+        ];
         _ref.read(transactionsListProvider.notifier).state = [
           ...pending.map((p) => p.shown),
           ..._ref.read(transactionsListProvider)
@@ -838,6 +885,9 @@ class SharedHouseholdActions implements HouseholdActions {
       for (final c in data['children'] ?? [])
         ChildProfile.fromServer(c, snapshot.savedAt)
     ];
+    _ref.read(shoppingProvider.notifier).state = ShoppingList.fromServer(
+        data['shopping'],
+        _snapshotUser == null ? const {} : PendingChecks.load(_snapshotUser!));
   }
 
   static EmailInvitation _invitation(dynamic i) => EmailInvitation(
@@ -949,6 +999,7 @@ class SharedHouseholdActions implements HouseholdActions {
           'accountId': _accountId(tx.accountName),
           'categoryId': _categoryId(tx.categoryName),
           'type': tx.type,
+          if (tx.billId != null) 'billId': tx.billId,
         }
       };
 
@@ -1078,6 +1129,16 @@ class SharedHouseholdActions implements HouseholdActions {
             'categoryId': _categoryId(category),
             'amount': amount,
           }));
+
+  @override
+  Future<void> linkBill(RecurringBillModel bill, TxItem movement) {
+    if (movement.isPending) {
+      throw const CashActionException(
+          'Ese movimiento todavía no llega al servidor. Vuelve a intentarlo cuando se envíe.');
+    }
+    return _change(() => _api.post(
+        '/api/bills/${bill.id}/payments', {'transactionId': movement.id}));
+  }
 
   @override
   Future<void> deleteBill(RecurringBillModel bill) =>
@@ -1276,5 +1337,6 @@ Map<String, dynamic> deviceData(String email) {
         }
     ],
     'children': LocalChores(email).forServer(),
+    'shopping': LocalShopping(email).forServer(),
   };
 }

@@ -344,3 +344,32 @@ String? categoryFor(
   return before.firstOrNull?.categoryName ??
       SmartInputParser.suggestCategory(row.description, categories, type)?.name;
 }
+
+/// El pago fijo pendiente de este mes que cubre cada fila. Cada uno se usa una sola vez.
+/// [isSure] es falso si solo coincide el monto.
+Map<int, ({RecurringBillModel bill, bool isSure})> billsFor(
+    List<StatementRow> rows,
+    Set<int> skipped,
+    List<RecurringBillModel> bills,
+    DateTime now) {
+  final found = <int, ({RecurringBillModel bill, bool isSure})>{};
+  final month = RecurringBillModel.monthKey(now);
+  for (final isSure in [true, false]) {
+    for (final (i, row) in rows.indexed) {
+      if (skipped.contains(i) ||
+          found.containsKey(i) ||
+          RecurringBillModel.monthKey(row.date) != month) continue;
+      final bill = bills
+          .where((b) =>
+              !b.isPaidIn(now) &&
+              b.isIncome == row.amount > 0 &&
+              !found.values.any((f) => f.bill.id == b.id) &&
+              (isSure
+                  ? SmartInputParser.shareWord(row.description, b.title)
+                  : (b.amount - row.amount.abs()).abs() < 0.005))
+          .firstOrNull;
+      if (bill != null) found[i] = (bill: bill, isSure: isSure);
+    }
+  }
+  return found;
+}

@@ -113,6 +113,32 @@ Fecha;Concepto;Tipo;Monto;Saldo
     expect(alreadyRecorded(many, [for (var i = 0; i < 400; i++) tx(28 - i % 28, 5)], 'Banco').length, 400);
   });
 
+  test('a row pays the bill with the same name, or offers the one with its amount', () {
+    final now = DateTime(2026, 12, 24);
+    RecurringBillModel bill(String title, double amount, {bool isIncome = false, String? paid}) =>
+        RecurringBillModel(id: title, title: title, category: '', amount: amount, dueDay: 5, isIncome: isIncome, paidMonth: paid);
+    StatementRow row(String text, double amount, {int month = 12}) =>
+        StatementRow(DateTime(2026, month, 9, 12), text, amount);
+    final found = billsFor([
+      row('PAGO LUZ 0012', -40),
+      row('PAGO LUZ 0013', -41),
+      row('DEBITO 99', -30),
+      row('ROL DE PAGOS SUELDO', 900),
+      row('INTERNET', -25, month: 11),
+      row('GIMNASIO', -20),
+      row('AGUA', -5),
+    ], {6}, [
+      bill('Luz de la casa', 38),
+      bill('Arriendo', 30),
+      bill('Sueldo', 900, isIncome: true),
+      bill('Internet', 25.5),
+      bill('Gimnasio', 20, paid: '2026-12'),
+      bill('Agua', 5),
+    ], now);
+    expect(found.map((i, f) => MapEntry(i, (f.bill.title, f.isSure))),
+        {0: ('Luz de la casa', true), 3: ('Sueldo', true), 2: ('Arriendo', false)});
+  });
+
   test('the category comes from the last similar movement', () {
     final categories = [
       for (final (name, type) in [('Alimentación', 2), ('Transporte', 2), ('Sueldo', 1)])

@@ -54,6 +54,12 @@ public static class PlanningEndpoints
         bills.MapPost("/{id:guid}/pay", async (Guid id, PayBillRequest req, ISender sender, CancellationToken ct) =>
             Results.Ok(new { transactionId = await sender.Send(new PayBillCommand(id, req.AccountId, req.Amount, req.CategoryId), ct) }));
 
+        bills.MapPost("/{id:guid}/payments", async (Guid id, LinkPaymentRequest req, ISender sender, CancellationToken ct) =>
+        {
+            await sender.Send(new LinkBillPaymentCommand(id, req.TransactionId), ct);
+            return Results.NoContent();
+        });
+
         bills.MapDelete("/{id:guid}", (Guid id, IUnitOfWork uow, CancellationToken ct) => DeleteAsync(uow.Bills, id, uow, ct));
 
         var installments = app.MapGroup("/api/installments").RequireAuthorization();
@@ -165,6 +171,7 @@ public static class PlanningEndpoints
 
 public record CreateBillRequest(string? Name, Guid CategoryId, decimal Amount, int DueDayOfMonth);
 public record PayBillRequest(Guid AccountId, decimal? Amount, Guid? CategoryId = null);
+public record LinkPaymentRequest(Guid TransactionId);
 public record BillResponse(Guid Id, string Name, Guid CategoryId, decimal Amount, int DueDayOfMonth, bool IsPaidThisMonth);
 public record CreateInstallmentRequest(string? CardName, string? Description, decimal TotalAmount, int TotalInstallments, int PaidInstallments = 0, int CutOffDay = 15, int DueDay = 2);
 public record PayInstallmentRequest(Guid AccountId, Guid CategoryId);

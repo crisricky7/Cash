@@ -19,6 +19,7 @@ import 'money.dart';
 import 'month_report.dart';
 import 'planning.dart';
 import 'providers.dart';
+import 'shopping_view.dart';
 import 'storage.dart';
 import 'theme.dart';
 
@@ -97,6 +98,7 @@ void openBillPayment(
     showAdaptiveSheetOrDialog(
       context: context,
       child: PayFromAccountForm(
+        top: RecordedPayments(bill),
         title: bill.isIncome ? 'Recibir ${bill.title}' : 'Pagar ${bill.title}',
         isIncome: bill.isIncome,
         amount: bill.amount,
@@ -1360,6 +1362,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
               ? openBillPayment(context, ref, p.bill!)
               : openInstallmentPayment(context, ref, p.installment!),
         ),
+        const ShoppingCard(),
         const SizedBox(height: 18),
 
         // 3. HISTORIAL DE MOVIMIENTOS
@@ -2768,6 +2771,7 @@ class PayFromAccountForm extends ConsumerStatefulWidget {
   final bool amountIsFixed;
   final String? suggestedCategory;
   final bool isIncome;
+  final Widget? top;
   final Future<void> Function(String account, String category, double amount)
       onPay;
 
@@ -2778,6 +2782,7 @@ class PayFromAccountForm extends ConsumerStatefulWidget {
     this.amountIsFixed = false,
     this.suggestedCategory,
     this.isIncome = false,
+    this.top,
     required this.onPay,
   });
 
@@ -2787,7 +2792,8 @@ class PayFromAccountForm extends ConsumerStatefulWidget {
 
 class _PayFromAccountFormState extends ConsumerState<PayFromAccountForm> {
   late final _amountCtrl =
-      TextEditingController(text: widget.amount.toStringAsFixed(2));
+      TextEditingController(
+          text: widget.amount > 0 ? widget.amount.toStringAsFixed(2) : '');
   String? _account;
   String? _category;
   bool _saving = false;
@@ -2840,6 +2846,7 @@ class _PayFromAccountFormState extends ConsumerState<PayFromAccountForm> {
         Text(widget.title,
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 14),
+        if (widget.top != null) widget.top!,
         TextField(
           controller: _amountCtrl,
           enabled: !widget.amountIsFixed,

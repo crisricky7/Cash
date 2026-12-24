@@ -6,6 +6,8 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- A shopping list for the household. What was bought becomes one expense.
+- A bill can be paid with a movement from the bank statement, or with one already recorded.
 - Movements from a bank statement, as a CSV file or rows pasted from a spreadsheet. The app marks the ones already recorded.
 - Income that repeats every month, such as a salary.
 - White and oak for adults, and brighter pastels for a child's screen, both in light and dark mode. Every color is in `lib/theme.dart`.

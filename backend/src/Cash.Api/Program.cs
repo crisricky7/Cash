@@ -135,7 +135,7 @@ protectedApi.MapGet("/transactions/recent", async (IUnitOfWork uow, Cancellation
 
 protectedApi.MapPost("/transactions", async (CreateTransactionRequest req, ISender sender) =>
 {
-    var id = await sender.Send(new CreateTransactionCommand(req.AccountId, req.CategoryId, req.Amount, req.Type, req.Description, req.Date, req.Id));
+    var id = await sender.Send(new CreateTransactionCommand(req.AccountId, req.CategoryId, req.Amount, req.Type, req.Description, req.Date, req.Id, req.BillId));
     return Results.Created($"/api/transactions/{id}", new { id });
 });
 
@@ -158,10 +158,11 @@ app.MapCatalogsCrudEndpoints();
 app.MapPlanningEndpoints();
 app.MapFamilyEndpoints();
 app.MapChoresEndpoints();
+app.MapShoppingEndpoints();
 
 app.Run();
 
-public record CreateTransactionRequest(Guid AccountId, Guid CategoryId, decimal Amount, TransactionType Type, string? Description, DateTimeOffset? Date = null, Guid? Id = null);
+public record CreateTransactionRequest(Guid AccountId, Guid CategoryId, decimal Amount, TransactionType Type, string? Description, DateTimeOffset? Date = null, Guid? Id = null, Guid? BillId = null);
 
 public record UpdateTransactionRequest(Guid AccountId, Guid? CategoryId, decimal Amount, string? Description, DateTimeOffset Date, Guid? DestinationAccountId = null);
 

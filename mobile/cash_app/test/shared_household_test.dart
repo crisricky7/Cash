@@ -5,8 +5,10 @@ import 'package:cash_app/api_client.dart';
 import 'package:cash_app/chores.dart';
 import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/models.dart';
+import 'package:cash_app/offline.dart';
 import 'package:cash_app/planning.dart';
 import 'package:cash_app/providers.dart';
+import 'package:cash_app/shopping.dart';
 import 'package:cash_app/storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -261,6 +263,64 @@ void main() {
     final since = DateTime.now().subtract(const Duration(days: 43));
     expect((await owner.actions.movementsBetween(since, since.add(const Duration(days: 6))))
         .where((t) => t.description.startsWith('Banco')).map((t) => t.amount).toSet(), {7, 8});
+
+    // A movement from the bank, or one already recorded, pays a bill.
+    for (final title in ['Luz', 'Agua']) {
+      await owner.actions.addBill(RecurringBillModel(
+          id: '', title: title, category: 'Mercado', amount: 12, dueDay: 28));
+    }
+    bool isPaid(String title) => member
+        .read(recurringBillsProvider)
+        .firstWhere((b) => b.title == title)
+        .isPaidIn(DateTime.now());
+    await member.refresh();
+    RecurringBillModel named(String title) =>
+        member.read(recurringBillsProvider).firstWhere((b) => b.title == title);
+    await member.actions.importMovements('Bolsillo', [
+      _expense(12, 'Mercado', 'Bolsillo').copyWith(billId: named('Luz').id),
+      _expense(13, 'Mercado', 'Bolsillo'),
+    ], null);
+    expect((isPaid('Luz'), isPaid('Agua')), (true, false));
+    final water = member.read(transactionsListProvider).firstWhere((t) => t.amount == 13);
+    await member.actions.linkBill(named('Agua'), water);
+    expect(isPaid('Agua'), isTrue);
+
+    // The shopping list is shared, and becomes one expense.
+    SharedShoppingActions shopping(_Person p) => SharedShoppingActions(
+        p.container.read(_refProvider), p.api, refresh: p.actions.refresh);
+    ShoppingList listOf(_Person p) => p.read(shoppingProvider);
+    await shopping(owner).add(listOf(owner).parse('Arroz, 2 kg de papas, Leche'));
+    await member.refresh();
+    expect(listOf(member).items.map((i) => (i.name, i.quantity, i.addedBy)),
+        [('Arroz', '', 'Ana Demo'), ('papas', '2 kg', 'Ana Demo'), ('Leche', '', 'Ana Demo')]);
+    await shopping(member).update(ShoppingItem(listOf(member).items.first.id, 'Arroz', price: 4.5));
+
+    // Marks made without a connection are kept and sent later. The last one wins.
+    member.api.network = _Network.off;
+    final [rice, potatoes, milk] = listOf(member).items;
+    for (final (item, value) in [(rice, true), (milk, true), (potatoes, true), (milk, false)]) {
+      await shopping(member).setChecked(item, value);
+    }
+    expect(listOf(member).checked.map((i) => i.name), ['Arroz', 'papas']);
+    await shopping(owner).delete(potatoes);
+    member.api.network = _Network.on;
+    await member.refresh();
+    expect(PendingChecks.load(member.read(authSessionProvider)!.id), isEmpty);
+    await owner.refresh();
+    expect(listOf(owner).checked.map((i) => (i.name, i.price)), [('Arroz', 4.5)]);
+
+    // Paid once, even if the answer is lost and the person tries again.
+    final beforeShopping = member.balance('Bolsillo');
+    final purchase = newMovementId();
+    final cart = listOf(member).checked;
+    member.api.network = _Network.losesAnswers;
+    await expectLater(shopping(member).checkout(purchase, cart, 'Bolsillo', 'Mercado', 4.75),
+        throwsA(isA<CashActionException>()));
+    member.api.network = _Network.on;
+    await shopping(member).checkout(purchase, cart, 'Bolsillo', 'Mercado', 4.75);
+    expect(member.balance('Bolsillo'), closeTo(beforeShopping - 4.75, 0.001));
+    expect(listOf(member).items.map((i) => i.name), ['Leche']);
+    expect(listOf(member).suggestions.map((i) => (i.name, i.price)), [('Arroz', 4.5)]);
 
     // Errors arrive as text for the person.
     final used = owner.read(accountsProvider).firstWhere((a) => a.name == 'Banco Familiar');

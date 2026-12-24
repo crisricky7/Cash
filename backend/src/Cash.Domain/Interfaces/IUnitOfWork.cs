@@ -57,6 +57,15 @@ public interface IChildRepository : IRepository<Child>
     Task<Child?> LockByLinkCodeAsync(string codeHash, CancellationToken cancellationToken = default);
 }
 
+public interface IShoppingRepository : IRepository<ShoppingItem>
+{
+    /// <summary>Returns false if the item is no longer on the list.</summary>
+    Task<bool> SetCheckedAsync(Guid id, bool isChecked, CancellationToken cancellationToken = default);
+
+    /// <summary>Takes the items off the list. Returns how many were still on it.</summary>
+    Task<int> MarkBoughtAsync(IReadOnlyCollection<Guid> ids, DateTime boughtAtUtc, CancellationToken cancellationToken = default);
+}
+
 public interface IInvitationRepository : IRepository<HouseholdInvitation>
 {
     /// <summary>Finds an invitation from any household, for someone who has no account yet.</summary>
@@ -87,6 +96,7 @@ public interface IUnitOfWork : IDisposable
     IRepository<Chore> Chores { get; }
     IRepository<ChoreCompletion> ChoreCompletions { get; }
     IRepository<ScreenTimeEntry> ScreenTime { get; }
+    IShoppingRepository Shopping { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken = default);
 }

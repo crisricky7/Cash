@@ -21,6 +21,7 @@ public class CashDbContext(DbContextOptions<CashDbContext> options, ICurrentUser
     public DbSet<Chore> Chores => Set<Chore>();
     public DbSet<ChoreCompletion> ChoreCompletions => Set<ChoreCompletion>();
     public DbSet<ScreenTimeEntry> ScreenTime => Set<ScreenTimeEntry>();
+    public DbSet<ShoppingItem> ShoppingItems => Set<ShoppingItem>();
 
     private Guid? CurrentHouseholdId => currentUser.HouseholdId;
 
@@ -112,6 +113,12 @@ public class CashDbContext(DbContextOptions<CashDbContext> options, ICurrentUser
             OwnedByHousehold(e);
             e.HasIndex(x => new { x.ChildId, x.Date });
             e.HasOne<Child>().WithMany().HasForeignKey(x => x.ChildId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ShoppingItem>(e =>
+        {
+            OwnedByHousehold(e);
+            e.HasIndex(x => new { x.HouseholdId, x.BoughtAt });
+            e.Property(x => x.Price).HasColumnType("numeric(18,2)");
         });
     }
 
