@@ -1,0 +1,673 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'api_client.dart';
+import 'household_actions.dart';
+import 'providers.dart';
+import 'storage.dart';
+
+// ============================================================================
+// TAREAS DE HIJOS E HIJAS, Y LOS MINUTOS QUE GANAN
+// ============================================================================
+// El orden es el que usa la API.
+enum ChoreRepeat {
+  once('Una vez'),
+  daily('Cada día'),
+  weekly('Cada semana');
+
+  final String label;
+  const ChoreRepeat(this.label);
+}
+
+enum ChoreStatus { pending, approved, rejected }
+
+const maxChoreMinutes = 600;
+const maxAdjustmentMinutes = 1440;
+
+class Chore {
+  final String id;
+  final String title;
+  final int minutes;
+  final ChoreRepeat repeat;
+
+  /// null: todavía por hacer hoy, esta semana o la única vez.
+  final ChoreStatus? status;
+  const Chore(this.id, this.title, this.minutes, this.repeat, [this.status]);
+
+  bool get canBeDone => status == null || status == ChoreStatus.rejected;
+}
+
+class ChoreRequest {
+  final String id;
+  final String title;
+  final int minutes;
+  final DateTime createdAt;
+  const ChoreRequest(this.id, this.title, this.minutes, this.createdAt);
+}
+
+class ScreenTimeEntry {
+  final int minutes;
+  final String description;
+  final DateTime date;
+  const ScreenTimeEntry(this.minutes, this.description, this.date);
+}
+
+/// Lo que se muestra de un hijo o hija, venga del dispositivo o del servidor.
+class ChildProfile {
+  final String id;
+  final String name;
+  final int balanceMinutes;
+
+  /// Cuándo se acaban los minutos, si los está usando.
+  final DateTime? timerEndsAt;
+  final bool hasLinkedDevice;
+  final List<Chore> chores;
+  final List<ChoreRequest> requests;
+  final List<ScreenTimeEntry> history;
+
+  const ChildProfile({
+    required this.id,
+    required this.name,
+    this.balanceMinutes = 0,
+    this.timerEndsAt,
+    this.hasLinkedDevice = false,
+    this.chores = const [],
+    this.requests = const [],
+    this.history = const [],
+  });
+
+  bool isUsingTime(DateTime now) => timerEndsAt?.isAfter(now) ?? false;
+
+  Duration available(DateTime now) => timerEndsAt == null
+      ? Duration(minutes: balanceMinutes)
+      : isUsingTime(now)
+          ? timerEndsAt!.difference(now)
+          : Duration.zero;
+
+  /// El servidor dice cuántos segundos quedan, para que no importe si el reloj del dispositivo está mal.
+  factory ChildProfile.fromServer(Map<String, dynamic> j, DateTime receivedAt) =>
+      ChildProfile(
+        id: j['id'],
+        name: j['name'],
+        balanceMinutes: j['balanceMinutes'],
+        timerEndsAt: j['secondsLeft'] == null
+            ? null
+            : receivedAt.add(Duration(seconds: j['secondsLeft'])),
+        hasLinkedDevice: j['hasLinkedDevice'],
+        chores: [
+          for (final c in j['chores'])
+            Chore(c['id'], c['title'], c['minutes'],
+                ChoreRepeat.values[c['repeat']],
+                c['status'] == null ? null : ChoreStatus.values[c['status']])
+        ],
+        requests: [
+          for (final r in j['requests'])
+            ChoreRequest(r['id'], r['title'], r['minutes'],
+                DateTime.parse(r['createdAt']).toLocal())
+        ],
+        history: [
+          for (final h in j['history'])
+            ScreenTimeEntry(h['minutes'], h['description'],
+                DateTime.parse(h['date']).toLocal())
+        ],
+      );
+}
+
+String minutesLabel(int minutes) {
+  final hours = minutes.abs() ~/ 60;
+  final rest = minutes.abs() % 60;
+  return [
+    if (hours > 0) '$hours h',
+    if (rest > 0 || hours == 0) '$rest min',
+  ].join(' ');
+}
+
+String countdownLabel(Duration left) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final seconds = (left.inMilliseconds / 1000).ceil();
+  final hours = seconds ~/ 3600;
+  return '${hours > 0 ? '$hours:' : ''}${two(seconds ~/ 60 % 60)}:${two(seconds % 60)}';
+}
+
+final childrenProvider = StateProvider<List<ChildProfile>>((ref) {
+  final user = ref.watch(authSessionProvider);
+  if (user == null || AppConfig.isShared) return [];
+  return LocalChores(user.email).profiles();
+});
+
+/// Lo que hace una persona adulta con las tareas. Lanza [CashActionException] cuando no se puede completar.
+abstract class ChoreActions {
+  Future<void> refresh();
+  Future<void> addChild(String name);
+  Future<void> renameChild(ChildProfile child, String name);
+  Future<void> deleteChild(ChildProfile child);
+  Future<void> addChore(
+      List<String> childIds, String title, int minutes, ChoreRepeat repeat);
+  Future<void> updateChore(
+      Chore chore, String title, int minutes, ChoreRepeat repeat);
+  Future<void> deleteChore(Chore chore);
+
+  /// Da los minutos sin esperar a que el hijo o hija la marque.
+  Future<void> completeChore(Chore chore);
+  Future<void> review(ChoreRequest request, {required bool approve});
+  Future<void> adjustMinutes(ChildProfile child, int minutes, String reason);
+  Future<void> startTimer(ChildProfile child);
+  Future<void> stopTimer(ChildProfile child);
+
+  /// Un código para vincular el dispositivo del hijo o hija. Solo en un hogar compartido.
+  Future<String> linkCode(ChildProfile child);
+  Future<void> unlinkDevices(ChildProfile child);
+}
+
+final choreActionsProvider = Provider<ChoreActions>((ref) => AppConfig.isShared
+    ? SharedChoreActions(ref, ref.watch(apiClientProvider))
+    : LocalChoreActions(ref));
+
+class SharedChoreActions implements ChoreActions {
+  final Ref _ref;
+  final ApiClient _api;
+  final Future<void> Function()? _refresh;
+  SharedChoreActions(this._ref, this._api, {Future<void> Function()? refresh})
+      : _refresh = refresh;
+
+  @override
+  Future<void> refresh() =>
+      _refresh?.call() ?? _ref.read(householdActionsProvider).refresh();
+
+  Future<T> _change<T>(Future<T> Function() request) async {
+    try {
+      return await request();
+    } finally {
+      // También tras un error: puede que otra persona lo haya cambiado. Si la sesión venció, esto la cierra.
+      await refresh();
+    }
+  }
+
+  @override
+  Future<void> addChild(String name) =>
+      _change(() => _api.post('/api/children', {'name': name}));
+  @override
+  Future<void> renameChild(ChildProfile child, String name) =>
+      _change(() => _api.put('/api/children/${child.id}', {'name': name}));
+  @override
+  Future<void> deleteChild(ChildProfile child) =>
+      _change(() => _api.delete('/api/children/${child.id}'));
+  @override
+  Future<void> addChore(List<String> childIds, String title, int minutes,
+          ChoreRepeat repeat) =>
+      _change(() => _api.post('/api/chores', {
+            'childIds': childIds,
+            'title': title,
+            'minutes': minutes,
+            'repeat': repeat.index,
+          }));
+  @override
+  Future<void> updateChore(
+          Chore chore, String title, int minutes, ChoreRepeat repeat) =>
+      _change(() => _api.put('/api/chores/${chore.id}',
+          {'title': title, 'minutes': minutes, 'repeat': repeat.index}));
+  @override
+  Future<void> deleteChore(Chore chore) =>
+      _change(() => _api.delete('/api/chores/${chore.id}'));
+  @override
+  Future<void> completeChore(Chore chore) =>
+      _change(() => _api.post('/api/chores/${chore.id}/done', {}));
+  @override
+  Future<void> review(ChoreRequest request, {required bool approve}) =>
+      _change(() => _api.post(
+          '/api/chore-requests/${request.id}/${approve ? 'approve' : 'reject'}',
+          {}));
+  @override
+  Future<void> adjustMinutes(ChildProfile child, int minutes, String reason) =>
+      _change(() => _api.post('/api/children/${child.id}/minutes',
+          {'minutes': minutes, 'reason': reason}));
+  @override
+  Future<void> startTimer(ChildProfile child) =>
+      _change(() => _api.post('/api/children/${child.id}/timer/start', {}));
+  @override
+  Future<void> stopTimer(ChildProfile child) =>
+      _change(() => _api.post('/api/children/${child.id}/timer/stop', {}));
+  @override
+  Future<String> linkCode(ChildProfile child) async =>
+      (await _api.post('/api/children/${child.id}/link-code', {}))['code'];
+  @override
+  Future<void> unlinkDevices(ChildProfile child) =>
+      _change(() => _api.delete('/api/children/${child.id}/devices'));
+}
+
+class LocalChoreActions implements ChoreActions {
+  final Ref _ref;
+  LocalChoreActions(this._ref);
+
+  LocalChores get _store => LocalChores(_ref.read(authSessionProvider)?.email ??
+      (throw const CashActionException('Vuelve a entrar para continuar.')));
+
+  @override
+  Future<void> refresh() async =>
+      _ref.read(childrenProvider.notifier).state = _store.profiles();
+
+  Future<void> _change(Future<void> Function(LocalChores store) change) async {
+    await change(_store);
+    await refresh();
+  }
+
+  @override
+  Future<void> addChild(String name) => _change((s) => s.addChild(name));
+  @override
+  Future<void> renameChild(ChildProfile child, String name) =>
+      _change((s) => s.renameChild(child.id, name));
+  @override
+  Future<void> deleteChild(ChildProfile child) =>
+      _change((s) => s.deleteChild(child.id));
+  @override
+  Future<void> addChore(List<String> childIds, String title, int minutes,
+          ChoreRepeat repeat) =>
+      _change((s) => s.addChore(childIds, title, minutes, repeat));
+  @override
+  Future<void> updateChore(
+          Chore chore, String title, int minutes, ChoreRepeat repeat) =>
+      _change((s) => s.updateChore(chore.id, title, minutes, repeat));
+  @override
+  Future<void> deleteChore(Chore chore) =>
+      _change((s) => s.deleteChore(chore.id));
+  @override
+  Future<void> completeChore(Chore chore) =>
+      _change((s) => s.complete(chore.id, byChild: false));
+  @override
+  Future<void> review(ChoreRequest request, {required bool approve}) =>
+      _change((s) => s.review(request.id, approve: approve));
+  @override
+  Future<void> adjustMinutes(ChildProfile child, int minutes, String reason) =>
+      _change((s) => s.adjust(child.id, minutes, reason));
+  @override
+  Future<void> startTimer(ChildProfile child) =>
+      _change((s) => s.startTimer(child.id));
+  @override
+  Future<void> stopTimer(ChildProfile child) =>
+      _change((s) => s.stopTimer(child.id));
+  @override
+  Future<String> linkCode(ChildProfile child) => throw const CashActionException(
+      'Para vincular otro dispositivo hace falta conectar la app a un servidor.');
+  @override
+  Future<void> unlinkDevices(ChildProfile child) async {}
+}
+
+/// Las tareas guardadas en este dispositivo, con las mismas reglas que la API (ScreenTime.cs).
+class LocalChores {
+  final String email;
+  final DateTime Function() _clock;
+  LocalChores(this.email, {DateTime Function()? clock})
+      : _clock = clock ?? DateTime.now;
+
+  String get _key => 'cash_u_${email.toLowerCase().trim()}_children';
+
+  List<Map<String, dynamic>> load() {
+    final raw = globalPrefs.getString(_key);
+    return raw == null
+        ? []
+        : (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> _save(List<Map<String, dynamic>> children) =>
+      globalPrefs.setString(_key, jsonEncode(children));
+
+  static String _id() => '${newLocalId()}${Random().nextInt(1 << 20)}';
+  static List<Map<String, dynamic>> _list(Map<String, dynamic> j, String key) =>
+      (j[key] as List).cast<Map<String, dynamic>>();
+  static int _balance(Map<String, dynamic> child) =>
+      _list(child, 'history').fold(0, (s, h) => s + (h['minutes'] as int));
+  static DateTime? _startedAt(Map<String, dynamic> child) =>
+      DateTime.tryParse(child['timerStartedAt'] ?? '');
+
+  static DateTime? _endsAt(Map<String, dynamic> child) =>
+      _startedAt(child)?.add(Duration(minutes: _balance(child)));
+
+  /// El día, o el lunes de la semana, para el que cuenta. Una tarea cuenta una vez por periodo.
+  static String periodOf(ChoreRepeat repeat, DateTime now) {
+    final day = switch (repeat) {
+      ChoreRepeat.once => DateTime(2000),
+      ChoreRepeat.daily => now,
+      ChoreRepeat.weekly =>
+        DateTime(now.year, now.month, now.day - (now.weekday - 1)),
+    };
+    return day.toIso8601String().substring(0, 10);
+  }
+
+  static void _record(
+          Map<String, dynamic> child, int minutes, String text, DateTime at) =>
+      (child['history'] as List).add({
+        'minutes': minutes,
+        'description': text,
+        'date': at.toIso8601String()
+      });
+
+  /// Cierra un tiempo que ya se acabó, para que no consuma los minutos que se den después.
+  static void _closeIfOver(Map<String, dynamic> child, DateTime now) {
+    final end = _endsAt(child);
+    if (end == null || end.isAfter(now)) return;
+    final minutes = _balance(child);
+    child['timerStartedAt'] = null;
+    if (minutes > 0) _record(child, -minutes, 'Tiempo de uso', end);
+  }
+
+  /// Un minuto empezado cuenta, así parar y seguir nunca da tiempo gratis.
+  static int _used(Map<String, dynamic> child, DateTime now) {
+    final start = _startedAt(child);
+    if (start == null) return 0;
+    final minutes = (now.difference(start).inMilliseconds / 60000).ceil();
+    return minutes.clamp(0, _balance(child));
+  }
+
+  Future<void> _change(
+      void Function(List<Map<String, dynamic>> children, DateTime now)
+          change) async {
+    final now = _clock();
+    final children = load();
+    for (final child in children) {
+      _closeIfOver(child, now);
+    }
+    change(children, now);
+    await _save(children);
+  }
+
+  static Map<String, dynamic> _find(
+          List<Map<String, dynamic>> children, String id) =>
+      children.where((c) => c['id'] == id).firstOrNull ??
+      (throw const CashActionException('Ese perfil ya no existe.'));
+
+  static (Map<String, dynamic>, Map<String, dynamic>) _findIn(
+      List<Map<String, dynamic>> children, String list, String id) {
+    for (final child in children) {
+      for (final item in _list(child, list)) {
+        if (item['id'] == id) return (child, item);
+      }
+    }
+    throw const CashActionException('Esa tarea ya no existe.');
+  }
+
+  static String _freeName(
+      List<Map<String, dynamic>> children, String name, String? exceptId) {
+    if (children.any((c) =>
+        c['id'] != exceptId &&
+        (c['name'] as String).toLowerCase() == name.toLowerCase())) {
+      throw const CashActionException('Ya hay un perfil con ese nombre.');
+    }
+    return name;
+  }
+
+  Future<void> addChild(String name) => _change((children, now) => children.add({
+        'id': _id(),
+        'name': _freeName(children, name, null),
+        'timerStartedAt': null,
+        'chores': <dynamic>[],
+        'completions': <dynamic>[],
+        'history': <dynamic>[],
+      }));
+
+  Future<void> renameChild(String id, String name) => _change((children, _) =>
+      _find(children, id)['name'] = _freeName(children, name, id));
+
+  Future<void> deleteChild(String id) =>
+      _change((children, _) => children.removeWhere((c) => c['id'] == id));
+
+  Future<void> addChore(List<String> childIds, String title, int minutes,
+          ChoreRepeat repeat) =>
+      _change((children, now) {
+        for (final id in childIds) {
+          (_find(children, id)['chores'] as List).add({
+            'id': _id(),
+            'title': title,
+            'minutes': minutes,
+            'repeat': repeat.index,
+            'createdAt': now.toIso8601String(),
+          });
+        }
+      });
+
+  Future<void> updateChore(
+          String id, String title, int minutes, ChoreRepeat repeat) =>
+      _change((children, _) => _findIn(children, 'chores', id).$2.addAll(
+          {'title': title, 'minutes': minutes, 'repeat': repeat.index}));
+
+  Future<void> deleteChore(String id) => _change((children, _) {
+        final (child, _) = _findIn(children, 'chores', id);
+        (child['chores'] as List).removeWhere((c) => c['id'] == id);
+        (child['completions'] as List).removeWhere((c) => c['choreId'] == id);
+      });
+
+  static Map<String, dynamic>? _lastCompletion(
+      Map<String, dynamic> child, Map<String, dynamic> chore, DateTime now) {
+    final period = periodOf(ChoreRepeat.values[chore['repeat']], now);
+    final all = _list(child, 'completions')
+        .where((c) => c['choreId'] == chore['id'] && c['period'] == period);
+    return all
+            .where((c) => c['status'] != ChoreStatus.rejected.index)
+            .firstOrNull ??
+        all.lastOrNull;
+  }
+
+  Future<void> complete(String choreId, {required bool byChild}) =>
+      _change((children, now) {
+        final (child, chore) = _findIn(children, 'chores', choreId);
+        final last = _lastCompletion(child, chore, now);
+        if (last != null && last['status'] != ChoreStatus.rejected.index) {
+          throw const CashActionException(
+              'Esta tarea ya está marcada como hecha.');
+        }
+        (child['completions'] as List).add({
+          'id': _id(),
+          'choreId': choreId,
+          'title': chore['title'],
+          'minutes': chore['minutes'],
+          'period': periodOf(ChoreRepeat.values[chore['repeat']], now),
+          'status':
+              (byChild ? ChoreStatus.pending : ChoreStatus.approved).index,
+          'createdAt': now.toIso8601String(),
+        });
+        if (!byChild) _record(child, chore['minutes'], chore['title'], now);
+      });
+
+  Future<void> review(String id, {required bool approve}) =>
+      _change((children, now) {
+        final (child, item) = _findIn(children, 'completions', id);
+        if (item['status'] != ChoreStatus.pending.index) {
+          throw const CashActionException('Esta tarea ya fue revisada.');
+        }
+        item['status'] =
+            (approve ? ChoreStatus.approved : ChoreStatus.rejected).index;
+        if (approve) _record(child, item['minutes'], item['title'], now);
+      });
+
+  Future<void> adjust(String childId, int minutes, String reason) =>
+      _change((children, now) {
+        final child = _find(children, childId);
+        if (_balance(child) - _used(child, now) + minutes < 0) {
+          throw const CashActionException('No tiene tantos minutos disponibles.');
+        }
+        _record(
+            child,
+            minutes,
+            reason.isNotEmpty
+                ? reason
+                : minutes > 0
+                    ? 'Minutos extra'
+                    : 'Minutos descontados',
+            now);
+      });
+
+  Future<void> startTimer(String childId) => _change((children, now) {
+        final child = _find(children, childId);
+        if (child['timerStartedAt'] != null) return;
+        if (_balance(child) <= 0) {
+          throw const CashActionException('No quedan minutos disponibles.');
+        }
+        child['timerStartedAt'] = now.toIso8601String();
+      });
+
+  Future<void> stopTimer(String childId) => _change((children, now) {
+        final child = _find(children, childId);
+        if (child['timerStartedAt'] == null) return;
+        final used = _used(child, now);
+        child['timerStartedAt'] = null;
+        if (used > 0) _record(child, -used, 'Tiempo de uso', now);
+      });
+
+  List<ChildProfile> profiles() {
+    final now = _clock();
+    return [
+      for (final child in load()..forEach((c) => _closeIfOver(c, now)))
+        ChildProfile(
+          id: child['id'],
+          name: child['name'],
+          balanceMinutes: _balance(child),
+          timerEndsAt: _endsAt(child),
+          chores: [
+            for (final c in _list(child, 'chores'))
+              if (_shown(c, _lastCompletion(child, c, now), now)
+                  case final Chore chore)
+                chore
+          ],
+          requests: [
+            for (final c in _list(child, 'completions'))
+              if (c['status'] == ChoreStatus.pending.index)
+                ChoreRequest(c['id'], c['title'], c['minutes'],
+                    DateTime.parse(c['createdAt']))
+          ],
+          history: [
+            for (final h in _list(child, 'history').reversed.take(50))
+              ScreenTimeEntry(
+                  h['minutes'], h['description'], DateTime.parse(h['date']))
+          ],
+        )
+    ];
+  }
+
+  // Una tarea de una sola vez sale de la lista al día siguiente de hacerse.
+  static Chore? _shown(Map<String, dynamic> chore, Map<String, dynamic>? last,
+      DateTime now) {
+    final repeat = ChoreRepeat.values[chore['repeat']];
+    final status = last == null ? null : ChoreStatus.values[last['status']];
+    if (repeat == ChoreRepeat.once &&
+        status == ChoreStatus.approved &&
+        DateTime.parse(last!['createdAt'])
+            .isBefore(DateTime(now.year, now.month, now.day))) {
+      return null;
+    }
+    return Chore(chore['id'], chore['title'], chore['minutes'], repeat, status);
+  }
+
+  /// Como lo recibe el servidor al copiar los datos de este dispositivo.
+  List<Map<String, dynamic>> forServer() {
+    String utc(String date) => DateTime.parse(date).toUtc().toIso8601String();
+    return [
+      for (final child in load())
+        {
+          'name': child['name'],
+          'timerStartedAt': child['timerStartedAt'] == null
+              ? null
+              : utc(child['timerStartedAt']),
+          'chores': [
+            for (final c in _list(child, 'chores'))
+              {...c, 'createdAt': utc(c['createdAt'])}
+          ],
+          'completions': [
+            for (final c in _list(child, 'completions'))
+              {...c, 'createdAt': utc(c['createdAt'])}
+          ],
+          'history': [
+            for (final h in _list(child, 'history'))
+              {...h, 'date': utc(h['date'])}
+          ],
+        }
+    ];
+  }
+}
+
+// ============================================================================
+// EL DISPOSITIVO DE UN HIJO O HIJA
+// ============================================================================
+/// Con [token] habla con el servidor. Con [email] usa las tareas guardadas en este dispositivo.
+class ChildDevice {
+  static const _key = 'cash_child_device_v1';
+  static const _snapshotKey = 'cash_child_snapshot_v1';
+  final String childId;
+  final String name;
+  final String? token;
+  final String? email;
+  const ChildDevice(this.childId, this.name, {this.token, this.email});
+
+  static ChildDevice? load() {
+    final raw = globalPrefs.getString(_key);
+    if (raw == null) return null;
+    final j = jsonDecode(raw) as Map<String, dynamic>;
+    return ChildDevice(j['childId'], j['name'],
+        token: j['token'], email: j['email']);
+  }
+
+  Future<void> save() => globalPrefs.setString(
+      _key,
+      jsonEncode(
+          {'childId': childId, 'name': name, 'token': token, 'email': email}));
+
+  static Future<void> clear() async {
+    await globalPrefs.remove(_key);
+    await globalPrefs.remove(_snapshotKey);
+  }
+
+  static Future<ChildDevice> link(ApiClient api, String code) async {
+    final j = await api.post('/api/auth/child', {'code': code});
+    final device = ChildDevice(j['childId'], j['name'], token: j['token']);
+    await device.save();
+    return device;
+  }
+}
+
+final childDeviceProvider =
+    StateProvider<ChildDevice?>((ref) => ChildDevice.load());
+
+/// Lo que puede hacer un hijo o hija: ver sus tareas, marcarlas y usar sus minutos.
+class ChildDeviceActions {
+  final ChildDevice device;
+  final ApiClient? _api;
+  ChildDeviceActions(this.device, {ApiClient? api})
+      : _api = device.token == null
+            ? null
+            : api ??
+                ApiClient(baseUrl: AppConfig.apiUrl, token: () => device.token);
+
+  LocalChores get _store => LocalChores(device.email!);
+
+  Future<ChildProfile> load() async {
+    final api = _api;
+    if (api == null) {
+      return _store.profiles().where((c) => c.id == device.childId).firstOrNull ??
+          (throw const CashActionException('Ese perfil ya no existe.',
+              sessionExpired: true));
+    }
+    final data = await api.get('/api/child');
+    final now = DateTime.now();
+    await globalPrefs.setString(ChildDevice._snapshotKey,
+        jsonEncode({'savedAt': now.toIso8601String(), 'data': data}));
+    return ChildProfile.fromServer(data, now);
+  }
+
+  /// Lo último que respondió el servidor, para abrir la app sin conexión.
+  ChildProfile? lastSeen() {
+    final raw = globalPrefs.getString(ChildDevice._snapshotKey);
+    if (raw == null || _api == null) return null;
+    final j = jsonDecode(raw);
+    return ChildProfile.fromServer(j['data'], DateTime.parse(j['savedAt']));
+  }
+
+  Future<void> markDone(Chore chore) => _api == null
+      ? _store.complete(chore.id, byChild: true)
+      : _api.post('/api/child/chores/${chore.id}/done', {});
+  Future<void> startTimer() => _api == null
+      ? _store.startTimer(device.childId)
+      : _api.post('/api/child/timer/start', {});
+  Future<void> stopTimer() => _api == null
+      ? _store.stopTimer(device.childId)
+      : _api.post('/api/child/timer/stop', {});
+}

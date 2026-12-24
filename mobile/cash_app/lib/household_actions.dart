@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'api_client.dart';
+import 'chores.dart';
 import 'models.dart';
 import 'money.dart';
 import 'offline.dart';
@@ -463,7 +464,8 @@ class SharedHouseholdActions implements HouseholdActions {
         'bills',
         'installments',
         'goals',
-        'family'
+        'family',
+        'children'
       ];
       final answers =
           await Future.wait(names.map((name) => _api.get('/api/$name')));
@@ -694,6 +696,11 @@ class SharedHouseholdActions implements HouseholdActions {
       for (final i in family['pendingInvitations']) _invitation(i)
     ];
     _ref.read(canInviteProvider.notifier).state = family['isOwner'];
+    _ref.read(childrenProvider.notifier).state = [
+      // Lo guardado por una versión anterior no los tiene.
+      for (final c in data['children'] ?? [])
+        ChildProfile.fromServer(c, snapshot.savedAt)
+    ];
   }
 
   static EmailInvitation _invitation(dynamic i) => EmailInvitation(
@@ -1018,5 +1025,6 @@ Map<String, dynamic> deviceData(String email) {
           'targetDate': utc(deadline(g.deadline)),
         }
     ],
+    'children': LocalChores(email).forServer(),
   };
 }

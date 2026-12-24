@@ -1,0 +1,1023 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import 'account_dialogs.dart';
+import 'api_client.dart';
+import 'chores.dart';
+import 'device_lock.dart';
+import 'device_lock_view.dart';
+import 'household_actions.dart';
+import 'main.dart' show showAdaptiveSheetOrDialog;
+import 'providers.dart';
+import 'storage.dart';
+
+// ============================================================================
+// PESTAÑA DE TAREAS, PARA MADRES Y PADRES
+// ============================================================================
+class ChoresView extends ConsumerStatefulWidget {
+  const ChoresView({super.key});
+  @override
+  ConsumerState<ChoresView> createState() => _ChoresViewState();
+}
+
+class _ChoresViewState extends ConsumerState<ChoresView> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    // En el dispositivo, las tareas de cada día vuelven a empezar sin que nadie las actualice.
+    if (!AppConfig.isShared) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(choreActionsProvider).refresh();
+      });
+    }
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (ref.read(childrenProvider).any((c) => c.timerEndsAt != null)) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final children = ref.watch(childrenProvider);
+    final actions = ref.read(choreActionsProvider);
+    final requests = [
+      for (final child in children)
+        for (final request in child.requests) (child, request)
+    ]..sort((a, b) => a.$2.createdAt.compareTo(b.$2.createdAt));
+
+    if (children.isEmpty) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              const Icon(Icons.task_alt, size: 56),
+              const SizedBox(height: 12),
+              const Text('Tareas que dan tiempo de uso',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              const Text(
+                  'Agrega a tus hijos o hijas, crea sus tareas y decide cuántos minutos gana cada una. Los minutos cuentan cuando tú apruebas.',
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: () => _editChild(context, ref),
+                icon: const Icon(Icons.add),
+                label: const Text('Agregar hijo/a'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: () => showAdaptiveSheetOrDialog(
+                  context: context, child: const ChoreForm()),
+              icon: const Icon(Icons.add_task),
+              label: const Text('Nueva tarea'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _editChild(context, ref),
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('Agregar hijo/a'),
+            ),
+          ],
+        ),
+        if (requests.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Text('Por aprobar (${requests.length})',
+              style:
+                  const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          for (final (child, request) in requests)
+            Card(
+              key: ValueKey(request.id),
+              color: Theme.of(context).colorScheme.secondaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${child.name}: ${request.title}',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(
+                        '${DateFormat('dd/MM, HH:mm').format(request.createdAt)} • ${minutesLabel(request.minutes)}'),
+                    OverflowBar(
+                      alignment: MainAxisAlignment.end,
+                      spacing: 8,
+                      children: [
+                        _ActionButton(
+                            label: 'Falta terminarla',
+                            isMain: false,
+                            onPressed: () =>
+                                actions.review(request, approve: false)),
+                        _ActionButton(
+                            label: 'Aprobar',
+                            onPressed: () =>
+                                actions.review(request, approve: true)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+        const SizedBox(height: 18),
+        for (final child in children) ...[
+          _ChildCard(key: ValueKey(child.id), child: child),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+}
+
+/// Botón que ejecuta una acción una sola vez y muestra el error, si lo hay.
+class _ActionButton extends StatefulWidget {
+  final String label;
+  final bool isMain;
+  final Future<void> Function() onPressed;
+  const _ActionButton(
+      {required this.label, required this.onPressed, this.isMain = true});
+  @override
+  State<_ActionButton> createState() => _ActionButtonState();
+}
+
+class _ActionButtonState extends State<_ActionButton> {
+  bool _busy = false;
+
+  Future<void> _press() async {
+    setState(() => _busy = true);
+    await runAction(context, widget.onPressed);
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.isMain
+      ? FilledButton(
+          onPressed: _busy ? null : _press, child: Text(widget.label))
+      : TextButton(onPressed: _busy ? null : _press, child: Text(widget.label));
+}
+
+Future<void> _editChild(BuildContext context, WidgetRef ref,
+        [ChildProfile? child]) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => _TextDialog(
+        title: child == null ? 'Agregar hijo/a' : 'Cambiar nombre',
+        label: 'Nombre',
+        initial: child?.name ?? '',
+        button: 'Guardar',
+        onSave: (name) {
+          final actions = ref.read(choreActionsProvider);
+          return child == null
+              ? actions.addChild(name)
+              : actions.renameChild(child, name);
+        },
+      ),
+    );
+
+/// Pide un texto y lo guarda. El error se ve junto al campo.
+class _TextDialog extends StatefulWidget {
+  final String title, label, button, initial;
+  final String? message;
+  final TextCapitalization capitalization;
+  final Future<void> Function(String text) onSave;
+  const _TextDialog(
+      {required this.title,
+      required this.label,
+      required this.button,
+      required this.onSave,
+      this.initial = '',
+      this.message,
+      this.capitalization = TextCapitalization.words});
+  @override
+  State<_TextDialog> createState() => _TextDialogState();
+}
+
+class _TextDialogState extends State<_TextDialog> {
+  late final _ctrl = TextEditingController(text: widget.initial);
+  String? _error;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final text = _ctrl.text.trim();
+    if (text.isEmpty) {
+      setState(() => _error = 'Completa este dato.');
+      return;
+    }
+    try {
+      await widget.onSave(text);
+      if (mounted) Navigator.pop(context);
+    } on CashActionException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.message != null) ...[
+                Text(widget.message!),
+                const SizedBox(height: 14),
+              ],
+              TextField(
+                controller: _ctrl,
+                autofocus: true,
+                textCapitalization: widget.capitalization,
+                decoration: InputDecoration(
+                    labelText: widget.label,
+                    errorText: _error,
+                    errorMaxLines: 3),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar')),
+          SaveButton(onPressed: _save, label: widget.button),
+        ],
+      );
+}
+
+class _ChildCard extends ConsumerWidget {
+  final ChildProfile child;
+  const _ChildCard({super.key, required this.child});
+
+  Future<void> _onMenu(BuildContext context, WidgetRef ref, String option) async {
+    final actions = ref.read(choreActionsProvider);
+    switch (option) {
+      case 'minutes':
+        await showAdaptiveSheetOrDialog(
+            context: context, child: _MinutesForm(child: child));
+      case 'history':
+        await showAdaptiveSheetOrDialog(
+            context: context, child: _History(child: child));
+      case 'rename':
+        await _editChild(context, ref, child);
+      case 'link':
+        String? code;
+        if (await runAction(
+                context, () async => code = await actions.linkCode(child)) &&
+            context.mounted) {
+          await _showLinkCode(context, child, code!);
+        }
+      case 'unlink':
+        if (await confirmAction(context,
+                title: 'Desvincular dispositivos',
+                message:
+                    'Los dispositivos de ${child.name} dejarán de mostrar sus tareas. Si tenían el bloqueo activo, se quita cuando abran Cash con conexión.',
+                action: 'Desvincular') &&
+            context.mounted) {
+          await runAction(context, () => actions.unlinkDevices(child));
+        }
+      case 'hand':
+        await _handOver(context, ref);
+      case 'delete':
+        if (await confirmAction(context,
+                title: 'Eliminar a ${child.name}',
+                message:
+                    'Se borran sus tareas, sus minutos y su historial. No se puede deshacer.',
+                action: 'Eliminar') &&
+            context.mounted) {
+          await runAction(context, () => actions.deleteChild(child));
+        }
+    }
+  }
+
+  Future<void> _handOver(BuildContext context, WidgetRef ref) async {
+    final email = ref.read(authSessionProvider)?.email;
+    if (email == null ||
+        !await confirmAction(context,
+            title: 'Pasar el dispositivo a ${child.name}',
+            message:
+                'Solo verá sus tareas y sus minutos. Para volver a tu cuenta hace falta tu contraseña.',
+            action: 'Continuar')) {
+      return;
+    }
+    final device = ChildDevice(child.id, child.name, email: email);
+    await device.save();
+    ref.read(childDeviceProvider.notifier).state = device;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final actions = ref.read(choreActionsProvider);
+    final now = DateTime.now();
+    final using = child.isUsingTime(now);
+    final left = child.available(now);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(child: Text(child.name[0].toUpperCase())),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(child.name,
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.bold)),
+                      Text(using
+                          ? 'Usando su tiempo: quedan ${countdownLabel(left)}'
+                          : '${minutesLabel(left.inMinutes)} disponibles'),
+                    ],
+                  ),
+                ),
+                if (using)
+                  _ActionButton(
+                      label: 'Parar',
+                      isMain: false,
+                      onPressed: () => actions.stopTimer(child))
+                else if (left > Duration.zero)
+                  _ActionButton(
+                      label: 'Usar tiempo',
+                      isMain: false,
+                      onPressed: () => actions.startTimer(child)),
+                PopupMenuButton<String>(
+                  tooltip: 'Opciones de ${child.name}',
+                  onSelected: (o) => _onMenu(context, ref, o),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                        value: 'minutes', child: Text('Dar o quitar minutos')),
+                    const PopupMenuItem(
+                        value: 'history', child: Text('Ver historial')),
+                    if (AppConfig.isShared) ...[
+                      const PopupMenuItem(
+                          value: 'link', child: Text('Vincular su dispositivo')),
+                      if (child.hasLinkedDevice)
+                        const PopupMenuItem(
+                            value: 'unlink',
+                            child: Text('Desvincular dispositivos')),
+                    ] else
+                      const PopupMenuItem(
+                          value: 'hand',
+                          child: Text('Pasarle este dispositivo')),
+                    const PopupMenuItem(
+                        value: 'rename', child: Text('Cambiar nombre')),
+                    const PopupMenuItem(
+                        value: 'delete', child: Text('Eliminar')),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (child.chores.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text('Todavía no tiene tareas.',
+                    style: TextStyle(color: Colors.grey)),
+              ),
+            for (final chore in child.chores)
+              ListTile(
+                key: ValueKey(chore.id),
+                contentPadding: EdgeInsets.zero,
+                leading: _StatusIcon(chore.status),
+                title: Text(chore.title),
+                subtitle: Text(
+                    '${minutesLabel(chore.minutes)} • ${chore.repeat.label}${switch (chore.status) {
+                  ChoreStatus.pending => ' • Por aprobar',
+                  ChoreStatus.approved => ' • Hecha',
+                  _ => '',
+                }}'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (chore.canBeDone)
+                      _ActionButton(
+                          label: 'Hecha',
+                          isMain: false,
+                          onPressed: () => actions.completeChore(chore)),
+                    IconButton(
+                      tooltip: 'Editar ${chore.title}',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => showAdaptiveSheetOrDialog(
+                          context: context,
+                          child: ChoreForm(chore: chore)),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusIcon extends StatelessWidget {
+  final ChoreStatus? status;
+  const _StatusIcon(this.status);
+  @override
+  Widget build(BuildContext context) => switch (status) {
+        ChoreStatus.approved =>
+          const Icon(Icons.check_circle, color: Colors.green),
+        ChoreStatus.pending =>
+          const Icon(Icons.hourglass_top, color: Colors.orange),
+        ChoreStatus.rejected => const Icon(Icons.replay, color: Colors.orange),
+        null => const Icon(Icons.radio_button_unchecked),
+      };
+}
+
+Future<void> _showLinkCode(
+        BuildContext context, ChildProfile child, String code) =>
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Vincular el dispositivo de ${child.name}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+                'En su dispositivo, abre Cash y toca "Es el dispositivo de un hijo o hija". Escribe este código, que vence en 15 minutos y sirve una vez:'),
+            const SizedBox(height: 16),
+            Center(
+              child: SelectableText(code,
+                  style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'monospace')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Clipboard.setData(ClipboardData(text: code)),
+              child: const Text('Copiar')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Listo')),
+        ],
+      ),
+    );
+
+class ChoreForm extends ConsumerStatefulWidget {
+  final Chore? chore;
+  const ChoreForm({super.key, this.chore});
+  @override
+  ConsumerState<ChoreForm> createState() => _ChoreFormState();
+}
+
+class _ChoreFormState extends ConsumerState<ChoreForm> {
+  late final _titleCtrl = TextEditingController(text: widget.chore?.title);
+  late final _minutesCtrl =
+      TextEditingController(text: '${widget.chore?.minutes ?? 15}');
+  late ChoreRepeat _repeat = widget.chore?.repeat ?? ChoreRepeat.daily;
+  late final Set<String> _childIds = {
+    if (ref.read(childrenProvider) case [final only]) only.id
+  };
+  String? _error;
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _minutesCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final title = _titleCtrl.text.trim();
+    final minutes = int.tryParse(_minutesCtrl.text.trim()) ?? 0;
+    final chore = widget.chore;
+    setState(() => _error = title.isEmpty
+        ? 'Escribe la tarea.'
+        : minutes < 1 || minutes > maxChoreMinutes
+            ? 'Los minutos deben estar entre 1 y $maxChoreMinutes.'
+            : chore == null && _childIds.isEmpty
+                ? 'Elige quién hará la tarea.'
+                : null);
+    if (_error != null) return;
+    final actions = ref.read(choreActionsProvider);
+    final saved = await runAction(
+        context,
+        () => chore == null
+            ? actions.addChore(_childIds.toList(), title, minutes, _repeat)
+            : actions.updateChore(chore, title, minutes, _repeat));
+    if (saved && mounted) Navigator.pop(context);
+  }
+
+  Future<void> _delete() async {
+    if (!await confirmAction(context,
+            title: 'Eliminar tarea',
+            message:
+                'Si está por aprobar, también se quita. Los minutos ya ganados se quedan.',
+            action: 'Eliminar') ||
+        !mounted) {
+      return;
+    }
+    final deleted = await runAction(context,
+        () => ref.read(choreActionsProvider).deleteChore(widget.chore!));
+    if (deleted && mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final children = ref.watch(childrenProvider);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(widget.chore == null ? 'Nueva tarea' : 'Editar tarea',
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _titleCtrl,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+              labelText: 'Tarea', hintText: 'Ej. Ordenar el cuarto'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _minutesCtrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Minutos que gana'),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final repeat in ChoreRepeat.values)
+              ChoiceChip(
+                label: Text(repeat.label),
+                selected: _repeat == repeat,
+                onSelected: (_) => setState(() => _repeat = repeat),
+              ),
+          ],
+        ),
+        if (widget.chore == null && children.length > 1) ...[
+          const SizedBox(height: 12),
+          const Text('¿Quién la hace?'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final child in children)
+                FilterChip(
+                  label: Text(child.name),
+                  selected: _childIds.contains(child.id),
+                  onSelected: (on) => setState(() =>
+                      on ? _childIds.add(child.id) : _childIds.remove(child.id)),
+                ),
+            ],
+          ),
+        ],
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(_error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        const SizedBox(height: 22),
+        SaveButton(onPressed: _save, label: 'Guardar tarea'),
+        if (widget.chore != null)
+          TextButton(onPressed: _delete, child: const Text('Eliminar tarea')),
+      ],
+    );
+  }
+}
+
+class _MinutesForm extends ConsumerStatefulWidget {
+  final ChildProfile child;
+  const _MinutesForm({required this.child});
+  @override
+  ConsumerState<_MinutesForm> createState() => _MinutesFormState();
+}
+
+class _MinutesFormState extends ConsumerState<_MinutesForm> {
+  final _minutesCtrl = TextEditingController();
+  final _reasonCtrl = TextEditingController();
+  bool _give = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    _minutesCtrl.dispose();
+    _reasonCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final minutes = int.tryParse(_minutesCtrl.text.trim()) ?? 0;
+    if (minutes < 1 || minutes > maxAdjustmentMinutes) {
+      setState(() =>
+          _error = 'Escribe un número entre 1 y $maxAdjustmentMinutes.');
+      return;
+    }
+    final saved = await runAction(
+        context,
+        () => ref.read(choreActionsProvider).adjustMinutes(widget.child,
+            _give ? minutes : -minutes, _reasonCtrl.text.trim()));
+    if (saved && mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Minutos de ${widget.child.name}',
+              style:
+                  const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: true, label: Text('Dar')),
+              ButtonSegment(value: false, label: Text('Quitar')),
+            ],
+            selected: {_give},
+            onSelectionChanged: (s) => setState(() => _give = s.first),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _minutesCtrl,
+            keyboardType: TextInputType.number,
+            decoration:
+                InputDecoration(labelText: 'Minutos', errorText: _error),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _reasonCtrl,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Motivo (opcional)'),
+          ),
+          const SizedBox(height: 22),
+          SaveButton(onPressed: _save, label: 'Guardar'),
+        ],
+      );
+}
+
+class _History extends StatelessWidget {
+  final ChildProfile child;
+  const _History({required this.child});
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Historial de ${child.name}',
+              style:
+                  const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          if (child.history.isEmpty)
+            const Text('Todavía no ha ganado ni usado minutos.'),
+          for (final entry in child.history)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(entry.description),
+              subtitle: Text(DateFormat('dd/MM, HH:mm').format(entry.date)),
+              trailing: Text(
+                  '${entry.minutes > 0 ? '+' : '−'}${minutesLabel(entry.minutes)}',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+        ],
+      );
+}
+
+// ============================================================================
+// PANTALLA DEL HIJO O HIJA
+// ============================================================================
+/// En la pantalla de entrada: vincula este dispositivo con el código que da una persona adulta.
+class LinkChildDeviceButton extends ConsumerWidget {
+  const LinkChildDeviceButton({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => TextButton.icon(
+        icon: const Icon(Icons.child_care),
+        label: const Text('Es el dispositivo de un hijo o hija'),
+        onPressed: () => showDialog<void>(
+          context: context,
+          builder: (_) => _TextDialog(
+            title: 'Vincular este dispositivo',
+            message:
+                'Tu mamá, papá o quien te cuida ve el código en Cash: Tareas, el menú junto a tu nombre, "Vincular su dispositivo".',
+            label: 'Código',
+            button: 'Vincular',
+            capitalization: TextCapitalization.characters,
+            onSave: (code) async {
+              final device =
+                  await ChildDevice.link(ref.read(apiClientProvider), code);
+              ref.read(childDeviceProvider.notifier).state = device;
+            },
+          ),
+        ),
+      );
+}
+
+class ChildHome extends ConsumerStatefulWidget {
+  final ChildDevice device;
+  const ChildHome({super.key, required this.device});
+  @override
+  ConsumerState<ChildHome> createState() => _ChildHomeState();
+}
+
+class _ChildHomeState extends ConsumerState<ChildHome>
+    with WidgetsBindingObserver {
+  late final _actions = ChildDeviceActions(widget.device);
+  late ChildProfile? _child = _actions.lastSeen();
+  LockStatus? _lock;
+  String? _error;
+  Timer? _ticker;
+  Timer? _refresher;
+  int _loadNumber = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _resume();
+  }
+
+  void _resume() {
+    _pause();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    _refresher = Timer.periodic(const Duration(seconds: 30), (_) => _load());
+    _load();
+  }
+
+  void _pause() {
+    _ticker?.cancel();
+    _refresher?.cancel();
+  }
+
+  void _tick() {
+    final end = _child?.timerEndsAt;
+    if (end == null) return;
+    setState(() {});
+    // Al acabarse, trae el saldo final.
+    if (!end.isAfter(DateTime.now()) && _error == null && !_closing) {
+      _closing = true;
+      _load().whenComplete(() => _closing = false);
+    }
+  }
+
+  bool _closing = false;
+
+  Future<void> _load() async {
+    final number = ++_loadNumber;
+    try {
+      final child = await _actions.load();
+      if (!mounted || number != _loadNumber) return;
+      setState(() {
+        _child = child;
+        _error = null;
+      });
+      await _syncLock(child);
+    } on CashActionException catch (e) {
+      if (!mounted || number != _loadNumber) return;
+      if (e.sessionExpired) return _close();
+      setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _syncLock(ChildProfile child) async {
+    if (!DeviceLock.isSupported) return;
+    await DeviceLock.sync(child);
+    final status = await DeviceLock.status();
+    if (mounted) setState(() => _lock = status);
+  }
+
+  /// Vuelve a la pantalla de entrada, o a la cuenta de la persona adulta.
+  Future<void> _close() async {
+    if (DeviceLock.isSupported) await DeviceLock.turnOff();
+    await ChildDevice.clear();
+    ref.read(childDeviceProvider.notifier).state = null;
+    if (!AppConfig.isShared) ref.invalidate(childrenProvider);
+  }
+
+  Future<void> _change(Future<void> Function() action) async {
+    try {
+      await action();
+    } finally {
+      await _load();
+    }
+  }
+
+  Future<void> _leave() async {
+    if (_lock?.isConfigured ?? false) {
+      if (!await askPin(context) || !mounted) return;
+    }
+    final email = widget.device.email;
+    if (email == null) {
+      if (await confirmAction(context,
+          title: 'Desvincular este dispositivo',
+          message:
+              'Dejará de mostrar las tareas. Para volver a vincularlo hace falta otro código.',
+          action: 'Desvincular')) {
+        await _close();
+      }
+      return;
+    }
+    final left = await askPassword(
+      context,
+      title: 'Volver a la cuenta de la persona adulta',
+      message: 'Escribe la contraseña de $email.',
+      button: 'Volver',
+      action: (password) async {
+        final user = CashStorageEngine.getRegisteredUsers()
+            .where((u) => u.email.toLowerCase() == email.toLowerCase())
+            .firstOrNull;
+        if (user != null &&
+            !await PasswordHasher.verify(password, user.passwordHash)) {
+          throw const CashActionException('La contraseña no es correcta.');
+        }
+      },
+    );
+    if (left) await _close();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _resume();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _pause();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pause();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final child = _child;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Hola, ${child?.name ?? widget.device.name}'),
+        actions: [
+          IconButton(
+              tooltip: 'Actualizar',
+              icon: const Icon(Icons.refresh),
+              onPressed: _load),
+          PopupMenuButton<String>(
+            tooltip: 'Para la persona adulta',
+            onSelected: (option) async {
+              if (option == 'leave') return _leave();
+              await openLockSettings(context, child?.name ?? widget.device.name);
+              if (child != null) await _syncLock(child);
+            },
+            itemBuilder: (_) => [
+              if (DeviceLock.isSupported)
+                const PopupMenuItem(
+                    value: 'lock', child: Text('Bloqueo del dispositivo')),
+              PopupMenuItem(
+                  value: 'leave',
+                  child: Text(widget.device.email == null
+                      ? 'Desvincular este dispositivo'
+                      : 'Volver a la cuenta de la persona adulta')),
+            ],
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: child == null
+                ? Center(child: Text(_error ?? 'Cargando tus tareas...'))
+                : _content(context, child),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context, ChildProfile child) {
+    final colors = Theme.of(context).colorScheme;
+    final now = DateTime.now();
+    final using = child.isUsingTime(now);
+    final left = child.available(now);
+    final over = child.timerEndsAt != null && !using;
+
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_error != null)
+            Card(
+              color: colors.errorContainer,
+              child: ListTile(
+                  leading: const Icon(Icons.cloud_off), title: Text(_error!)),
+            ),
+          if (_lock case LockStatus(isConfigured: true, hasPermission: false))
+            Card(
+              color: colors.errorContainer,
+              child: const ListTile(
+                leading: Icon(Icons.lock_open),
+                title: Text('El bloqueo está apagado'),
+                subtitle: Text(
+                    'Pide a una persona adulta que lo active en el menú de arriba.'),
+              ),
+            ),
+          Card(
+            color: colors.primaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  Text(
+                      using
+                          ? 'Te quedan'
+                          : over
+                              ? 'Se acabó el tiempo'
+                              : 'Tienes',
+                      style: const TextStyle(fontSize: 16)),
+                  const SizedBox(height: 4),
+                  Text(
+                      using
+                          ? countdownLabel(left)
+                          : minutesLabel(left.inMinutes),
+                      style: const TextStyle(
+                          fontSize: 48, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 16),
+                  if (using)
+                    _ActionButton(
+                        label: 'Parar y guardar lo que queda',
+                        onPressed: () => _change(_actions.stopTimer))
+                  else if (left > Duration.zero)
+                    _ActionButton(
+                        label: 'Usar mi tiempo',
+                        onPressed: () => _change(_actions.startTimer))
+                  else
+                    const Text('Haz tus tareas para ganar más minutos.',
+                        textAlign: TextAlign.center),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          const Text('Mis tareas',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          if (child.chores.isEmpty) const Text('No tienes tareas por ahora.'),
+          for (final chore in child.chores)
+            Card(
+              key: ValueKey(chore.id),
+              child: ListTile(
+                leading: _StatusIcon(chore.status),
+                title: Text(chore.title),
+                subtitle: Text(switch (chore.status) {
+                  ChoreStatus.pending => 'Esperando que la aprueben',
+                  ChoreStatus.approved =>
+                    'Ganaste ${minutesLabel(chore.minutes)}',
+                  ChoreStatus.rejected =>
+                    'Falta terminarla • Ganas ${minutesLabel(chore.minutes)}',
+                  null => 'Ganas ${minutesLabel(chore.minutes)}',
+                }),
+                trailing: chore.canBeDone
+                    ? _ActionButton(
+                        label: 'Ya la hice',
+                        onPressed: () =>
+                            _change(() => _actions.markDone(chore)))
+                    : null,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

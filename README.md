@@ -41,6 +41,9 @@ These features work in both modes:
 - Monthly totals, budgets and 50/30/20 breakdown that restart each month
 - Small-expense ("gastos hormiga") detection
 - Household members and an equal expense split
+- Chores for children, once, daily or weekly. An adult approves them, they earn minutes of screen time, and a timer spends them.
+- A child's screen with only their chores and minutes. In a shared household it opens on the child's own device, linked with a code; in local mode an adult hands over the device and needs the password to come back.
+- On Android, a lock that keeps other apps closed while no minutes are being used
 - CSV export to the clipboard
 - Dark mode and a responsive layout for mobile and web
 
@@ -65,6 +68,8 @@ In a shared household:
 | Planning | `/api/bills`, `/api/installments`, `/api/goals` | Recurring bills, card installments and savings goals. `POST .../pay` records the expense. |
 | Household | `GET /api/family`, `POST` and `DELETE` under `/api/family/invitations` | Members and invitations. Only the owner can invite. |
 | Membership | `DELETE /api/family/members/{id}`, `POST /api/family/members/{id}/recovery-code`, `POST /api/family/join` | Remove a person or leave, help someone recover their password, and join with an existing account |
+| Chores | `/api/children`, `/api/chores`, `/api/chore-requests` | Children, their chores, approvals, minutes, timer and linked devices |
+| Child's device | `POST /api/auth/child`, `/api/child` | Link a device with a code that works once for 15 minutes. Its session only reaches the child's own chores and timer. |
 | Import | `POST /api/import` | Copy the data of one device into an empty household |
 | Reports | `GET /api/reports/export-csv` | Export recent transactions |
 | Health | `GET /health` | Tells the host that the API and its database respond |
@@ -80,6 +85,7 @@ In a shared household:
 | Members | Up to 7 people per household. The household cannot change owner. A person with data in their own household cannot join another one. |
 | Authentication | Without the recovery code, and without a household owner who can create another, a forgotten password cannot be changed. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
 | Android | CI runs the app on an emulator. It has not been tested on a real phone. |
+| Screen time lock | Android only, tested on an emulator. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and learns about changes when Cash opens. Someone determined can get around it, for example with Android's safe mode. iPhone and iPad need Apple's [Family Controls](https://developer.apple.com/documentation/familycontrols) permission and are not built yet. |
 | Tests | CI runs the API and app tests on each pull request. There is no coverage report yet ([#2](https://github.com/crisricky7/Cash/issues/2)). |
 
 ## Screenshots

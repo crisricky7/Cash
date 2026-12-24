@@ -1,0 +1,234 @@
+import 'package:flutter/material.dart';
+
+import 'device_lock.dart';
+import 'household_actions.dart';
+
+/// Pide el PIN de la persona adulta. Devuelve si es correcto.
+Future<bool> askPin(BuildContext context) async =>
+    await showDialog<bool>(
+        context: context, builder: (_) => const _PinDialog(isNew: false)) ??
+    false;
+
+class _PinDialog extends StatefulWidget {
+  final bool isNew;
+  const _PinDialog({required this.isNew});
+  @override
+  State<_PinDialog> createState() => _PinDialogState();
+}
+
+class _PinDialogState extends State<_PinDialog> {
+  final _pinCtrl = TextEditingController();
+  final _repeatCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _pinCtrl.dispose();
+    _repeatCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final pin = _pinCtrl.text;
+    String? error;
+    if (!widget.isNew) {
+      error = await DeviceLock.checkPin(pin);
+    } else if (!RegExp(r'^\d{4,8}$').hasMatch(pin)) {
+      error = 'Usa de 4 a 8 números.';
+    } else if (pin != _repeatCtrl.text) {
+      error = 'Los dos PIN no son iguales.';
+    } else {
+      await DeviceLock.setPin(pin);
+    }
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() => _error = error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.isNew ? 'Crea un PIN' : 'PIN de la persona adulta'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.isNew) ...[
+                const Text(
+                    'Solo tú debes conocerlo. Sirve para abrir los ajustes de este dispositivo y para quitar el bloqueo.'),
+                const SizedBox(height: 14),
+              ],
+              TextField(
+                controller: _pinCtrl,
+                obscureText: true,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                    labelText: 'PIN', errorText: _error, errorMaxLines: 3),
+              ),
+              if (widget.isNew) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _repeatCtrl,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Repite el PIN'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar')),
+          SaveButton(onPressed: _submit, label: 'Continuar'),
+        ],
+      );
+}
+
+/// Abre los ajustes del bloqueo, con el PIN si ya existe.
+Future<void> openLockSettings(BuildContext context, String childName) async {
+  final isConfigured = (await DeviceLock.status()).isConfigured;
+  if (!context.mounted) return;
+  if (isConfigured && !await askPin(context)) return;
+  if (!context.mounted) return;
+  await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => DeviceLockSettings(childName: childName)));
+  await DeviceLock.lockNow();
+}
+
+class DeviceLockSettings extends StatefulWidget {
+  final String childName;
+  const DeviceLockSettings({super.key, required this.childName});
+  @override
+  State<DeviceLockSettings> createState() => _DeviceLockSettingsState();
+}
+
+class _DeviceLockSettingsState extends State<DeviceLockSettings>
+    with WidgetsBindingObserver {
+  LockStatus? _status;
+  List<LockableApp>? _apps;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Al volver de los ajustes de Android, el permiso pudo cambiar.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  Future<void> _load() async {
+    final status = await DeviceLock.status();
+    final apps = _apps ?? await DeviceLock.apps();
+    if (mounted) {
+      setState(() {
+        _status = status;
+        _apps = apps;
+      });
+    }
+  }
+
+  Future<void> _turnOn() async {
+    final configured = await showDialog<bool>(
+        context: context, builder: (_) => const _PinDialog(isNew: true));
+    if (configured ?? false) await _load();
+  }
+
+  Future<void> _turnOff() async {
+    await DeviceLock.turnOff();
+    await _load();
+  }
+
+  Future<void> _allow(String app, bool allowed) async {
+    final next = {..._status!.allowedApps};
+    allowed ? next.add(app) : next.remove(app);
+    await DeviceLock.setAllowed(next);
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = _status;
+    final bold = Theme.of(context).textTheme.titleMedium;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Bloqueo del dispositivo')),
+      body: status == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Card(
+                  child: ListTile(
+                    leading: Icon(
+                        status.isActive ? Icons.lock : Icons.lock_open,
+                        color: status.isActive ? Colors.green : Colors.orange),
+                    title: Text(status.isActive
+                        ? 'Bloqueo activo'
+                        : status.isConfigured
+                            ? 'Falta un permiso de Android'
+                            : 'Bloqueo apagado'),
+                    subtitle: Text(
+                        'Las demás apps solo se abren mientras ${widget.childName} usa sus minutos.'),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (!status.isConfigured) ...[
+                  Text('Qué hace Cash con el permiso', style: bold),
+                  const SizedBox(height: 6),
+                  const Text(
+                      'Para bloquear, Cash usa el servicio de accesibilidad de Android. Con él sabe qué app está abierta y muestra su pantalla de bloqueo encima. No lee lo que hay en la pantalla ni lo que se escribe, y no guarda ni envía a nadie qué apps se usan.'),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                      onPressed: _turnOn,
+                      child: const Text('Aceptar y crear un PIN')),
+                ] else ...[
+                  if (!status.hasPermission) ...[
+                    Text('Activa el permiso', style: bold),
+                    const SizedBox(height: 6),
+                    const Text(
+                        '1. Toca "Abrir accesibilidad", elige "Cash: bloqueo por tiempo de uso" y actívalo.\n2. Si Android dice que el ajuste está restringido, toca "Información de la app", abre el menú de arriba, elige "Permitir ajustes restringidos" y repite el paso 1.'),
+                    const SizedBox(height: 10),
+                    const FilledButton(
+                        onPressed: DeviceLock.openPermission,
+                        child: Text('Abrir accesibilidad')),
+                    const TextButton(
+                        onPressed: DeviceLock.openAppInfo,
+                        child: Text('Información de la app')),
+                    const SizedBox(height: 16),
+                  ],
+                  Text('Apps siempre permitidas', style: bold),
+                  const Text(
+                      'El teléfono y las llamadas de emergencia nunca se bloquean. Los ajustes piden tu PIN.'),
+                  for (final app in _apps ?? const <LockableApp>[])
+                    SwitchListTile(
+                      key: ValueKey(app.id),
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(app.name),
+                      value: status.allowedApps.contains(app.id),
+                      onChanged: (on) => _allow(app.id, on),
+                    ),
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                      onPressed: _turnOff,
+                      child: const Text('Apagar el bloqueo')),
+                ],
+              ],
+            ),
+    );
+  }
+}
