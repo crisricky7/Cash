@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'account_dialogs.dart';
 import 'api_client.dart';
 import 'household_actions.dart';
 import 'models.dart';
@@ -170,6 +171,8 @@ class RealAuthScreen extends ConsumerStatefulWidget {
 
 class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
   bool _isRegisterMode = false;
+  bool _isRecoverMode = false; // Cambiar una contraseña olvidada
+  final _codeCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
@@ -215,21 +218,46 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
       setState(() => _errorMsg = 'Ingresa tu nombre completo.');
       return;
     }
-    if (_isRegisterMode && pass != _confirmPassCtrl.text) {
-      setState(() => _errorMsg = 'Las contraseñas no coinciden.');
-      return;
-    }
     final api = ref.read(apiClientProvider);
     try {
-      final session = _isRegisterMode
-          ? await api.register(_nameCtrl.text.trim(), email, pass,
-              invitationToken: invitationTokenFrom(_inviteCtrl.text))
-          : await api.login(email, pass);
+      final session = _isRecoverMode
+          ? await api.resetPassword(email, _codeCtrl.text, pass)
+          : _isRegisterMode
+              ? await api.register(_nameCtrl.text.trim(), email, pass,
+                  invitationToken: invitationTokenFrom(_inviteCtrl.text))
+              : await api.login(email, pass);
       await session.save();
+      if (session.recoveryCode != null && mounted) {
+        await showRecoveryCode(context, session.recoveryCode!);
+      }
       ref.read(authSessionProvider.notifier).state = session.user;
     } on CashActionException catch (e) {
       if (mounted) setState(() => _errorMsg = e.message);
     }
+  }
+
+  Future<void> _resetOnDevice(
+      List<RegisteredUser> users, String email, String pass) async {
+    final user = users.where((u) => u.email.toLowerCase() == email).firstOrNull;
+    final hash = user?.recoveryCodeHash;
+    if (user == null ||
+        hash == null ||
+        !await PasswordHasher.verify(
+            RecoveryCode.normalize(_codeCtrl.text), hash)) {
+      if (!mounted) return;
+      setState(() => _errorMsg =
+          'El correo o el código de recuperación no es correcto.');
+      return;
+    }
+    final code = RecoveryCode.create();
+    final updated = user.copyWith(
+      passwordHash: await PasswordHasher.hash(pass),
+      recoveryCodeHash: await PasswordHasher.hash(RecoveryCode.normalize(code)),
+    );
+    await CashStorageEngine.replaceUser(updated);
+    await CashStorageEngine.setLastEmail(updated.email);
+    if (mounted) await showRecoveryCode(context, code);
+    ref.read(authSessionProvider.notifier).state = updated;
   }
 
   Future<void> _authenticate() async {
@@ -241,23 +269,28 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
       setState(() => _errorMsg = 'Ingresa un correo electrónico válido.');
       return;
     }
-    if (_isRegisterMode && pass.length < 8) {
-      setState(() => _errorMsg = 'La contraseña debe tener al menos 8 caracteres.');
-      return;
+    if (_isRegisterMode || _isRecoverMode) {
+      if (pass.length < 8) {
+        setState(() =>
+            _errorMsg = 'La contraseña debe tener al menos 8 caracteres.');
+        return;
+      }
+      if (pass != _confirmPassCtrl.text) {
+        setState(() => _errorMsg = 'Las contraseñas no coinciden.');
+        return;
+      }
     }
 
     if (AppConfig.isShared) return _authenticateOnServer(email, pass);
 
     final users = CashStorageEngine.getRegisteredUsers();
 
+    if (_isRecoverMode) return _resetOnDevice(users, email, pass);
+
     if (_isRegisterMode) {
       final fullName = _nameCtrl.text.trim();
       if (fullName.isEmpty) {
         setState(() => _errorMsg = 'Ingresa tu nombre completo.');
-        return;
-      }
-      if (pass != _confirmPassCtrl.text) {
-        setState(() => _errorMsg = 'Las contraseñas no coinciden.');
         return;
       }
       if (users.any((u) => u.email.toLowerCase() == email)) {
@@ -266,18 +299,22 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
         return;
       }
 
+      final code = RecoveryCode.create();
       final newUser = RegisteredUser(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         fullName: fullName,
         email: email,
         passwordHash: await PasswordHasher.hash(pass),
         role: 'Usuario',
+        recoveryCodeHash:
+            await PasswordHasher.hash(RecoveryCode.normalize(code)),
       );
 
       final updatedUsers = [...users, newUser];
       await CashStorageEngine.saveRegisteredUsers(updatedUsers);
       await CashStorageEngine.initializeCleanWorkspaceForNewUser(newUser);
       await CashStorageEngine.setLastEmail(newUser.email);
+      if (mounted) await showRecoveryCode(context, code);
 
       ref.read(authSessionProvider.notifier).state = newUser;
     } else {
@@ -335,6 +372,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                     selected: {_isRegisterMode},
                     onSelectionChanged: (s) => setState(() {
                       _isRegisterMode = s.first;
+                      _isRecoverMode = false;
                       _errorMsg = null;
                     }),
                   ),
@@ -351,7 +389,9 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            _isRegisterMode
+                            _isRecoverMode
+                                ? 'Recuperar mi Contraseña'
+                                : _isRegisterMode
                                 ? 'Crear mi Cuenta desde Cero'
                                 : 'Ingresa con tus Credenciales',
                             style: const TextStyle(
@@ -380,15 +420,33 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                             ),
                           ),
                           const SizedBox(height: 12),
+                          if (_isRecoverMode) ...[
+                            TextField(
+                              controller: _codeCtrl,
+                              textCapitalization: TextCapitalization.characters,
+                              decoration: InputDecoration(
+                                labelText: 'Código de recuperación',
+                                hintText: 'ABCD-EFGH-JKMN-PQRS',
+                                helperText: AppConfig.isShared
+                                    ? 'Si no lo guardaste, quien creó el hogar puede darte otro.'
+                                    : 'Lo recibiste al crear tu cuenta.',
+                                helperMaxLines: 2,
+                                prefixIcon: const Icon(Icons.key_outlined),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           TextField(
                             controller: _passCtrl,
                             obscureText: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Contraseña',
-                              prefixIcon: Icon(Icons.lock_outline),
+                            decoration: InputDecoration(
+                              labelText: _isRecoverMode
+                                  ? 'Contraseña nueva'
+                                  : 'Contraseña',
+                              prefixIcon: const Icon(Icons.lock_outline),
                             ),
                           ),
-                          if (_isRegisterMode) ...[
+                          if (_isRegisterMode || _isRecoverMode) ...[
                             const SizedBox(height: 12),
                             TextField(
                               controller: _confirmPassCtrl,
@@ -398,7 +456,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                                 prefixIcon: Icon(Icons.verified_user_outlined),
                               ),
                             ),
-                            if (AppConfig.isShared) ...[
+                            if (AppConfig.isShared && _isRegisterMode) ...[
                               const SizedBox(height: 12),
                               TextField(
                                 controller: _inviteCtrl,
@@ -439,10 +497,22 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                                 : Icons.login),
                             label: Text(_submitting
                                 ? 'Conectando...'
-                                : _isRegisterMode
-                                    ? 'Crear cuenta'
-                                    : 'Iniciar Sesión'),
+                                : _isRecoverMode
+                                    ? 'Cambiar contraseña'
+                                    : _isRegisterMode
+                                        ? 'Crear cuenta'
+                                        : 'Iniciar Sesión'),
                           ),
+                          if (!_isRegisterMode)
+                            TextButton(
+                              onPressed: () => setState(() {
+                                _isRecoverMode = !_isRecoverMode;
+                                _errorMsg = null;
+                              }),
+                              child: Text(_isRecoverMode
+                                  ? 'Volver a iniciar sesión'
+                                  : '¿Olvidaste tu contraseña?'),
+                            ),
                         ],
                       ),
                     ),
@@ -599,9 +669,16 @@ class CompleteHomeShell extends ConsumerWidget {
                 tooltip: 'Cerrar sesión',
                 icon: const Icon(Icons.logout),
                 onPressed: () async {
-                  await ApiSession.clear();
+                  if (sync.pending > 0 &&
+                      !await confirmAction(context,
+                          title: 'Cerrar sesión',
+                          message:
+                              'Tienes ${sync.pending} movimientos por enviar. Se quedan en este dispositivo y se envían cuando vuelvas a entrar aquí con tu cuenta.',
+                          action: 'Cerrar sesión')) {
+                    return;
+                  }
                   ref.read(navIndexProvider.notifier).state = 0;
-                  ref.read(authSessionProvider.notifier).state = null;
+                  await ref.read(householdActionsProvider).signOut();
                 },
               ),
             ],
@@ -647,7 +724,9 @@ class CompleteHomeShell extends ConsumerWidget {
                         if (sync.loading) const LinearProgressIndicator(),
                         if (sync.error != null)
                           MaterialBanner(
-                            content: Text(sync.error!),
+                            content: Text(sync.pending == 0
+                                ? sync.error!
+                                : '${sync.error!} Movimientos por enviar: ${sync.pending}.'),
                             actions: [
                               TextButton(
                                 onPressed:
@@ -1019,6 +1098,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       children: [
+        const DeviceDataCard(),
         // 1. TARJETA PRINCIPAL DE DISPONIBLE DIARIO Y SALDOS
         Card(
           elevation: 0,
@@ -1304,7 +1384,11 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
               leading: CircleAvatar(
                 backgroundColor: fgColor.withOpacity(0.12),
                 child: Icon(
-                  isTransfer
+                  t.isPending
+                      ? (t.sendError == null
+                          ? Icons.schedule_send_outlined
+                          : Icons.error_outline)
+                      : isTransfer
                       ? Icons.swap_horiz
                       : (isInc ? Icons.arrow_downward : Icons.arrow_upward),
                   color: fgColor,
@@ -1316,7 +1400,11 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text(
-                isTransfer
+                t.sendError != null
+                    ? 'No se pudo enviar: ${t.sendError}'
+                    : t.isPending
+                        ? 'Por enviar • ${t.accountName}'
+                        : isTransfer
                     ? '${t.accountName} → ${t.destinationAccountName ?? ""} • ${DateFormat("dd/MM HH:mm").format(t.date)}'
                     : '${t.categoryName} • ${t.accountName} • ${t.memberName}',
                 maxLines: 1,
@@ -3104,17 +3192,7 @@ class _FamilyViewState
                   '${m.email.isEmpty ? '' : '${m.email} • '}Gastos registrados: ${currency.format(memberSpent)}'),
               trailing: m.isOwner
                   ? const Chip(label: Text('Titular'))
-                  : AppConfig.isShared
-                      ? null
-                      : IconButton(
-                          tooltip: 'Quitar persona',
-                          icon: const Icon(Icons.person_remove_outlined,
-                              color: Colors.red),
-                          onPressed: () => runAction(
-                              context,
-                              () => ref.read(householdActionsProvider)
-                                  .removeLocalMember(m)),
-                        ),
+                  : MemberMenu(member: m),
             ),
           );
         }),
@@ -3131,6 +3209,8 @@ class _FamilyViewState
             ),
           ),
         ],
+        if (AppConfig.isShared && !isFamily) const JoinHouseholdCard(),
+        const RecoveryCodeCard(),
       ],
     );
   }

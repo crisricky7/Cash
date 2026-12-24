@@ -9,6 +9,7 @@ class RegisteredUser {
   final String email;
   final String passwordHash;
   final String role;
+  final String? recoveryCodeHash; // Solo en una cuenta del dispositivo
 
   RegisteredUser({
     required this.id,
@@ -16,7 +17,18 @@ class RegisteredUser {
     required this.email,
     required this.passwordHash,
     required this.role,
+    this.recoveryCodeHash,
   });
+
+  RegisteredUser copyWith({String? passwordHash, String? recoveryCodeHash}) =>
+      RegisteredUser(
+        id: id,
+        fullName: fullName,
+        email: email,
+        passwordHash: passwordHash ?? this.passwordHash,
+        role: role,
+        recoveryCodeHash: recoveryCodeHash ?? this.recoveryCodeHash,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -24,6 +36,7 @@ class RegisteredUser {
         'email': email,
         'passwordHash': passwordHash,
         'role': role,
+        'recoveryCodeHash': recoveryCodeHash,
       };
 
   factory RegisteredUser.fromJson(Map<String, dynamic> j) => RegisteredUser(
@@ -32,6 +45,7 @@ class RegisteredUser {
         email: j['email'] ?? '',
         passwordHash: j['passwordHash'] ?? '',
         role: j['role'] ?? 'Usuario',
+        recoveryCodeHash: j['recoveryCodeHash'],
       );
 }
 
@@ -172,6 +186,8 @@ class TxItem {
   final DateTime date;
   final String? billId; // Pago fijo que cubre este movimiento
   final String? installmentId; // Diferido cuya cuota paga este movimiento
+  final bool isPending; // Anotado aquí, todavía no llega al servidor
+  final String? sendError; // Por qué el servidor no lo aceptó
 
   TxItem({
     required this.id,
@@ -185,10 +201,14 @@ class TxItem {
     DateTime? date,
     this.billId,
     this.installmentId,
+    this.isPending = false,
+    this.sendError,
   }) : date = date ?? DateTime.now();
 
-  TxItem copyWith({String? accountName, String? destinationAccountName}) => TxItem(
-        id: id,
+  TxItem withId(String id) => copyWith(id: id);
+
+  TxItem copyWith({String? id, String? accountName, String? destinationAccountName}) => TxItem(
+        id: id ?? this.id,
         description: description,
         amount: amount,
         type: type,

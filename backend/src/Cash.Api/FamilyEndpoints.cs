@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
+using Cash.Application.Features.Households;
 using Cash.Domain;
 using Cash.Domain.Entities;
 using Cash.Domain.Interfaces;
+using MediatR;
 
 namespace Cash.Api;
 
@@ -65,6 +67,14 @@ public static class FamilyEndpoints
             await uow.SaveChangesAsync(ct);
             return Results.NoContent();
         });
+
+        family.MapDelete("/members/{id:guid}", async (Guid id, ISender sender, CancellationToken ct) =>
+            await sender.Send(new RemoveMemberCommand(id), ct) is { } session ? Results.Ok(session) : Results.NoContent());
+
+        family.MapPost("/members/{id:guid}/recovery-code", async (Guid id, ISender sender, CancellationToken ct) =>
+            Results.Ok(new { recoveryCode = await sender.Send(new HelpMemberCommand(id), ct) }));
+
+        family.MapPost("/join", async (JoinHouseholdCommand cmd, ISender sender, CancellationToken ct) => Results.Ok(await sender.Send(cmd, ct)));
     }
 
     private static async Task<Household> CurrentHouseholdAsync(IUnitOfWork uow, ICurrentUser user, CancellationToken ct) =>

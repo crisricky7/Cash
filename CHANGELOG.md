@@ -6,6 +6,11 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- Recovery codes to set a new password, without email.
+- The owner can remove a person, and anyone else can leave. A person with an account can join a household with an invitation.
+- Shared households open without a connection, and the movements recorded meanwhile are sent later, once each.
+- Data kept on a device can be copied to a new household.
+- A CI job that runs the app on an Android emulator.
 - MIT license, README, contributing guide and this changelog.
 - `.env.example`, and `.env` loading in the API through DotNetEnv.
 - Configurable PostgreSQL host port in `docker-compose.yml`.
@@ -22,6 +27,7 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Changed
 
+- Changing the password, leaving a household or being removed closes the sessions that were open. Everyone must sign in again after this update.
 - The database connection and JWT signing key come from the environment. The API refuses to start without them.
 
 - `Transaction.CategoryId` is optional. Recreate databases created before migrations existed with `docker compose down -v`.

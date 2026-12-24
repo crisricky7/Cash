@@ -12,17 +12,46 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Two people against a running API: CASH_TEST_API=http://localhost:5000 flutter test
 final _url = Platform.environment['CASH_TEST_API'];
 
+enum _Network { on, off, losesAnswers }
+
+/// The real client, with a connection that the test can cut.
+class _TestApi extends ApiClient {
+  _Network network = _Network.on;
+  _TestApi({required super.token}) : super(baseUrl: _url!);
+
+  Future<dynamic> _through(Future<dynamic> Function() send) async {
+    const lost = CashActionException('No connection', noConnection: true);
+    if (network == _Network.off) throw lost;
+    final answer = await send();
+    if (network == _Network.losesAnswers) throw lost;
+    return answer;
+  }
+
+  @override
+  Future<dynamic> get(String path) => _through(() => super.get(path));
+  @override
+  Future<dynamic> post(String path, Map<String, dynamic> body) =>
+      _through(() => super.post(path, body));
+  @override
+  Future<dynamic> delete(String path) => _through(() => super.delete(path));
+}
+
 class _Person {
   final ProviderContainer container;
   final HouseholdActions actions;
-  _Person._(this.container, this.actions);
+  final _TestApi api;
+  _Person._(this.container, this.actions, this.api);
 
   static Future<_Person> enter(ApiSession session) async {
-    final api = ApiClient(baseUrl: _url!, token: () => session.token);
+    // Joining or leaving a household saves a new session.
+    final api = _TestApi(token: () {
+      final saved = ApiSession.load();
+      return saved?.user.id == session.user.id ? saved!.token : session.token;
+    });
     final shared = Provider((ref) => SharedHouseholdActions(ref, api));
     final container = ProviderContainer();
     container.read(authSessionProvider.notifier).state = session.user;
-    final person = _Person._(container, container.read(shared));
+    final person = _Person._(container, container.read(shared), api);
     await person.refresh();
     return person;
   }
@@ -37,12 +66,25 @@ class _Person {
       read(accountsProvider).firstWhere((a) => a.name == account).balance;
 }
 
+TxItem _expense(double amount, String category, [String account = 'Banco']) => TxItem(
+    id: newLocalId(),
+    description: 'Compras',
+    amount: amount,
+    type: 2,
+    categoryName: category,
+    accountName: account,
+    memberName: 'ignored');
+
 void main() {
-  test('two people share accounts, payments and plans', () async {
+  late ApiClient anonymous;
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
     globalPrefs = await SharedPreferences.getInstance();
+    anonymous = ApiClient(baseUrl: _url ?? '', token: () => null);
+  });
+
+  test('two people share accounts, payments and plans', () async {
     final run = DateTime.now().microsecondsSinceEpoch;
-    final anonymous = ApiClient(baseUrl: _url!, token: () => null);
     final owner = await _Person.enter(await anonymous.register(
         'Ana Demo', 'ana$run@example.com', 'demo-password'));
     final memberEmail = 'luis$run@example.com';
@@ -61,15 +103,7 @@ void main() {
     final food = member
         .read(categoriesProvider)
         .firstWhere((c) => c.name.startsWith('Supermercado'));
-    TxItem expense(double amount) => TxItem(
-        id: newLocalId(),
-        description: 'Compras',
-        amount: amount,
-        type: 2,
-        categoryName: food.name,
-        accountName: 'Banco',
-        memberName: 'ignored');
-    await member.actions.addMovement(expense(20.25));
+    await member.actions.addMovement(_expense(20.25, food.name));
     final stale = owner.read(accountsProvider).firstWhere((a) => a.name == 'Banco');
     await owner.actions.updateAccount(stale, 'Banco Familiar', 'Banco', null);
     expect(owner.balance('Banco Familiar'), 479.75);
@@ -138,4 +172,165 @@ void main() {
     expect(invitationTokenFrom(' ABC '), 'ABC');
     expect(invitationTokenFrom(''), isNull);
   });
+
+  test('movements recorded without a connection arrive once', () async {
+    final email = 'eva${DateTime.now().microsecondsSinceEpoch}@example.com';
+    final session = await anonymous.register('Eva Demo', email, 'demo-password');
+    final person = await _Person.enter(session);
+    await person.actions.addAccount('Banco', 'Banco', 100);
+    final category = person
+        .read(categoriesProvider)
+        .firstWhere((c) => c.type == 2)
+        .name;
+
+    person.api.network = _Network.off;
+    await person.actions.addMovement(_expense(10, category));
+    await person.actions.addMovement(_expense(5, category));
+    expect(person.balance('Banco'), 85);
+    expect(person.read(syncStatusProvider).pending, 2);
+    expect(person.read(syncStatusProvider).error, contains('Sin conexión'));
+
+    // One is discarded before it is sent.
+    await person.actions.deleteMovement(person
+        .read(transactionsListProvider)
+        .firstWhere((t) => t.amount == 5));
+    expect(person.balance('Banco'), 90);
+
+    // The app opens again, still offline, with everything in place.
+    final reopened = ProviderContainer();
+    reopened.read(authSessionProvider.notifier).state = session.user;
+    final offline = _TestApi(token: () => session.token)..network = _Network.off;
+    final provider = Provider((ref) => SharedHouseholdActions(ref, offline));
+    await reopened.read(provider).refresh();
+    expect(reopened.read(syncStatusProvider).loadedOnce, isTrue);
+    expect(
+        reopened.read(accountsProvider).firstWhere((a) => a.name == 'Banco').balance,
+        90);
+    expect(reopened.read(transactionsListProvider).single.isPending, isTrue);
+
+    // The server gets it, but the answer is lost. Sending it again changes nothing.
+    person.api.network = _Network.losesAnswers;
+    await person.actions.refresh();
+    expect(person.read(syncStatusProvider).pending, 1);
+    person.api.network = _Network.on;
+    await person.refresh();
+    expect(person.read(syncStatusProvider).pending, 0);
+    expect(person.read(transactionsListProvider).single.isPending, isFalse);
+    expect(person.balance('Banco'), 90);
+
+    // Deleting one that the server got without answering also undoes it there.
+    person.api.network = _Network.losesAnswers;
+    await person.actions.addMovement(_expense(7, category));
+    final unconfirmed = person
+        .read(transactionsListProvider)
+        .firstWhere((t) => t.amount == 7);
+    expect(unconfirmed.isPending, isTrue);
+    await person.actions.deleteMovement(unconfirmed);
+    expect(person.balance('Banco'), 90);
+    person.api.network = _Network.on;
+    await person.refresh();
+    expect(person.read(syncStatusProvider).pending, 0);
+    expect(person.read(transactionsListProvider), hasLength(1));
+    expect(person.balance('Banco'), 90);
+
+    // What one person left to send never goes out under someone else's session.
+    person.api.network = _Network.off;
+    await person.actions.addMovement(_expense(3, category));
+    final other = await anonymous.register('Otra Demo', 'otra$email', 'demo-password');
+    person.api.network = _Network.on;
+    final container = ProviderContainer();
+    container.read(authSessionProvider.notifier).state = other.user;
+    final otherApi = _TestApi(token: () => other.token);
+    await container
+        .read(Provider((ref) => SharedHouseholdActions(ref, otherApi)))
+        .refresh();
+    expect(container.read(transactionsListProvider), isEmpty);
+    await person.refresh();
+    expect(person.balance('Banco'), 87);
+    await person.actions.deleteMovement(person
+        .read(transactionsListProvider)
+        .firstWhere((t) => t.amount == 3));
+
+    // What the server refuses is reported and does not stay in the list.
+    await expectLater(person.actions.addMovement(_expense(0.001, category)),
+        throwsA(isA<CashActionException>()));
+    expect(person.read(transactionsListProvider), hasLength(1));
+    expect(person.read(syncStatusProvider).pending, 0);
+
+    await person.actions.signOut();
+    expect(globalPrefs.getKeys().where((k) => k.contains(session.user.id)), isEmpty);
+  }, skip: _url == null ? 'Set CASH_TEST_API to run it' : false);
+
+  test('a person leaves, comes back and is removed', () async {
+    final run = DateTime.now().microsecondsSinceEpoch;
+    final owner = await _Person.enter(await anonymous.register(
+        'Ana Demo', 'ana$run@example.com', 'demo-password'));
+    final email = 'luis$run@example.com';
+    final link = await owner.actions.invite('Luis', email);
+    final member = await _Person.enter(await anonymous.register(
+        'Luis Demo', email, 'demo-password',
+        invitationToken: invitationTokenFrom(link)));
+
+    await member.actions.leaveHousehold();
+    expect(member.read(householdMembersProvider).single.name, 'Luis Demo');
+    expect(member.read(canInviteProvider), isTrue);
+    await owner.refresh();
+    final again = await owner.actions.invite('Luis', email);
+    await member.actions.joinHousehold(invitationTokenFrom(again)!);
+    expect(member.read(householdMembersProvider), hasLength(2));
+
+    await owner.refresh();
+    final listed = owner
+        .read(householdMembersProvider)
+        .firstWhere((m) => m.name == 'Luis Demo');
+    final code = await owner.actions.recoveryCodeFor(listed);
+    final reset = await anonymous.resetPassword(email, code, 'new-password');
+    expect(reset.recoveryCode, isNot(code));
+    await owner.actions.removeMember(listed);
+    expect(owner.read(householdMembersProvider), hasLength(1));
+    await member.actions.refresh();
+    expect(member.read(authSessionProvider), isNull);
+  }, skip: _url == null ? 'Set CASH_TEST_API to run it' : false);
+
+  test('data kept on the device moves to an empty household', () async {
+    final local = RegisteredUser(
+        id: '1',
+        fullName: 'Eva Local',
+        email: 'eva@example.com',
+        passwordHash: await PasswordHasher.hash('device-pass'),
+        role: 'Usuario');
+    await CashStorageEngine.initializeCleanWorkspaceForNewUser(local);
+    final onDevice = ProviderContainer();
+    onDevice.read(authSessionProvider.notifier).state = local;
+    final actions = LocalHouseholdActions(onDevice.read(Provider((ref) => ref)));
+    await actions.addAccount('Banco', 'Banco', 200);
+    final category =
+        onDevice.read(categoriesProvider).firstWhere((c) => c.type == 2).name;
+    await actions.addInstallment(CreditInstallmentModel(
+        id: 'i1', cardName: 'Visa', description: 'Silla', totalAmount: 100, totalMonths: 3, paidMonths: 0));
+    await actions.payInstallment(
+        onDevice.read(installmentsProvider).single, 'Banco', category);
+    await actions.addBill(RecurringBillModel(
+        id: 'b1', title: 'Luz', category: category, amount: 20, dueDay: 5));
+    await actions.payBill(
+        onDevice.read(recurringBillsProvider).single, 'Banco', category, 20);
+    await actions.addGoal(SavingsGoalModel(
+        id: 'g1', title: 'Viaje', targetAmount: 500, currentAmount: 50, deadline: '15/07/2027'));
+
+    final person = await _Person.enter(await anonymous.register('Eva Demo',
+        'eva${DateTime.now().microsecondsSinceEpoch}@example.com', 'demo-password'));
+    await expectLater(person.actions.importFromDevice(local, 'wrong'),
+        throwsA(isA<CashActionException>()));
+    await person.actions.importFromDevice(local, 'device-pass');
+
+    expect(person.balance('Banco'), 146.67);
+    expect(person.read(transactionsListProvider).map((t) => t.memberName).toSet(),
+        {'Eva Local'});
+    expect(person.read(recurringBillsProvider).single.isPaidIn(DateTime.now()), isTrue);
+    expect(person.read(installmentsProvider).single.remainingBalance, 66.67);
+    expect(person.read(savingsGoalsProvider).single.deadline, '15/07/2027');
+    expect(CashStorageEngine.hasData(local.email), isTrue);
+    await expectLater(person.actions.importFromDevice(local, 'device-pass'),
+        throwsA(isA<CashActionException>()));
+  }, skip: _url == null ? 'Set CASH_TEST_API to run it' : false);
 }

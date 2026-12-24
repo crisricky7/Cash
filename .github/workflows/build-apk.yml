@@ -37,17 +37,7 @@ jobs:
           channel: 'stable'
 
       - name: Generate Android, iOS & Web platforms
-        working-directory: mobile/cash_app
-        run: |
-          cp lib/main.dart /tmp/main.dart.bak
-          cp pubspec.yaml /tmp/pubspec.yaml.bak
-          flutter create . --platforms=android,ios,web --project-name cash_app
-          cp /tmp/pubspec.yaml.bak pubspec.yaml
-          cp /tmp/main.dart.bak lib/main.dart
-          # Flutter only adds this permission to debug builds, and the app needs it to reach the API.
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
-          grep -q android.permission.INTERNET android/app/src/main/AndroidManifest.xml
-          flutter pub get
+        run: mobile/cash_app/tool/create_platforms.sh
 
       - name: Build Android Release APK
         working-directory: mobile/cash_app
@@ -61,7 +51,10 @@ jobs:
 
       - name: Build Flutter Web Application
         working-directory: mobile/cash_app
-        run: flutter build web --release --base-href "/Cash/" --dart-define=CASH_API_URL="$CASH_API_URL"
+        # The local CanvasKit lets the page open without a connection.
+        run: |
+          flutter build web --release --no-web-resources-cdn --base-href "/Cash/" --dart-define=CASH_API_URL="$CASH_API_URL"
+          web_offline/install.sh build/web
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5

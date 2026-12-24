@@ -1,0 +1,343 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'api_client.dart';
+import 'household_actions.dart';
+import 'models.dart';
+import 'providers.dart';
+import 'storage.dart';
+
+Future<bool> confirmAction(BuildContext context,
+        {required String title,
+        required String message,
+        required String action}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
+        ],
+      ),
+    ) ??
+    false;
+
+/// El código se ve una sola vez, así que solo se cierra con el botón.
+Future<void> showRecoveryCode(BuildContext context, String code,
+        {String? forPerson}) =>
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: Text(forPerson == null
+              ? 'Guarda tu código de recuperación'
+              : 'Código para $forPerson'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(forPerson == null
+                  ? 'Es la forma de volver a entrar si olvidas tu contraseña. Anótalo fuera de este dispositivo: no se vuelve a mostrar.'
+                  : 'Entrégaselo solo a $forPerson. Sirve para poner una contraseña nueva en "¿Olvidaste tu contraseña?". Su código anterior ya no funciona.'),
+              const SizedBox(height: 16),
+              Center(
+                child: SelectableText(code,
+                    style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: 'monospace')),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton.icon(
+              onPressed: () => Clipboard.setData(ClipboardData(text: code)),
+              icon: const Icon(Icons.copy, size: 18),
+              label: const Text('Copiar'),
+            ),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Ya lo guardé')),
+          ],
+        ),
+      ),
+    );
+
+/// Pide la contraseña y ejecuta [action] con ella. Devuelve si se completó.
+Future<bool> askPassword(BuildContext context,
+        {required String title,
+        required String message,
+        required String button,
+        required Future<void> Function(String password) action}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (_) => _PasswordDialog(
+          title: title, message: message, button: button, action: action),
+    ) ??
+    false;
+
+class _PasswordDialog extends StatefulWidget {
+  final String title, message, button;
+  final Future<void> Function(String password) action;
+  const _PasswordDialog(
+      {required this.title,
+      required this.message,
+      required this.button,
+      required this.action});
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final _passwordCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _passwordCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    try {
+      await widget.action(_passwordCtrl.text);
+      if (mounted) Navigator.pop(context, true);
+    } on CashActionException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.message),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _passwordCtrl,
+                obscureText: true,
+                decoration: InputDecoration(
+                    labelText: 'Contraseña',
+                    errorText: _error,
+                    errorMaxLines: 3),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar')),
+          SaveButton(onPressed: _submit, label: widget.button),
+        ],
+      );
+}
+
+/// Qué se puede hacer con una persona del hogar que no lo creó.
+class MemberMenu extends ConsumerWidget {
+  final HouseholdMember member;
+  const MemberMenu({super.key, required this.member});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final actions = ref.read(householdActionsProvider);
+    final isMe = member.id == ref.watch(authSessionProvider)?.id;
+    final isOwner = ref.watch(canInviteProvider);
+
+    Future<void> remove() async {
+      final sure = await confirmAction(context,
+          title: 'Quitar a ${member.name}',
+          message: AppConfig.isShared
+              ? 'Dejará de ver este hogar. Sus movimientos se quedan aquí. Conserva su cuenta, con un hogar propio y vacío.'
+              : 'Sus movimientos se quedan.',
+          action: 'Quitar');
+      if (sure && context.mounted) {
+        await runAction(context, () => actions.removeMember(member));
+      }
+    }
+
+    Future<void> leave() async {
+      final sure = await confirmAction(context,
+          title: 'Salir del hogar',
+          message:
+              'Dejarás de ver estos datos y tendrás un hogar propio y vacío. Tus movimientos se quedan aquí. Para volver necesitas otra invitación.',
+          action: 'Salir');
+      if (sure && context.mounted) {
+        await runAction(context, actions.leaveHousehold);
+      }
+    }
+
+    Future<void> help() async {
+      String? code;
+      final done = await runAction(
+          context, () async => code = await actions.recoveryCodeFor(member));
+      if (done && context.mounted) {
+        await showRecoveryCode(context, code!, forPerson: member.name);
+      }
+    }
+
+    final options = [
+      if (isMe && AppConfig.isShared) ('Salir del hogar', leave),
+      if (!isMe && isOwner) ('Quitar del hogar', remove),
+      if (!isMe && isOwner && AppConfig.isShared)
+        ('Olvidó su contraseña', help),
+    ];
+    if (options.isEmpty) return const SizedBox.shrink();
+    return PopupMenuButton<Future<void> Function()>(
+      tooltip: 'Opciones de ${member.name}',
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        for (final (label, action) in options)
+          PopupMenuItem(value: action, child: Text(label))
+      ],
+    );
+  }
+}
+
+/// Para quien ya tiene cuenta y recibe una invitación.
+class JoinHouseholdCard extends ConsumerStatefulWidget {
+  const JoinHouseholdCard({super.key});
+  @override
+  ConsumerState<JoinHouseholdCard> createState() => _JoinHouseholdCardState();
+}
+
+class _JoinHouseholdCardState extends ConsumerState<JoinHouseholdCard> {
+  final _inviteCtrl =
+      TextEditingController(text: Uri.base.queryParameters['invite'] ?? '');
+
+  @override
+  void dispose() {
+    _inviteCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _join() async {
+    final token = invitationTokenFrom(_inviteCtrl.text);
+    if (token == null) return;
+    await runAction(context,
+        () => ref.read(householdActionsProvider).joinHousehold(token));
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.only(top: 16),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('¿Te invitaron a otro hogar?',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _inviteCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Enlace o código de invitación',
+                  helperText: 'Solo si tu hogar todavía no tiene datos.',
+                  prefixIcon: Icon(Icons.group_add_outlined),
+                ),
+              ),
+              const SizedBox(height: 14),
+              SaveButton(onPressed: _join, label: 'Unirme'),
+            ],
+          ),
+        ),
+      );
+}
+
+class RecoveryCodeCard extends ConsumerWidget {
+  const RecoveryCodeCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Card(
+        margin: const EdgeInsets.only(top: 16),
+        child: ListTile(
+          leading: const Icon(Icons.key_outlined),
+          title: const Text('Mi código de recuperación',
+              style: TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: const Text('Crea otro si no guardaste el tuyo.'),
+          onTap: () async {
+            String? code;
+            final done = await askPassword(
+              context,
+              title: 'Crear otro código',
+              message: 'El código anterior dejará de funcionar.',
+              button: 'Crear código',
+              action: (password) async => code = await ref
+                  .read(householdActionsProvider)
+                  .newRecoveryCode(password),
+            );
+            if (done && context.mounted) await showRecoveryCode(context, code!);
+          },
+        ),
+      );
+}
+
+/// Ofrece pasar al servidor lo que se guardó antes en este dispositivo.
+class DeviceDataCard extends ConsumerWidget {
+  const DeviceDataCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!AppConfig.isShared || !ref.watch(canInviteProvider)) {
+      return const SizedBox.shrink();
+    }
+    final isEmpty = ref.watch(transactionsListProvider).isEmpty &&
+        ref.watch(recurringBillsProvider).isEmpty &&
+        ref.watch(installmentsProvider).isEmpty &&
+        ref.watch(savingsGoalsProvider).isEmpty &&
+        ref.watch(accountsProvider).every((a) => a.balance == 0);
+    if (!isEmpty) return const SizedBox.shrink();
+    final users = CashStorageEngine.getRegisteredUsers()
+        .where((u) => CashStorageEngine.hasData(u.email))
+        .toList();
+    if (users.isEmpty) return const SizedBox.shrink();
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Hay datos guardados en este dispositivo',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            const Text(
+                'Puedes copiarlos a tu hogar mientras esté vacío. La copia de este dispositivo no se borra.'),
+            const SizedBox(height: 12),
+            for (final user in users)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: FilledButton.tonal(
+                  onPressed: () => askPassword(
+                    context,
+                    title: 'Pasar los datos de ${user.fullName}',
+                    message:
+                        'Escribe la contraseña que ${user.email} usaba en este dispositivo.',
+                    button: 'Pasar datos',
+                    action: (password) => ref
+                        .read(householdActionsProvider)
+                        .importFromDevice(user, password),
+                  ),
+                  child: Text('Pasar los datos de ${user.email}'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

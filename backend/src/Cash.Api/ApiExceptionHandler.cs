@@ -12,6 +12,7 @@ public class ApiExceptionHandler : IExceptionHandler
         {
             InvalidRequestException => StatusCodes.Status400BadRequest,
             UnauthorizedAccessException => StatusCodes.Status401Unauthorized,
+            ForbiddenException => StatusCodes.Status403Forbidden,
             KeyNotFoundException => StatusCodes.Status404NotFound,
             ConflictException => StatusCodes.Status409Conflict,
             BadHttpRequestException bad => bad.StatusCode,

@@ -24,6 +24,9 @@ public class CashDbContext(DbContextOptions<CashDbContext> options, ICurrentUser
         modelBuilder.Entity<User>(e =>
         {
             e.HasIndex(x => x.Email).IsUnique();
+            // A recovery code works once, even when two requests use it at the same time.
+            e.Property(x => x.RecoveryCodeHash).IsConcurrencyToken();
+            e.Property(x => x.SessionVersion).IsConcurrencyToken();
             e.HasOne<Household>().WithMany().HasForeignKey(x => x.HouseholdId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<Account>(e =>

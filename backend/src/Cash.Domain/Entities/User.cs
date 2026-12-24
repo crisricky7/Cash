@@ -8,5 +8,9 @@ public class User
     public string Email { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
     public string Role { get; set; } = "Usuario";
+    // Hash of the code that resets a forgotten password. Null until one is created.
+    public string? RecoveryCodeHash { get; set; }
+    // Sessions opened with an earlier version stop working.
+    public int SessionVersion { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
