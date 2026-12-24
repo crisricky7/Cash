@@ -295,6 +295,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
       const SizedBox(height: 12),
       TextField(
         controller: _balanceCtrl,
+        onChanged: (_) => setState(() {}),
         keyboardType: const TextInputType.numberWithOptions(
             decimal: true, signed: true),
         decoration: const InputDecoration(

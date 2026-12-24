@@ -41,8 +41,12 @@ class BankStatement {
         i == null || i >= row.length ? '' : row[i].trim();
     // "Tipo" también puede decir "Transferencia", que no indica si entró o salió dinero.
     final hasType = columns.type != null &&
-        table.where((r) => cellOf(r, columns.date).isNotEmpty).every((r) =>
-            _Columns.direction(cellOf(r, columns.type)) != null);
+        table
+            .where((r) =>
+                _date(cellOf(r, columns.date), monthFirst: monthFirst) != null &&
+                (_number(cellOf(r, columns.amount)) ?? 0) != 0)
+            .every((r) =>
+                _Columns.direction(cellOf(r, columns.type)) != null);
     for (final row in table) {
       String cell(int? i) => cellOf(row, i);
       if (cell(columns.date).isEmpty) continue; // Totales y notas al pie
@@ -67,14 +71,20 @@ class BankStatement {
       throw const FormatException(
           'El archivo no dice qué es gasto y qué es ingreso. Hace falta el signo menos, una columna "Tipo", o columnas de "Débito" y "Crédito".');
     }
-    // Unos bancos ponen primero lo más reciente y otros al final.
-    final order = rows.first.date.compareTo(rows.last.date);
+    // Unos bancos ponen primero lo más reciente y otros al final. Sin un orden claro
+    // no se sabe cuál es el saldo final.
+    var ascending = true, descending = true;
+    for (var i = 1; i < rows.length; i++) {
+      final order = rows[i].date.compareTo(rows[i - 1].date);
+      if (order < 0) ascending = false;
+      if (order > 0) descending = false;
+    }
     return BankStatement(rows,
-        balance: order > 0
-            ? balances.first
-            : order < 0 || rows.length == 1
+        balance: rows.length > 1 && ascending == descending
+            ? null
+            : ascending
                 ? balances.last
-                : null,
+                : balances.first,
         skipped: skipped);
   }
 
@@ -159,11 +169,12 @@ class BankStatement {
       year = int.parse(named.group(3)!);
     }
     if (year < 100) year += 2000;
-    // Al mediodía, para que siga siendo el mismo día en la hora del hogar.
-    final date = DateTime(year, month, day, 12);
+    // Al mediodía UTC es el mismo día en Ecuador y en casi todo el mundo, así que la fecha
+    // no cambia aunque el teléfono tenga otra zona horaria que el hogar.
+    final date = DateTime.utc(year, month, day, 12);
     return year < 2000 || year > 2100 || date.month != month || date.day != day
         ? null
-        : date;
+        : date.toLocal();
   }
 
   static double? _number(String raw) {
@@ -257,9 +268,9 @@ class _Columns {
       return into - out;
     }
     final value = BankStatement._number(cell(amount));
-    return value == null || !useType
-        ? value
-        : value.abs() * direction(cell(type))!;
+    if (value == null || !useType) return value;
+    final sign = direction(cell(type));
+    return sign == null ? null : value.abs() * sign;
   }
 }
 

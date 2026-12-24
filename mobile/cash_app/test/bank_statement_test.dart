@@ -48,6 +48,23 @@ Fecha;Concepto;Tipo;Monto;Saldo
         [(12, 3), (12, 4)]);
   });
 
+  test('a total with text in the date column does not hide the direction', () {
+    final statement = BankStatement.parse('Fecha;Tipo;Monto\n24/12/2026;D;10\nTotal;;10');
+    expect((statement.rows.single.amount, statement.skipped), (-10, 1));
+  });
+
+  test('the final balance needs rows in order', () {
+    double? balance(List<int> days) => BankStatement.parse(
+        'Fecha,Valor,Saldo\n${days.map((d) => '$d/12/2026,-1,$d').join('\n')}').balance;
+    expect([balance([22, 23, 23]), balance([24, 24, 22]), balance([22, 24, 23]), balance([24, 24])],
+        [23, 24, null, null]);
+  });
+
+  test('a date is the same day for the household and for a device far away', () {
+    final date = BankStatement.parse('Fecha,Valor\n01/12/2026,-1').rows.single.date;
+    expect(date.toUtc(), DateTime.utc(2026, 12, 1, 12));
+  });
+
   test('what cannot be read is counted or explained', () {
     expect(BankStatement.parse('Fecha,Valor\n31/02/2026,-1\n01/02/2026,abc\n01/02/2026,-3').skipped, 2);
     for (final (text, reason) in [
