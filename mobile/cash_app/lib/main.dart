@@ -608,8 +608,8 @@ class _HouseholdSyncState extends ConsumerState<HouseholdSync>
   @override
   void initState() {
     super.initState();
-    if (!AppConfig.isShared) return;
     WidgetsBinding.instance.addObserver(this);
+    if (!AppConfig.isShared) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _start();
     });
@@ -617,6 +617,9 @@ class _HouseholdSyncState extends ConsumerState<HouseholdSync>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Con el teléfono dormido, el cambio de día puede no haberse notado.
+    if (state == AppLifecycleState.resumed) ref.invalidate(todayProvider);
+    if (!AppConfig.isShared) return;
     if (state == AppLifecycleState.resumed) {
       _start();
     } else if (state == AppLifecycleState.paused ||
@@ -1121,7 +1124,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     final cashBalance =
         accounts.where((a) => a.type == 'Efectivo').fold(0.0, (s, a) => s + a.balance);
 
-    final now = DateTime.now();
+    final now = ref.watch(todayProvider);
     final monthTx = transactionsInMonth(allTx, now);
     final income =
         monthTx.where((t) => t.type == 1).fold(0.0, (s, t) => s + t.amount);
@@ -1590,7 +1593,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
     final categories = ref.watch(categoriesProvider);
     final bills = ref.watch(recurringBillsProvider);
     final allTx = ref.watch(transactionsListProvider);
-    final now = DateTime.now();
+    final now = ref.watch(todayProvider);
     final monthTx = transactionsInMonth(allTx, now);
     final expenseCats = categories.where((c) => c.type == 2).toList();
     final incomeCats = categories.where((c) => c.type == 1).toList();

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api_client.dart';
@@ -64,10 +66,22 @@ final serverMonthsProvider = StateProvider<List<MonthSummary>>((ref) {
   return [];
 });
 
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// El día de hoy. Cambia solo a medianoche, para que una app abierta no se quede en el mes anterior.
+final todayProvider = Provider<DateTime>((ref) {
+  final now = ref.watch(clockProvider)();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  final timer = Timer(
+      midnight.difference(now) + const Duration(seconds: 1), ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return DateTime(now.year, now.month, now.day);
+});
+
 /// Los últimos meses, del más antiguo al actual, desde el primero con movimientos.
 final monthsProvider = Provider<List<MonthSummary>>((ref) {
   final movements = ref.watch(transactionsListProvider);
-  final now = DateTime.now();
+  final now = ref.watch(todayProvider);
   if (!AppConfig.isShared) return summarizeMonths(movements, now, 12);
   return mergeMonths(ref.watch(serverMonthsProvider), movements, now);
 });
