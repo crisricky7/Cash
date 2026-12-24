@@ -17,7 +17,11 @@ class AppConfig {
 class CashActionException implements Exception {
   final String message;
   final bool sessionExpired;
-  const CashActionException(this.message, {this.sessionExpired = false});
+
+  /// La solicitud no tuvo respuesta. Puede que haya llegado al servidor o no.
+  final bool noConnection;
+  const CashActionException(this.message,
+      {this.sessionExpired = false, this.noConnection = false});
   @override
   String toString() => message;
 }
@@ -26,7 +30,10 @@ class ApiSession {
   static const _key = 'cash_api_session_v1';
   final String token;
   final RegisteredUser user;
-  const ApiSession(this.token, this.user);
+
+  /// Llega una sola vez, al crear la cuenta o cambiar la contraseña. No se guarda.
+  final String? recoveryCode;
+  const ApiSession(this.token, this.user, {this.recoveryCode});
 
   static ApiSession? load() {
     final raw = globalPrefs.getString(_key);
@@ -83,9 +90,11 @@ class ApiClient {
       {required bool signedIn}) {
     final status = e.response?.statusCode;
     if (status == null) {
-      return CashActionException(method == 'GET'
-          ? 'No hay conexión con el servidor.'
-          : 'No hay conexión con el servidor. Revisa si el cambio se guardó antes de repetirlo.');
+      return CashActionException(
+          method == 'GET'
+              ? 'No hay conexión con el servidor.'
+              : 'No hay conexión con el servidor. Revisa si el cambio se guardó antes de repetirlo.',
+          noConnection: true);
     }
     if (status == 401 && signedIn) {
       return const CashActionException('Tu sesión venció. Vuelve a entrar.',
@@ -102,19 +111,24 @@ class ApiClient {
         : 'El servidor no pudo completar la acción.');
   }
 
-  Future<ApiSession> login(String email, String password) async => _session(
+  Future<ApiSession> login(String email, String password) async => sessionFrom(
       await post('/api/auth/login', {'email': email, 'password': password}));
 
   Future<ApiSession> register(String fullName, String email, String password,
           {String? invitationToken}) async =>
-      _session(await post('/api/auth/register', {
+      sessionFrom(await post('/api/auth/register', {
         'fullName': fullName,
         'email': email,
         'password': password,
         'invitationToken': invitationToken,
       }));
 
-  static ApiSession _session(dynamic json) => ApiSession(
+  Future<ApiSession> resetPassword(
+          String email, String code, String newPassword) async =>
+      sessionFrom(await post('/api/auth/reset-password',
+          {'email': email, 'recoveryCode': code, 'newPassword': newPassword}));
+
+  static ApiSession sessionFrom(dynamic json) => ApiSession(
         json['token'],
         RegisteredUser(
           id: json['userId'],
@@ -123,6 +137,7 @@ class ApiClient {
           passwordHash: '',
           role: json['role'],
         ),
+        recoveryCode: json['recoveryCode'],
       );
 }
 

@@ -51,6 +51,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Future<void> codeSaved() async {
+      await tester.tap(find.text('Ya lo guardé'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+    }
+
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'Alex Demo');
     await tester.enterText(fields.at(1), _email);
@@ -58,6 +65,9 @@ void main() {
     await tester.enterText(fields.at(3), 'demo-pass');
     expect(find.byType(CheckboxListTile), findsNothing);
     await submit();
+    final code = tester.widget<SelectableText>(find.byType(SelectableText)).data!;
+    await codeSaved();
+    expect(globalPrefs.getString(_users), isNot(contains(code)));
     expect(globalPrefs.getString(_users), isNot(contains('demo-pass')));
 
     double total() => CashStorageEngine.getAccounts(_email).fold(0.0, (s, a) => s + a.balance);
@@ -88,5 +98,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(total(), 1000);
     expect(CashStorageEngine.getBills(_email).single.paidMonth, isNull);
+
+    // The recovery code changes a forgotten password.
+    await tester.tap(find.byTooltip('Cerrar sesión'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('¿Olvidaste tu contraseña?'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(1), code.toLowerCase());
+    await tester.enterText(find.byType(TextField).at(2), 'new-demo-pass');
+    await tester.enterText(find.byType(TextField).at(3), 'new-demo-pass');
+    final before = globalPrefs.getString(_users);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Cambiar contraseña'));
+      for (var i = 0; i < 100 && globalPrefs.getString(_users) == before; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    });
+    await tester.pumpAndSettle();
+    await codeSaved();
+    expect(find.byType(CompleteHomeShell), findsOneWidget);
+    expect(total(), 1000);
   });
 }

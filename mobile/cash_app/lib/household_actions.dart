@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -5,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'api_client.dart';
 import 'models.dart';
 import 'money.dart';
+import 'offline.dart';
 import 'providers.dart';
 import 'storage.dart';
 
@@ -48,7 +51,23 @@ abstract class HouseholdActions {
 
   /// Una persona sin cuenta propia, solo para anotar quién gastó. No existe en un hogar compartido.
   Future<void> addLocalMember(String name);
-  Future<void> removeLocalMember(HouseholdMember member);
+  /// En un hogar compartido, sus movimientos se quedan y la persona pasa a un hogar propio y vacío.
+  Future<void> removeMember(HouseholdMember member);
+
+  /// Reemplaza el código para recuperar la contraseña propia. Devuelve el nuevo.
+  Future<String> newRecoveryCode(String password);
+
+  // Lo que sigue solo existe en un hogar compartido.
+  Future<void> leaveHousehold();
+  Future<void> joinHousehold(String invitationToken);
+
+  /// Crea un código para que otra persona del hogar recupere su contraseña.
+  Future<String> recoveryCodeFor(HouseholdMember member);
+
+  /// Copia al servidor lo que [user] guardó en este dispositivo.
+  Future<void> importFromDevice(RegisteredUser user, String password);
+
+  Future<void> signOut();
 }
 
 String newLocalId() => DateTime.now().microsecondsSinceEpoch.toString();
@@ -340,10 +359,41 @@ class LocalHouseholdActions implements HouseholdActions {
   }
 
   @override
-  Future<void> removeLocalMember(HouseholdMember member) => _members(_ref
+  Future<void> removeMember(HouseholdMember member) => _members(_ref
       .read(householdMembersProvider)
       .where((m) => m.id != member.id)
       .toList());
+
+  @override
+  Future<String> newRecoveryCode(String password) async {
+    final user = CashStorageEngine.getRegisteredUsers()
+        .firstWhere((u) => u.id == _user.id);
+    if (!await PasswordHasher.verify(password, user.passwordHash)) {
+      throw const CashActionException('La contraseña no es correcta.');
+    }
+    final code = RecoveryCode.create();
+    await CashStorageEngine.replaceUser(user.copyWith(
+        recoveryCodeHash:
+            await PasswordHasher.hash(RecoveryCode.normalize(code))));
+    return code;
+  }
+
+  static const _onlyShared = CashActionException(
+      'Para esto hace falta conectar la app a un servidor.');
+
+  @override
+  Future<void> leaveHousehold() => throw _onlyShared;
+  @override
+  Future<void> joinHousehold(String invitationToken) => throw _onlyShared;
+  @override
+  Future<String> recoveryCodeFor(HouseholdMember member) => throw _onlyShared;
+  @override
+  Future<void> importFromDevice(RegisteredUser user, String password) =>
+      throw _onlyShared;
+
+  @override
+  Future<void> signOut() async =>
+      _ref.read(authSessionProvider.notifier).state = null;
 }
 
 String invitationLink(String token, String email) => Uri.parse(AppConfig.webUrl)
@@ -356,8 +406,12 @@ class SyncStatus {
   final bool loading;
   final bool loadedOnce;
   final String? error;
+  final int pending; // Movimientos anotados que faltan por enviar
   const SyncStatus(
-      {this.loading = false, this.loadedOnce = false, this.error});
+      {this.loading = false,
+      this.loadedOnce = false,
+      this.error,
+      this.pending = 0});
 }
 
 final syncStatusProvider = StateProvider<SyncStatus>((ref) {
@@ -369,10 +423,21 @@ class SharedHouseholdActions implements HouseholdActions {
   final Ref _ref;
   final ApiClient _api;
   int _refreshNumber = 0;
+  String? _snapshotUser;
+  HouseholdSnapshot? _snapshot;
+  Future<void>? _sending;
   SharedHouseholdActions(this._ref, this._api);
+
+  /// Cuánto se espera al servidor antes de dejar que la persona siga. El envío continúa.
+  static const _patience = Duration(seconds: 4);
 
   static final _day = DateFormat('dd/MM/yyyy');
 
+  String get _userId =>
+      _ref.read(authSessionProvider)?.id ??
+      (throw const CashActionException('Vuelve a entrar para continuar.'));
+
+  /// Envía lo pendiente y trae lo que cambiaron las demás personas.
   @override
   Future<void> refresh() async {
     final user = _ref.read(authSessionProvider);
@@ -382,40 +447,131 @@ class SharedHouseholdActions implements HouseholdActions {
     bool isCurrent() =>
         number == _refreshNumber &&
         _ref.read(authSessionProvider)?.id == user.id;
-    final status = _ref.read(syncStatusProvider.notifier);
-    status.state =
-        SyncStatus(loading: true, loadedOnce: status.state.loadedOnce);
+    if (_snapshotUser != user.id) {
+      _snapshotUser = user.id;
+      _snapshot = HouseholdSnapshot.load(user.id);
+    }
+    _render(user.id, loading: true);
     try {
-      final [catalogs, recent, month, bills, installments, goals, family] =
-          await Future.wait([
-        _api.get('/api/catalogs'),
-        _api.get('/api/transactions/recent'),
-        _api.get('/api/transactions'),
-        _api.get('/api/bills'),
-        _api.get('/api/installments'),
-        _api.get('/api/goals'),
-        _api.get('/api/family'),
-      ]);
+      await (_sending ??=
+          _sendPending(user.id).whenComplete(() => _sending = null));
+      final sent = PendingQueue.load(user.id).where((p) => p.isSent).toList();
+      final names = [
+        'catalogs',
+        'transactions/recent',
+        'transactions',
+        'bills',
+        'installments',
+        'goals',
+        'family'
+      ];
+      final answers =
+          await Future.wait(names.map((name) => _api.get('/api/$name')));
       if (!isCurrent()) return;
-      _show(catalogs, recent, month, bills, installments, goals, family);
-      status.state = const SyncStatus(loadedOnce: true);
+      final snapshot =
+          HouseholdSnapshot(DateTime.now(), Map.fromIterables(names, answers));
+      _snapshot = snapshot;
+      for (final id in [
+        ...sent.map((p) => p.id),
+        // El servidor recibió estos aunque su respuesta se haya perdido.
+        for (final t in snapshot.data['transactions/recent']) t['id'] as String
+      ]) {
+        if (PendingQueue.contains(user.id, id)) {
+          await PendingQueue.remove(user.id, id);
+        }
+      }
+      _render(user.id);
+      await snapshot.save(user.id);
     } on CashActionException catch (e) {
       if (!isCurrent()) return;
       if (e.sessionExpired) return _expireSession();
-      status.state =
-          SyncStatus(loadedOnce: status.state.loadedOnce, error: e.message);
+      _render(user.id, error: e.noConnection ? _offlineMessage() : e.message);
+    }
+  }
+
+  String _offlineMessage() {
+    final savedAt = _snapshot?.savedAt;
+    return savedAt == null
+        ? 'No hay conexión con el servidor.'
+        : 'Sin conexión. Ves los datos del ${DateFormat('dd/MM, HH:mm').format(savedAt)}.';
+  }
+
+  /// Muestra lo último que se sabe del servidor más lo que falta por enviar.
+  void _render(String userId, {bool loading = false, String? error}) {
+    final pending = PendingQueue.load(userId);
+    final snapshot = _snapshot;
+    if (snapshot != null) {
+      _show(snapshot);
+      if (pending.isNotEmpty) {
+        _ref.read(accountsProvider.notifier).state = pending.fold(
+            _ref.read(accountsProvider),
+            (accounts, p) => applyMovement(accounts, p.movement));
+        _ref.read(transactionsListProvider.notifier).state = [
+          ...pending.map((p) => p.shown),
+          ..._ref.read(transactionsListProvider)
+        ]..sort((a, b) => b.date.compareTo(a.date));
+      }
+    }
+    _ref.read(syncStatusProvider.notifier).state = SyncStatus(
+      loading: loading,
+      loadedOnce: snapshot != null,
+      error: error,
+      pending: pending.where((p) => !p.isSent).length,
+    );
+  }
+
+  Future<void> _sendPending(String userId) async {
+    final tried = <String>{};
+    while (true) {
+      final next = PendingQueue.load(userId)
+          .where((p) => !p.isSent && !tried.contains(p.id))
+          .firstOrNull;
+      if (next == null) return;
+      tried.add(next.id);
+      try {
+        await _api.post(next.path, next.body);
+        if (PendingQueue.contains(userId, next.id)) {
+          await PendingQueue.save(userId, next.asSent());
+        }
+      } on CashActionException catch (e) {
+        if (e.noConnection || e.sessionExpired) rethrow;
+        // Los demás no deben esperar por uno que el servidor no acepta.
+        if (PendingQueue.contains(userId, next.id)) {
+          await PendingQueue.save(userId, next.withError(e.message));
+        }
+      }
     }
   }
 
   Future<void> _expireSession() async {
+    await _forgetSnapshot();
     await ApiSession.clear();
     _ref.read(authSessionProvider.notifier).state = null;
   }
 
+  Future<void> _forgetSnapshot() async {
+    final userId = _snapshotUser;
+    _snapshotUser = null;
+    _snapshot = null;
+    _refreshNumber++;
+    if (userId != null) await HouseholdSnapshot.clear(userId);
+  }
+
+  /// Entrar o salir de un hogar cierra la sesión anterior y entrega otra.
+  Future<void> _useSession(dynamic json) async {
+    final session = ApiClient.sessionFrom(json);
+    await session.save();
+    await _forgetSnapshot();
+    _ref.read(authSessionProvider.notifier).state = session.user;
+    await refresh();
+  }
+
   static double _number(dynamic value) => (value as num).toDouble();
 
-  void _show(dynamic catalogs, dynamic recent, dynamic month, dynamic bills,
-      dynamic installments, dynamic goals, dynamic family) {
+  void _show(HouseholdSnapshot snapshot) {
+    final data = snapshot.data;
+    final catalogs = data['catalogs'];
+    final family = data['family'];
     final categories = [
       for (final c in catalogs['categories'])
         CategoryModel(
@@ -439,7 +595,10 @@ class SharedHouseholdActions implements HouseholdActions {
     _ref.read(categoriesProvider.notifier).state = categories;
     // El mes completo hace falta para los totales aunque pase de los más recientes.
     final movements = {
-      for (final t in [...recent, ...month])
+      for (final t in [
+        ...data['transactions/recent'],
+        ...data['transactions']
+      ])
         t['id'] as String: TxItem(
           id: t['id'],
           description: t['description'],
@@ -454,20 +613,21 @@ class SharedHouseholdActions implements HouseholdActions {
     }.values.toList()
       ..sort((a, b) => b.date.compareTo(a.date));
     _ref.read(transactionsListProvider.notifier).state = movements;
-    final thisMonth = RecurringBillModel.monthKey(DateTime.now());
+    // El servidor dice si se pagó en el mes en que respondió, no en el mes actual.
+    final paidMonth = RecurringBillModel.monthKey(snapshot.savedAt);
     _ref.read(recurringBillsProvider.notifier).state = [
-      for (final b in bills)
+      for (final b in data['bills'])
         RecurringBillModel(
           id: b['id'],
           title: b['name'],
           category: categoryNames[b['categoryId']] ?? '',
           amount: _number(b['amount']),
           dueDay: b['dueDayOfMonth'],
-          paidMonth: b['isPaidThisMonth'] ? thisMonth : null,
+          paidMonth: b['isPaidThisMonth'] ? paidMonth : null,
         )
     ];
     _ref.read(installmentsProvider.notifier).state = [
-      for (final i in installments)
+      for (final i in data['installments'])
         CreditInstallmentModel(
           id: i['id'],
           cardName: i['cardName'],
@@ -481,7 +641,7 @@ class SharedHouseholdActions implements HouseholdActions {
         )
     ];
     _ref.read(savingsGoalsProvider.notifier).state = [
-      for (final g in goals)
+      for (final g in data['goals'])
         SavingsGoalModel(
           id: g['id'],
           title: g['title'],
@@ -544,25 +704,51 @@ class SharedHouseholdActions implements HouseholdActions {
       (throw const CashActionException('Esa categoría ya no existe.'));
 
   @override
-  Future<void> addMovement(TxItem tx) => _change(() => tx.type == 3
-      ? _api.post('/api/catalogs/accounts/transfer', {
-          'sourceAccountId': _accountId(tx.accountName),
-          'destinationAccountId': _accountId(tx.destinationAccountName),
-          'amount': tx.amount,
-          'description': tx.description,
-        })
-      : _api.post('/api/transactions', {
-          'accountId': _accountId(tx.accountName),
-          'categoryId': _categoryId(tx.categoryName),
-          'amount': tx.amount,
-          'type': tx.type,
-          'description': tx.description,
-          'date': tx.date.toUtc().toIso8601String(),
-        }));
+  Future<void> addMovement(TxItem tx) async {
+    final userId = _userId;
+    final id = newMovementId();
+    final date = tx.date.toUtc().toIso8601String();
+    final item = tx.type == 3
+        ? PendingMovement(
+            tx.withId(id), '/api/catalogs/accounts/transfer', {
+            'id': id,
+            'sourceAccountId': _accountId(tx.accountName),
+            'destinationAccountId': _accountId(tx.destinationAccountName),
+            'amount': tx.amount,
+            'description': tx.description,
+            'date': date,
+          })
+        : PendingMovement(tx.withId(id), '/api/transactions', {
+            'id': id,
+            'accountId': _accountId(tx.accountName),
+            'categoryId': _categoryId(tx.categoryName),
+            'amount': tx.amount,
+            'type': tx.type,
+            'description': tx.description,
+            'date': date,
+          });
+    // Se guarda antes de enviarlo: si se corta la conexión o se cierra la app, no se pierde.
+    await PendingQueue.save(userId, item);
+    await Future.any([refresh(), Future<void>.delayed(_patience)]);
+
+    final rejected = PendingQueue.load(userId)
+        .where((p) => p.id == id && p.error != null)
+        .firstOrNull;
+    if (rejected != null) {
+      await PendingQueue.remove(userId, id);
+      _render(userId);
+      throw CashActionException(rejected.error!);
+    }
+  }
 
   @override
-  Future<void> deleteMovement(TxItem tx) =>
-      _change(() => _api.delete('/api/transactions/${tx.id}'));
+  Future<void> deleteMovement(TxItem tx) async {
+    if (!tx.isPending) {
+      return _change(() => _api.delete('/api/transactions/${tx.id}'));
+    }
+    await PendingQueue.remove(_userId, tx.id);
+    _render(_userId, error: _ref.read(syncStatusProvider).error);
+  }
 
   @override
   Future<void> addAccount(String name, String type, double balance) =>
@@ -676,6 +862,122 @@ class SharedHouseholdActions implements HouseholdActions {
       throw const CashActionException('Invita a la persona a tu hogar.');
 
   @override
-  Future<void> removeLocalMember(HouseholdMember member) =>
-      throw const CashActionException('No se puede quitar a esta persona.');
+  Future<void> removeMember(HouseholdMember member) =>
+      _change(() => _api.delete('/api/family/members/${member.id}'));
+
+  @override
+  Future<String> newRecoveryCode(String password) async =>
+      (await _api.post('/api/account/recovery-code',
+          {'password': password}))['recoveryCode'];
+
+  @override
+  Future<String> recoveryCodeFor(HouseholdMember member) async =>
+      (await _api.post('/api/family/members/${member.id}/recovery-code',
+          {}))['recoveryCode'];
+
+  void _requireNothingPending() {
+    if (PendingQueue.load(_userId).any((p) => !p.isSent)) {
+      throw const CashActionException(
+          'Tienes movimientos por enviar a este hogar. Espera a que se envíen o elimínalos.');
+    }
+  }
+
+  @override
+  Future<void> leaveHousehold() async {
+    _requireNothingPending();
+    await _useSession(await _api.delete('/api/family/members/$_userId'));
+  }
+
+  @override
+  Future<void> joinHousehold(String invitationToken) async {
+    _requireNothingPending();
+    await _useSession(await _api
+        .post('/api/family/join', {'invitationToken': invitationToken}));
+  }
+
+  @override
+  Future<void> importFromDevice(RegisteredUser user, String password) async {
+    if (!await PasswordHasher.verify(password, user.passwordHash)) {
+      throw const CashActionException('La contraseña no es correcta.');
+    }
+    await _change(() => _api.post('/api/import', deviceData(user.email)));
+  }
+
+  @override
+  Future<void> signOut() => _expireSession();
+}
+
+/// Lo que una persona guardó en este dispositivo, como lo recibe el servidor.
+Map<String, dynamic> deviceData(String email) {
+  String utc(DateTime date) => date.toUtc().toIso8601String();
+  DateTime deadline(String text) {
+    final day = DateFormat('dd/MM/yyyy').tryParse(text);
+    // Versiones anteriores aceptaban cualquier texto como fecha.
+    if (day == null) return DateTime.now().add(const Duration(days: 365));
+    return DateTime.utc(day.year, day.month, day.day, 12);
+  }
+
+  return {
+    'accounts': [
+      for (final a in CashStorageEngine.getAccounts(email))
+        {'name': a.name, 'type': a.type, 'balance': a.balance}
+    ],
+    'categories': [
+      for (final c in CashStorageEngine.getCategories(email))
+        {
+          'name': c.name,
+          'type': c.type,
+          'monthlyBudget': c.monthlyBudget,
+          'bucket503020': c.bucket503020,
+        }
+    ],
+    'movements': [
+      for (final t in CashStorageEngine.getTransactions(email))
+        {
+          'description': t.description,
+          'amount': t.amount,
+          'type': t.type,
+          'category': t.categoryName,
+          'account': t.accountName,
+          'destinationAccount': t.destinationAccountName,
+          'memberName': t.memberName,
+          'date': utc(t.date),
+          'billId': t.billId,
+          'installmentId': t.installmentId,
+        }
+    ],
+    'bills': [
+      for (final b in CashStorageEngine.getBills(email))
+        {
+          'id': b.id,
+          'name': b.title,
+          'category': b.category,
+          'amount': b.amount,
+          'dueDay': b.dueDay,
+        }
+    ],
+    'installments': [
+      for (final i in CashStorageEngine.getInstallments(email))
+        {
+          'id': i.id,
+          'cardName': i.cardName,
+          'description': i.description,
+          'totalAmount': i.totalAmount,
+          'totalInstallments': i.totalMonths,
+          'paidInstallments': i.paidMonths,
+          'paidAmount': i.paidAmount,
+          'cutOffDay': i.cutOffDay,
+          'dueDay': i.paymentDueDay,
+        }
+    ],
+    'goals': [
+      for (final g in CashStorageEngine.getGoals(email))
+        {
+          'title': g.title,
+          'targetAmount': g.targetAmount,
+          'currentAmount': g.currentAmount,
+          'targetDate': utc(deadline(g.deadline)),
+        }
+    ],
+  };
 }

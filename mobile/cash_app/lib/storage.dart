@@ -146,8 +146,33 @@ class CashStorageEngine {
   static Future<void> saveMembers(String email, List<HouseholdMember> list) async =>
       globalPrefs.setString(_userKey(email, 'members'), jsonEncode(list.map((e) => e.toJson()).toList()));
 
+  /// Si la persona anotó algo en este dispositivo, más allá de lo que trae una cuenta nueva.
+  static bool hasData(String email) =>
+      getTransactions(email).isNotEmpty ||
+      getBills(email).isNotEmpty ||
+      getInstallments(email).isNotEmpty ||
+      getGoals(email).isNotEmpty ||
+      getAccounts(email).any((a) => a.balance != 0);
 
+  static Future<void> replaceUser(RegisteredUser user) => saveRegisteredUsers([
+        for (final u in getRegisteredUsers()) u.id == user.id ? user : u
+      ]);
+}
 
+/// Un código como ABCD-EFGH-JKMN-PQRS para cambiar una contraseña olvidada.
+class RecoveryCode {
+  // Sin caracteres que se confunden entre sí, porque se copia a mano.
+  static const _alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+  static String create() {
+    final random = Random.secure();
+    String group() => List.generate(
+        4, (_) => _alphabet[random.nextInt(_alphabet.length)]).join();
+    return List.generate(4, (_) => group()).join('-');
+  }
+
+  static String normalize(String code) =>
+      code.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
 }
 
 class PasswordHasher {
