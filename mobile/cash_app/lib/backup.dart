@@ -115,10 +115,14 @@ class Backup {
       }
       _readAll(user.email);
     } catch (_) {
+      // Primero se libera el espacio, para que lo anterior vuelva a caber.
+      for (final part in _parts) {
+        await globalPrefs.remove(_key(user.email, part));
+      }
       for (final MapEntry(:key, :value) in before.entries) {
-        await (value == null
-            ? globalPrefs.remove(_key(user.email, key))
-            : globalPrefs.setString(_key(user.email, key), value));
+        if (value != null) {
+          await globalPrefs.setString(_key(user.email, key), value);
+        }
       }
       throw const CashActionException(
           'No se pudo restaurar la copia. Tus datos siguen como estaban.');
