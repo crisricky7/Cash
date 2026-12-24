@@ -76,7 +76,7 @@ class BlockActivity : Activity() {
         }
         setContentView(ScrollView(this).apply {
             isFillViewport = true
-            setBackgroundColor(Color.rgb(13, 78, 78))
+            setBackgroundColor(Color.rgb(63, 53, 128))
             addView(content)
         })
         explain(intent)

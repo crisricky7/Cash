@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- White and oak for adults, and brighter pastels for a child's screen, both in light and dark mode. Every color is in `lib/theme.dart`.
 - Chores that earn screen time: children, approvals, a balance of minutes, a timer, and a limited session for a child's own device.
 - An Android lock that closes other apps while a child is not using minutes. `android_lock/` is added to the generated Android project.
 - Movements, categories, budgets, bills and goals can be edited. A movement can have a past date.
