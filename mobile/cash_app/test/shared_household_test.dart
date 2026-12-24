@@ -372,7 +372,12 @@ void main() {
         .importMovements('Banco', [_expense(1, category), _expense(1.5, category)], 500);
     expect(notice, allOf(contains('Faltan 2'), contains('saldo no se cambió')));
     final waiting = person.balance('Banco');
+    // The server may already have one that still waits here. It counts once.
+    person.api.network = _Network.losesAnswers;
+    await person.actions.refresh();
     person.api.network = _Network.on;
+    final known = await person.actions.movementsBetween(DateTime.now(), DateTime.now());
+    expect(known.map((t) => t.id).toSet().length, known.length);
     await person.refresh();
     expect(person.read(syncStatusProvider).pending, 0);
     expect(person.balance('Banco'), waiting);

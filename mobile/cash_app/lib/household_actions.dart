@@ -882,12 +882,13 @@ class SharedHouseholdActions implements HouseholdActions {
     ];
     final answers = await Future.wait(months.map((m) =>
         _api.get('/api/transactions?year=${m.year}&month=${m.month}')));
-    return [
+    // Uno sin enviar puede estar ya en el servidor, si solo se perdió la respuesta.
+    return {
+      for (final t in _ref.read(transactionsListProvider))
+        if (t.isPending) t.id: t,
       for (final answer in answers)
-        for (final t in answer) _movement(t),
-      // Lo que el servidor aún no tiene.
-      ..._ref.read(transactionsListProvider).where((t) => t.isPending)
-    ];
+        for (final t in answer) t['id'] as String: _movement(t),
+    }.values.toList();
   }
 
   @override
