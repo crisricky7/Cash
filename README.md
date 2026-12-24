@@ -45,6 +45,7 @@ These features work in both modes:
 - Marking a bill as paid with a movement that is already recorded, without a second expense
 - A shopping list for the household. What was bought becomes one expense, and items can be checked without a connection.
 - Bills that repeat every 1, 2, 3, 6 or 12 months, with how much to set aside each month
+- Money lent to or borrowed from other people, with partial payments. It is part of the net worth, but not an expense, an income or money to spend.
 - A backup file of the data kept on a device, to restore it there or on another one
 - Correcting movements, categories, bills and goals after saving them
 - Small-expense ("gastos hormiga") detection
@@ -259,6 +260,7 @@ Cash/
 │   │   ├── api_client.dart    # HTTP client and build configuration
 │   │   ├── offline.dart       # Last known data and movements waiting to be sent
 │   │   ├── account_dialogs.dart  # Recovery codes, members and data import
+│   │   ├── loans.dart         # Money lent and borrowed
 │   │   ├── backup.dart        # Backup file of the data on a device
 │   │   ├── money.dart         # Amounts, movements, CSV, free text and SRI invoices
 │   │   ├── planning.dart      # Months, due payments, budgets and who owes whom

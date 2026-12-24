@@ -1,0 +1,438 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import 'account_dialogs.dart';
+import 'household_actions.dart';
+import 'main.dart' show showAdaptiveSheetOrDialog;
+import 'models.dart';
+import 'money.dart';
+import 'providers.dart';
+import 'theme.dart';
+
+// ============================================================================
+// PRÉSTAMOS Y DEUDAS CON OTRAS PERSONAS
+// ============================================================================
+final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
+
+double _cents(double value) => (value * 100).round() / 100;
+
+/// Como "Te deben $50.00 • Debes $20.00".
+String loanSummary(List<AccountModel> loans) {
+  final owedToUs =
+      loans.where((l) => l.balance > 0).fold(0.0, (s, l) => s + l.balance);
+  final weOwe =
+      loans.where((l) => l.balance < 0).fold(0.0, (s, l) => s - l.balance);
+  return [
+    if (owedToUs > 0) 'Te deben ${_currency.format(owedToUs)}',
+    if (weOwe > 0) 'Debes ${_currency.format(weOwe)}',
+  ].join(' • ');
+}
+
+/// Anota que el hogar prestó [amount] a [person], o que lo recibió si [isDebt].
+/// [account] es la cuenta de donde salió o a donde entró el dinero. Es null si el préstamo ya existía.
+Future<void> recordLoan(HouseholdActions actions, List<AccountModel> loans,
+    TxItem Function(String from, String to, String description, double amount) transfer,
+    {required String person,
+    required bool isDebt,
+    required double amount,
+    String? account}) async {
+  final existing = loans
+      .where((l) => l.name.toLowerCase() == person.toLowerCase())
+      .firstOrNull;
+  if (account == null) {
+    final change = isDebt ? -amount : amount;
+    return existing == null
+        ? actions.addAccount(person, AccountModel.loanType, change)
+        : actions.updateAccount(existing, existing.name, existing.type,
+            _cents(existing.balance + change));
+  }
+  // Si el segundo paso falla, queda sin saldo y el siguiente intento lo usa.
+  if (existing == null) {
+    await actions.addAccount(person, AccountModel.loanType, 0);
+  }
+  final name = existing?.name ?? person;
+  await actions.addMovement(isDebt
+      ? transfer(name, account, 'Préstamo de $name', amount)
+      : transfer(account, name, 'Préstamo a $name', amount));
+}
+
+TxItem Function(String, String, String, double) _transferBy(
+        RegisteredUser user) =>
+    (from, to, description, amount) => TxItem(
+        id: newLocalId(),
+        description: description,
+        amount: amount,
+        type: 3,
+        categoryName: 'Transferencia',
+        accountName: from,
+        destinationAccountName: to,
+        memberName: user.fullName,
+        date: DateTime.now());
+
+class LoansSection extends ConsumerWidget {
+  const LoansSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final loans = ref.watch(loansProvider);
+    final open = loans.where((l) => l.balance != 0).toList();
+    final settled = loans.where((l) => l.balance == 0).toList();
+    final small =
+        TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Text('2. Préstamos y Deudas',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            FilledButton.tonalIcon(
+              onPressed: () => showAdaptiveSheetOrDialog(
+                  context: context, child: const _LoanForm()),
+              icon: const Icon(Icons.handshake_outlined, size: 18),
+              label: const Text('+ Préstamo o Deuda'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (open.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                  'Anota aquí el dinero que prestas o que te prestan. No cuenta como gasto ni como ingreso.',
+                  style: small),
+            ),
+          ),
+        for (final loan in open)
+          Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              leading: Icon(
+                  loan.balance > 0 ? Icons.call_received : Icons.call_made,
+                  color: loan.balance > 0
+                      ? context.cashColors.income
+                      : context.cashColors.expense),
+              title: Text(loan.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(loan.balance > 0
+                  ? 'Te debe ${_currency.format(loan.balance)}'
+                  : 'Le debes ${_currency.format(-loan.balance)}'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton.tonal(
+                    onPressed: () => showAdaptiveSheetOrDialog(
+                        context: context, child: _RepaymentForm(loan)),
+                    child: Text(loan.balance > 0 ? 'Me pagó' : 'Pagar'),
+                  ),
+                  PopupMenuButton<VoidCallback>(
+                    tooltip: 'Opciones de ${loan.name}',
+                    onSelected: (action) => action(),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                          value: () => showAdaptiveSheetOrDialog(
+                              context: context, child: _LoanEditForm(loan)),
+                          child: const Text('Corregir')),
+                      PopupMenuItem(
+                          value: () => _settle(context, ref, loan),
+                          child: const Text('Dar por saldado')),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (settled.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+            child: Text('Saldados: ${settled.map((l) => l.name).join(', ')}',
+                style: small),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _settle(
+      BuildContext context, WidgetRef ref, AccountModel loan) async {
+    final sure = await confirmAction(context,
+        title: 'Dar por saldado',
+        message:
+            'Lo que falta (${_currency.format(loan.balance.abs())}) queda en cero, sin cambiar tus cuentas. Si hubo un pago, anótalo con "${loan.balance > 0 ? 'Me pagó' : 'Pagar'}".',
+        action: 'Dar por saldado');
+    if (!sure || !context.mounted) return;
+    await runAction(
+        context,
+        () => ref
+            .read(householdActionsProvider)
+            .updateAccount(loan, loan.name, loan.type, 0));
+  }
+}
+
+/// La cuenta donde entra o sale el dinero. Null deja las cuentas como están, si [optional].
+class _AccountField extends ConsumerWidget {
+  final String label;
+  final String? value;
+  final bool optional;
+  final ValueChanged<String?> onChanged;
+  const _AccountField(
+      {required this.label,
+      required this.value,
+      required this.onChanged,
+      this.optional = false});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      DropdownButtonFormField<String?>(
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label),
+        items: [
+          if (optional)
+            const DropdownMenuItem(
+                value: null,
+                child: Text('Ya existía, no cambiar mis cuentas',
+                    overflow: TextOverflow.ellipsis)),
+          for (final a in ref.watch(moneyAccountsProvider))
+            DropdownMenuItem(
+                value: a.name,
+                child: Text('${a.name} (${_currency.format(a.balance)})',
+                    overflow: TextOverflow.ellipsis)),
+        ],
+        onChanged: onChanged,
+      );
+}
+
+const _amountDecoration = InputDecoration(
+    labelText: 'Monto (USD)', prefixIcon: Icon(Icons.attach_money));
+
+/// Muestra [error] si no es null.
+class _FormError extends StatelessWidget {
+  final String? error;
+  const _FormError(this.error);
+  @override
+  Widget build(BuildContext context) => error == null
+      ? const SizedBox(height: 22)
+      : Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text(error!, style: TextStyle(color: context.scheme.error)));
+}
+
+class _LoanForm extends ConsumerStatefulWidget {
+  const _LoanForm();
+  @override
+  ConsumerState<_LoanForm> createState() => _LoanFormState();
+}
+
+class _LoanFormState extends ConsumerState<_LoanForm> {
+  final _personCtrl = TextEditingController();
+  final _amountCtrl = TextEditingController();
+  bool _isDebt = false;
+  String? _account;
+  String? _error;
+
+  @override
+  void dispose() {
+    _personCtrl.dispose();
+    _amountCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final person = _personCtrl.text.trim();
+    final amount = parseAmount(_amountCtrl.text) ?? 0;
+    final user = ref.read(authSessionProvider);
+    if (person.isEmpty || amount <= 0 || user == null) {
+      setState(() => _error = 'Escribe el nombre de la persona y el monto.');
+      return;
+    }
+    final saved = await runAction(
+        context,
+        () => recordLoan(ref.read(householdActionsProvider),
+            ref.read(loansProvider), _transferBy(user),
+            person: person, isDebt: _isDebt, amount: amount, account: _account));
+    if (saved && mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Nuevo préstamo o deuda',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Me deben')),
+              ButtonSegment(value: true, label: Text('Debo')),
+            ],
+            selected: {_isDebt},
+            onSelectionChanged: (v) => setState(() => _isDebt = v.first),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+              controller: _personCtrl,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                  labelText: _isDebt ? '¿A quién le debes?' : '¿Quién te debe?')),
+          const SizedBox(height: 12),
+          TextField(
+              controller: _amountCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: _amountDecoration),
+          const SizedBox(height: 12),
+          _AccountField(
+              label: _isDebt ? 'El dinero entró en' : 'El dinero salió de',
+              value: _account,
+              optional: true,
+              onChanged: (v) => _account = v),
+          _FormError(_error),
+          SaveButton(onPressed: _save, label: 'Guardar'),
+        ],
+      );
+}
+
+class _RepaymentForm extends ConsumerStatefulWidget {
+  final AccountModel loan;
+  const _RepaymentForm(this.loan);
+  @override
+  ConsumerState<_RepaymentForm> createState() => _RepaymentFormState();
+}
+
+class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
+  late final _isDebt = widget.loan.balance < 0;
+  late final _left = widget.loan.balance.abs();
+  late final _amountCtrl = TextEditingController(text: _left.toStringAsFixed(2));
+  late String? _account = ref.read(moneyAccountsProvider).firstOrNull?.name;
+  String? _error;
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final amount = parseAmount(_amountCtrl.text) ?? 0;
+    final user = ref.read(authSessionProvider);
+    final account = _account;
+    if (user == null || account == null) return;
+    if (amount <= 0 || amount > _left) {
+      setState(() => _error =
+          'Escribe un monto de hasta ${_currency.format(_left)}. Un interés se anota aparte, como ${_isDebt ? 'gasto' : 'ingreso'}.');
+      return;
+    }
+    final name = widget.loan.name;
+    final transfer = _transferBy(user);
+    final saved = await runAction(
+        context,
+        () => ref.read(householdActionsProvider).addMovement(_isDebt
+            ? transfer(account, name, 'Abono a $name', amount)
+            : transfer(name, account, 'Abono de $name', amount)));
+    if (saved && mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+              _isDebt
+                  ? 'Pagar a ${widget.loan.name}'
+                  : '${widget.loan.name} me pagó',
+              style:
+                  const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
+          TextField(
+              controller: _amountCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: _amountDecoration),
+          const SizedBox(height: 12),
+          _AccountField(
+              label: _isDebt ? 'Pagar desde' : 'Recibir en',
+              value: _account,
+              onChanged: (v) => _account = v),
+          _FormError(_error),
+          SaveButton(onPressed: _save, label: 'Registrar abono'),
+        ],
+      );
+}
+
+class _LoanEditForm extends ConsumerStatefulWidget {
+  final AccountModel loan;
+  const _LoanEditForm(this.loan);
+  @override
+  ConsumerState<_LoanEditForm> createState() => _LoanEditFormState();
+}
+
+class _LoanEditFormState extends ConsumerState<_LoanEditForm> {
+  late final _nameCtrl = TextEditingController(text: widget.loan.name);
+  late final _amountCtrl =
+      TextEditingController(text: widget.loan.balance.abs().toStringAsFixed(2));
+  String? _error;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _amountCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final loan = widget.loan;
+    final name = _nameCtrl.text.trim();
+    final amount = parseAmount(_amountCtrl.text) ?? 0;
+    if (name.isEmpty || amount <= 0) {
+      setState(() => _error = 'Escribe el nombre de la persona y el monto.');
+      return;
+    }
+    final saved = await runAction(
+        context,
+        () => ref.read(householdActionsProvider).updateAccount(
+            loan,
+            name,
+            loan.type,
+            // Sin cambios no se envía, para no deshacer un abono que otra persona acaba de anotar.
+            amount == loan.balance.abs()
+                ? null
+                : loan.balance < 0
+                    ? -amount
+                    : amount));
+    if (saved && mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Corregir préstamo',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
+          TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(labelText: 'Persona')),
+          const SizedBox(height: 12),
+          TextField(
+              controller: _amountCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                  labelText: 'Cuánto falta (USD)',
+                  helperText: 'No cambia tus cuentas.',
+                  prefixIcon: Icon(Icons.attach_money))),
+          _FormError(_error),
+          SaveButton(onPressed: _save, label: 'Guardar'),
+        ],
+      );
+}

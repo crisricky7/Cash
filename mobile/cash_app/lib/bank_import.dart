@@ -182,7 +182,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
 
   @override
   Widget build(BuildContext context) {
-    final accounts = ref.watch(accountsProvider);
+    final accounts = ref.watch(moneyAccountsProvider);
     _account ??= (accounts.where((a) => a.type == 'Banco').firstOrNull ??
             accounts.firstOrNull)
         ?.name;

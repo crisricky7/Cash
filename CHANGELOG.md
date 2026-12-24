@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- Loans and debts with other people. A loan is an account of type `Préstamo` with that person's name.
 - Bills and incomes that repeat every 2, 3, 6 or 12 months.
 - A backup file of the data kept on a device, without the password.
 - A shopping list for the household. What was bought becomes one expense.

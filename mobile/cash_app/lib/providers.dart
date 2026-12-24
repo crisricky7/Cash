@@ -24,6 +24,13 @@ final accountsProvider = StateProvider<List<AccountModel>>((ref) {
   return CashStorageEngine.getAccounts(user.email);
 });
 
+/// Donde hay dinero para gastar, sin los préstamos.
+final moneyAccountsProvider = Provider<List<AccountModel>>(
+    (ref) => ref.watch(accountsProvider).where((a) => !a.isLoan).toList());
+
+final loansProvider = Provider<List<AccountModel>>(
+    (ref) => ref.watch(accountsProvider).where((a) => a.isLoan).toList());
+
 final categoriesProvider = StateProvider<List<CategoryModel>>((ref) {
   final user = ref.watch(authSessionProvider);
   if (user == null || AppConfig.isShared) return [];
