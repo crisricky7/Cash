@@ -56,7 +56,7 @@ void main() {
     await Future<void>.delayed(const Duration(seconds: 45));
     isRunning = true;
     say('remote-start');
-    await Future<void>.delayed(const Duration(seconds: 30));
+    await Future<void>.delayed(const Duration(seconds: 50));
     await server.close();
 
     await DeviceLock.turnOff();

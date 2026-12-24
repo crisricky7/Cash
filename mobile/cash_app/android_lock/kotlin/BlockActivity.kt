@@ -90,11 +90,13 @@ class BlockActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        isVisible = true
         store.prefs.registerOnSharedPreferenceChangeListener(onStoreChange)
         closeIfOpen()
     }
 
     override fun onStop() {
+        isVisible = false
         store.prefs.unregisterOnSharedPreferenceChangeListener(onStoreChange)
         super.onStop()
     }
@@ -134,5 +136,8 @@ class BlockActivity : Activity() {
 
     companion object {
         const val IS_SETTINGS = "is_settings"
+
+        var isVisible = false
+            private set
     }
 }

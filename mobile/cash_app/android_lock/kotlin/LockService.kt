@@ -20,8 +20,8 @@ class LockService : AccessibilityService() {
     private var openApp: String? = null
     private val network = Executors.newSingleThreadExecutor()
     private val askServer = Runnable {
-        // While no minutes are being used, it only asks when the screen turns on or a blocked app is opened.
-        if (store.endsAt > System.currentTimeMillis()) askServerNow()
+        // With no minutes in use, it only asks while the lock is on the screen, not all day.
+        if (store.endsAt > System.currentTimeMillis() || BlockActivity.isVisible) askServerNow()
     }
     private var isAsking = false
 
