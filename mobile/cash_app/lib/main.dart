@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_dialogs.dart';
 import 'api_client.dart';
+import 'chores.dart';
+import 'chores_view.dart';
 import 'household_actions.dart';
 import 'household_cards.dart';
 import 'models.dart';
@@ -172,6 +174,7 @@ class CashApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authSessionProvider);
+    final childDevice = ref.watch(childDeviceProvider);
     final isDark = ref.watch(isDarkModeProvider);
     final isFamily = ref.watch(isFamilyModeProvider);
 
@@ -210,7 +213,7 @@ class CashApp extends ConsumerWidget {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
-      home: session == null ? const RealAuthScreen() : const HouseholdSync(child: CompleteHomeShell()),
+      home: childDevice != null ? ChildHome(device: childDevice) : session == null ? const RealAuthScreen() : const HouseholdSync(child: CompleteHomeShell()),
     );
   }
 }
@@ -572,6 +575,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                       ),
                     ),
                   ),
+                  if (AppConfig.isShared) const LinkChildDeviceButton(),
                 ],
               ),
             ),
@@ -583,7 +587,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
 }
 
 // ============================================================================
-// SHELL PRINCIPAL DE 4 PESTAÑAS
+// SHELL PRINCIPAL DE 5 PESTAÑAS
 // ============================================================================
 /// Trae los cambios de las demás personas al abrir la app, al volver a ella y cada minuto.
 class HouseholdSync extends ConsumerStatefulWidget {
@@ -670,7 +674,9 @@ class CompleteHomeShell extends ConsumerWidget {
       const WalletsAndCatalogsView(),
       const CopilotCardsAndGoalsView(),
       const FamilyView(),
+      const ChoresView(),
     ];
+    final waiting = ref.watch(childrenProvider).fold(0, (s, c) => s + c.requests.length);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -749,26 +755,30 @@ class CompleteHomeShell extends ConsumerWidget {
                   selectedIndex: navIdx,
                   onDestinationSelected: (i) =>
                       ref.read(navIndexProvider.notifier).state = i,
-                  destinations: const [
-                    NavigationRailDestination(
+                  destinations: [
+                    const NavigationRailDestination(
                       icon: Icon(Icons.wb_sunny_outlined),
                       selectedIcon: Icon(Icons.wb_sunny),
                       label: Text('Hoy & Facturas XML'),
                     ),
-                    NavigationRailDestination(
+                    const NavigationRailDestination(
                       icon: Icon(Icons.account_balance_wallet_outlined),
                       selectedIcon: Icon(Icons.account_balance_wallet),
                       label: Text('Billeteras & Rubros'),
                     ),
-                    NavigationRailDestination(
+                    const NavigationRailDestination(
                       icon: Icon(Icons.insights_outlined),
                       selectedIcon: Icon(Icons.insights),
                       label: Text('Diferidos, Metas & 50/30/20'),
                     ),
-                    NavigationRailDestination(
+                    const NavigationRailDestination(
                       icon: Icon(Icons.group_add_outlined),
                       selectedIcon: Icon(Icons.group_add),
                       label: Text('Familia'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Badge.count(count: waiting, isLabelVisible: waiting > 0, child: const Icon(Icons.task_alt)),
+                      label: const Text('Tareas'),
                     ),
                   ],
                 ),
@@ -814,20 +824,23 @@ class CompleteHomeShell extends ConsumerWidget {
                   selectedIndex: navIdx,
                   onDestinationSelected: (i) =>
                       ref.read(navIndexProvider.notifier).state = i,
-                  destinations: const [
-                    NavigationDestination(
+                  destinations: [
+                    const NavigationDestination(
                         icon: Icon(Icons.wb_sunny_outlined), label: 'Hoy'),
-                    NavigationDestination(
+                    const NavigationDestination(
                         icon: Icon(Icons.account_balance_wallet_outlined),
                         label: 'Billeteras'),
-                    NavigationDestination(
+                    const NavigationDestination(
                         icon: Icon(Icons.insights_outlined), label: 'Copiloto'),
-                    NavigationDestination(
+                    const NavigationDestination(
                         icon: Icon(Icons.group_add_outlined),
                         label: 'Familia'),
+                    NavigationDestination(
+                        icon: Badge.count(count: waiting, isLabelVisible: waiting > 0, child: const Icon(Icons.task_alt)),
+                        label: 'Tareas'),
                   ],
                 ),
-          floatingActionButton: AppConfig.isShared && !sync.loadedOnce
+          floatingActionButton: (AppConfig.isShared && !sync.loadedOnce) || pages[navIdx] is ChoresView
               ? null
               : FloatingActionButton.extended(
             onPressed: () => _openManualForm(context),

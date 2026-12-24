@@ -6,6 +6,8 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- Chores that earn screen time: children, approvals, a balance of minutes, a timer, and a limited session for a child's own device.
+- An Android lock that closes other apps while a child is not using minutes. `android_lock/` is added to the generated Android project.
 - Movements, categories, budgets, bills and goals can be edited. A movement can have a past date.
 - The last 12 months, with income, expenses and categories compared with the month before.
 - "Hoy" lists payments due within a week and budgets almost used or exceeded.

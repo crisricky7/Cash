@@ -18,4 +18,5 @@ if ! adb shell pidof "$package"; then
 fi
 adb uninstall "$package"
 
-flutter test integration_test --dart-define=CASH_API_URL=http://10.0.2.2:8080
+tool/test_lock.sh
+flutter test integration_test/app_test.dart --dart-define=CASH_API_URL=http://10.0.2.2:8080
