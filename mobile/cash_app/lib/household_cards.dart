@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'money.dart';
 import 'planning.dart';
 import 'providers.dart';
+import 'theme.dart';
 
 final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
@@ -86,7 +87,7 @@ class AlertsCard extends ConsumerWidget {
                     later == 1
                         ? 'Queda 1 pago más este mes.'
                         : 'Quedan $later pagos más este mes.',
-                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
               ),
             for (final b in budgets)
               ListTile(
@@ -134,9 +135,9 @@ class SplitCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
-                Icon(Icons.balance, color: Colors.teal),
+                Icon(Icons.balance, color: context.scheme.primary),
                 SizedBox(width: 10),
                 Text('Para quedar a mano este mes',
                     style:
@@ -158,7 +159,7 @@ class SplitCard extends ConsumerWidget {
             const SizedBox(height: 6),
             Text(
               'Gastos del mes: ${_currency.format(total)}. A cada persona le tocan ${_currency.format(total / spent.length)}, si cada una pagó con su propio dinero.',
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
+              style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
             ),
           ],
         ),

@@ -20,6 +20,7 @@ import 'month_report.dart';
 import 'planning.dart';
 import 'providers.dart';
 import 'storage.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,7 +76,7 @@ Future<void> showAdaptiveSheetOrDialog({
                     height: 5,
                     margin: const EdgeInsets.only(bottom: 16),
                     decoration: BoxDecoration(
-                      color: Colors.grey.withOpacity(0.4),
+                      color: ctx.scheme.outlineVariant,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -178,10 +179,7 @@ class CashApp extends ConsumerWidget {
     final session = ref.watch(authSessionProvider);
     final childDevice = ref.watch(childDeviceProvider);
     final isDark = ref.watch(isDarkModeProvider);
-    final isFamily = ref.watch(isFamilyModeProvider);
-
-    final seedColor = isFamily ? const Color(0xFF0D6E6E) : const Color(0xFF0369A1);
-    final lightBg = isFamily ? const Color(0xFFF3F7F5) : const Color(0xFFF1F5F9);
+    final theme = childDevice != null ? kidsTheme : adultTheme;
 
     return MaterialApp(
       title: 'Cash · Control de Gastos Personal y Familiar',
@@ -190,31 +188,8 @@ class CashApp extends ConsumerWidget {
       supportedLocales: const [Locale('es')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seedColor,
-          brightness: Brightness.light,
-        ),
-        scaffoldBackgroundColor: lightBg,
-        useMaterial3: true,
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seedColor,
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-        inputDecorationTheme: InputDecorationTheme(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      ),
+      theme: theme(Brightness.light),
+      darkTheme: theme(Brightness.dark),
       home: childDevice != null ? ChildHome(device: childDevice) : session == null ? const RealAuthScreen() : const HouseholdSync(child: CompleteHomeShell()),
     );
   }
@@ -408,10 +383,10 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                   const SizedBox(height: 12),
                   const Text('Cash',
                       style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
-                  const Text(
+                  Text(
                     'Control financiero personal y familiar',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.grey, fontSize: 13),
+                    style: TextStyle(color: context.scheme.onSurfaceVariant, fontSize: 13),
                   ),
                   const SizedBox(height: 20),
 
@@ -534,13 +509,13 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: Colors.red.withOpacity(0.1),
+                                color: context.scheme.errorContainer,
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 _errorMsg!,
-                                style: const TextStyle(
-                                    color: Colors.red,
+                                style: TextStyle(
+                                    color: context.scheme.onErrorContainer,
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold),
                               ),
@@ -704,7 +679,7 @@ class CompleteHomeShell extends ConsumerWidget {
                               : '${session?.fullName} • Modo Personal',
                           overflow: TextOverflow.ellipsis,
                           style:
-                              const TextStyle(fontSize: 11, color: Colors.grey),
+                              TextStyle(fontSize: 11, color: context.scheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -907,9 +882,9 @@ class _RealInvoiceScannerModalState
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Row(
+        Row(
           children: [
-            Icon(Icons.receipt_long, color: Colors.teal),
+            Icon(Icons.receipt_long, color: context.scheme.primary),
             SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -920,7 +895,7 @@ class _RealInvoiceScannerModalState
                           TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   Text(
                       'Pega el XML de tu factura electrónica o ingresa el comercio y total',
-                      style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
                 ],
               ),
             ),
@@ -992,7 +967,7 @@ class _RealInvoiceScannerModalState
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.teal.withOpacity(0.1),
+            color: context.scheme.secondaryContainer,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
@@ -1218,12 +1193,12 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                           children: [
                             Text('▲ Ingresos del mes: ${currency.format(income)}',
                                 style: TextStyle(
-                                    color: Colors.green.shade800,
+                                    color: context.cashColors.income,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12)),
                             Text('▼ Gastos del mes: ${currency.format(expense)}',
                                 style: TextStyle(
-                                    color: Colors.red.shade800,
+                                    color: context.cashColors.expense,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12)),
                           ],
@@ -1246,10 +1221,10 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                               style: TextStyle(
                                   fontSize: 11, fontWeight: FontWeight.bold)),
                           Text(currency.format(totalBalance),
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.teal)),
+                                  color: context.scheme.primary)),
                           Text('Tasa Ahorro: ${savingsRate.toStringAsFixed(0)}%',
                               style: const TextStyle(fontSize: 11)),
                         ],
@@ -1302,10 +1277,10 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Row(
+                    Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.bolt, color: Colors.teal, size: 18),
+                        Icon(Icons.bolt, color: context.scheme.primary, size: 18),
                         SizedBox(width: 6),
                         Text(
                           'Registro Rápido en 1 Línea',
@@ -1394,7 +1369,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
             const Text('Movimientos',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             Text('${filteredTx.length} registros',
-                style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
           ],
         ),
         const SizedBox(height: 8),
@@ -1442,16 +1417,16 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
               padding: const EdgeInsets.all(24),
               child: Column(
                 children: [
-                  const Icon(Icons.inbox_outlined,
-                      size: 40, color: Colors.grey),
+                  Icon(Icons.inbox_outlined,
+                      size: 40, color: context.scheme.onSurfaceVariant),
                   const SizedBox(height: 8),
                   const Text('Tu cuenta está limpia y lista para usar',
                       style: TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Registra tu saldo inicial en la pestaña "Billeteras" o anota tu primer ingreso/gasto con el botón "+ Registrar".',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                    style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -1461,8 +1436,8 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
           final isInc = t.type == 1;
           final isTransfer = t.type == 3;
           final fgColor = isTransfer
-              ? Colors.blue.shade700
-              : (isInc ? Colors.green.shade700 : Colors.red.shade700);
+              ? context.cashColors.transfer
+              : (isInc ? context.cashColors.income : context.cashColors.expense);
 
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
@@ -1512,8 +1487,8 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                   ),
                   IconButton(
                     tooltip: 'Eliminar movimiento y revertir saldo',
-                    icon: const Icon(Icons.delete_outline,
-                        size: 18, color: Colors.grey),
+                    icon: Icon(Icons.delete_outline,
+                        size: 18, color: context.scheme.onSurfaceVariant),
                     onPressed: () => _deleteTransactionAndRevertBalance(t),
                   ),
                 ],
@@ -1545,14 +1520,14 @@ class _BalancePill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: highlight
-            ? Colors.teal.shade800
+            ? context.scheme.primary
             : Theme.of(context).colorScheme.surface.withOpacity(0.85),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 18, color: highlight ? Colors.white : Colors.teal),
+          Icon(icon, size: 18, color: highlight ? context.scheme.onPrimary : context.scheme.primary),
           const SizedBox(width: 8),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1561,12 +1536,12 @@ class _BalancePill extends StatelessWidget {
                   style: TextStyle(
                       fontSize: 11,
                       color:
-                          highlight ? Colors.teal.shade100 : Colors.grey)),
+                          highlight ? context.scheme.onPrimary : context.scheme.onSurfaceVariant)),
               Text(amount,
                   style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
-                      color: highlight ? Colors.white : null)),
+                      color: highlight ? context.scheme.onPrimary : null)),
             ],
           ),
         ],
@@ -1654,8 +1629,8 @@ class WalletsAndCatalogsView extends ConsumerWidget {
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
               leading: CircleAvatar(
-                backgroundColor: isDigital ? Colors.teal : null,
-                foregroundColor: isDigital ? Colors.white : null,
+                backgroundColor: isDigital ? context.scheme.primary : null,
+                foregroundColor: isDigital ? context.scheme.onPrimary : null,
                 child: Icon(getAccountTypeIcon(a.type), size: 20),
               ),
               title: Text(a.name,
@@ -1667,13 +1642,13 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                 children: [
                   IconButton(
                     tooltip: 'Editar cuenta',
-                    icon: const Icon(Icons.edit_outlined, color: Colors.teal),
+                    icon: Icon(Icons.edit_outlined, color: context.scheme.primary),
                     onPressed: () => _openAccountForm(context,
                         defaultType: a.type, existing: a),
                   ),
                   IconButton(
                     tooltip: 'Eliminar cuenta',
-                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                    icon: Icon(Icons.delete_outline, color: context.scheme.error),
                     onPressed: accounts.length <= 1 || user == null
                         ? null
                         : () => runAction(context, () => ref.read(householdActionsProvider).deleteAccount(a)),
@@ -1725,12 +1700,12 @@ class WalletsAndCatalogsView extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         if (bills.isEmpty)
-          const Card(
+          Card(
             child: Padding(
               padding: EdgeInsets.all(16),
               child: Text(
                 'No tienes pagos fijos configurados. Agrega internet, luz, arriendo o colegiaturas con "+ Nuevo Pago Fijo", y tu sueldo con "+ Ingreso Fijo".',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
+                style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
               ),
             ),
           ),
@@ -1738,7 +1713,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
                 leading: Icon(b.isPaidIn(now) ? Icons.check_circle : Icons.schedule,
-                    color: b.isPaidIn(now) ? Colors.green : Colors.amber.shade800),
+                    color: b.isPaidIn(now) ? context.cashColors.done : context.cashColors.waiting),
                 title: Text(b.title,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text(
@@ -1814,7 +1789,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                     value: progress,
                     minHeight: 7,
                     borderRadius: BorderRadius.circular(4),
-                    color: progress > 0.85 ? Colors.red : null,
+                    color: progress > 0.85 ? context.scheme.error : null,
                   ),
                   const SizedBox(height: 4),
                   Text(c.bucket503020, style: const TextStyle(fontSize: 11)),
@@ -1853,9 +1828,9 @@ class WalletsAndCatalogsView extends ConsumerWidget {
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
                 leading: CircleAvatar(
-                  backgroundColor: Colors.green.shade100,
+                  backgroundColor: context.cashColors.income.withOpacity(0.12),
                   child: Icon(Icons.trending_up,
-                      color: Colors.green.shade800, size: 18),
+                      color: context.cashColors.income, size: 18),
                 ),
                 title: Text(c.name,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -2346,12 +2321,12 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           if (installments.isEmpty)
-            const Card(
+            Card(
               child: Padding(
                 padding: EdgeInsets.all(20),
                 child: Text(
                   'Aún no has registrado compras diferidas. Usa el botón "+ Nuevo Diferido" para llevar el control de tus cuotas y fechas de corte.',
-                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                  style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
                 ),
               ),
             ),
@@ -2375,8 +2350,8 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                                   fontWeight: FontWeight.bold, fontSize: 15)),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.delete_outline,
-                              size: 18, color: Colors.red),
+                          icon: Icon(Icons.delete_outline,
+                              size: 18, color: context.scheme.error),
                           onPressed: () => runAction(context, () => ref.read(householdActionsProvider).deleteInstallment(inst)),
                         ),
                       ],
@@ -2446,12 +2421,12 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           if (goals.isEmpty)
-            const Card(
+            Card(
               child: Padding(
                 padding: EdgeInsets.all(20),
                 child: Text(
                   'Crea tu primera meta de ahorro (ej. Fondo de Emergencia, Vacaciones, Vehículo) pulsando "+ Nueva Meta".',
-                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                  style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
                 ),
               ),
             ),
@@ -3118,11 +3093,11 @@ class _FamilyViewState
                   ),
                 ),
                 ] else
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(top: 8),
                     child: Text(
                         'Sirve para anotar quién hizo cada gasto en este dispositivo.',
-                        style: TextStyle(fontSize: 12, color: Colors.grey)),
+                        style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
                   ),
                 const SizedBox(height: 14),
                 SaveButton(
@@ -3155,9 +3130,9 @@ class _FamilyViewState
                           Text('✉️ ${inv.invitedName} (${inv.invitedEmail})',
                               style:
                                   const TextStyle(fontWeight: FontWeight.bold)),
-                          const Text('Todavía no se une',
+                          Text('Todavía no se une',
                               style:
-                                  TextStyle(fontSize: 12, color: Colors.grey)),
+                                  TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
                         ],
                       ),
                       Wrap(
