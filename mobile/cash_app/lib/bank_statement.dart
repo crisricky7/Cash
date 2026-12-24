@@ -287,17 +287,38 @@ Set<int> alreadyRecorded(
       else if (t.type == 3 && t.destinationAccountName == account)
         (t.date, cents(t.amount))
   ];
-  final found = <int>{};
+  final rowOf = <int, int>{}; // De cada movimiento anotado, la fila que explica
+  int distance(int row, int f) => free[f].$2 == cents(rows[row].amount)
+      ? days(free[f].$1, rows[row].date)
+      : 4;
   // Primero lo que coincide en el día, para que una fila cercana no le quite su movimiento.
-  for (var distance = 0; distance <= 3; distance++) {
-    for (final (i, row) in rows.indexed) {
-      if (found.contains(i)) continue;
-      final match = free.indexWhere(
-          (f) => f.$2 == cents(row.amount) && days(f.$1, row.date) == distance);
-      if (match < 0) continue;
-      free.removeAt(match);
-      found.add(i);
+  final found = <int>{};
+  for (var d = 0; d <= 3; d++) {
+    for (var row = 0; row < rows.length; row++) {
+      if (found.contains(row)) continue;
+      for (var f = 0; f < free.length; f++) {
+        if (rowOf.containsKey(f) || distance(row, f) != d) continue;
+        rowOf[f] = row;
+        found.add(row);
+        break;
+      }
     }
+  }
+  // Si a una fila no le quedó movimiento, otra puede cederle el suyo y tomar uno distinto.
+  bool take(int row, Set<int> seen) {
+    for (var f = 0; f < free.length; f++) {
+      if (distance(row, f) > 3 || !seen.add(f)) continue;
+      final other = rowOf[f];
+      if (other == null || take(other, seen)) {
+        rowOf[f] = row;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  for (var row = 0; row < rows.length; row++) {
+    if (!found.contains(row) && take(row, {})) found.add(row);
   }
   return found;
 }

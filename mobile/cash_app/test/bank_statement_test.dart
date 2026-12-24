@@ -105,6 +105,14 @@ Fecha;Concepto;Tipo;Monto;Saldo
         {1, 3});
   });
 
+  test('a row gives up its movement when it can take another one', () {
+    StatementRow row(int day) => StatementRow(DateTime(2026, 12, day, 12), 'x', -5);
+    expect(alreadyRecorded([row(10), row(14)], [tx(11, 5), tx(9, 5)], 'Banco'), {0, 1});
+    expect(alreadyRecorded([row(10), row(14)], [tx(11, 5)], 'Banco'), {0});
+    final many = [for (var i = 0; i < 500; i++) row(1 + i % 28)];
+    expect(alreadyRecorded(many, [for (var i = 0; i < 400; i++) tx(28 - i % 28, 5)], 'Banco').length, 400);
+  });
+
   test('the category comes from the last similar movement', () {
     final categories = [
       for (final (name, type) in [('Alimentación', 2), ('Transporte', 2), ('Sueldo', 1)])
