@@ -39,24 +39,22 @@ class BankStatement {
     var hasNegative = false;
     String cellOf(List<String> row, int? i) =>
         i == null || i >= row.length ? '' : row[i].trim();
-    // "Tipo" también puede decir "Transferencia", que no indica si entró o salió dinero.
-    final hasType = columns.type != null &&
-        table
-            .where((r) =>
-                _date(cellOf(r, columns.date), monthFirst: monthFirst) != null &&
-                (_number(cellOf(r, columns.amount)) ?? 0) != 0)
-            .every((r) =>
-                _Columns.direction(cellOf(r, columns.type)) != null);
+    var hasUnclear = false;
     for (final row in table) {
       String cell(int? i) => cellOf(row, i);
       if (cell(columns.date).isEmpty) continue; // Totales y notas al pie
       final date = _date(cell(columns.date), monthFirst: monthFirst);
-      final amount = columns.amountOf(cell, useType: hasType);
+      // "Tipo" también puede decir "Transferencia", que no indica si entró o salió dinero.
+      final direction = _Columns.direction(cell(columns.type));
+      final amount = columns.amountOf(cell, direction);
       if (date == null || amount == null || amount == 0) {
         skipped++;
         continue;
       }
-      hasNegative |= amount < 0;
+      if (columns.amount != null) {
+        hasNegative |= _number(cell(columns.amount))! < 0;
+        hasUnclear |= direction == null;
+      }
       final description = columns.descriptions
           .map(cell)
           .firstWhere((d) => d.isNotEmpty, orElse: () => 'Movimiento del banco')
@@ -67,7 +65,7 @@ class BankStatement {
     if (rows.isEmpty) {
       throw const FormatException('No encontré movimientos en el archivo.');
     }
-    if (!hasNegative && !hasType && columns.amount != null) {
+    if (hasUnclear && !hasNegative) {
       throw const FormatException(
           'El archivo no dice qué es gasto y qué es ingreso. Hace falta el signo menos, una columna "Tipo", o columnas de "Débito" y "Crédito".');
     }
@@ -261,16 +259,15 @@ class _Columns {
     return null;
   }
 
-  double? amountOf(String Function(int?) cell, {required bool useType}) {
+  /// El signo menos del banco manda. Sin él, decide [direction].
+  double? amountOf(String Function(int?) cell, int? direction) {
     if (amount == null) {
       final out = BankStatement._number(cell(debit))?.abs() ?? 0;
       final into = BankStatement._number(cell(credit))?.abs() ?? 0;
       return into - out;
     }
     final value = BankStatement._number(cell(amount));
-    if (value == null || !useType) return value;
-    final sign = direction(cell(type));
-    return sign == null ? null : value.abs() * sign;
+    return value == null || value < 0 ? value : value * (direction ?? 1);
   }
 }
 

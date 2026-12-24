@@ -913,6 +913,13 @@ class SharedHouseholdActions implements HouseholdActions {
           '${balance == null ? '' : ' El saldo no se cambió. Cuando se envíen, corrígelo en Billeteras.'}';
     }
     if (balance == null) return null;
+    // El saldo del banco ya puede incluir un movimiento anterior que sigue sin enviar.
+    if (PendingQueue.load(userId).any((p) =>
+        !p.isSent &&
+        (p.movement.accountName == account ||
+            p.movement.destinationAccountName == account))) {
+      return 'El saldo no se cambió, porque esta cuenta tiene movimientos sin enviar. Cuando se envíen, corrígelo en Billeteras.';
+    }
     final target =
         _ref.read(accountsProvider).firstWhere((a) => a.name == account);
     try {

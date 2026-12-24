@@ -53,6 +53,12 @@ Fecha;Concepto;Tipo;Monto;Saldo
     expect((statement.rows.single.amount, statement.skipped), (-10, 1));
   });
 
+  test('one unclear type does not turn the debits of other rows into income', () {
+    expect(read('Fecha;Tipo;Monto\n24/12/2026;D;10\n23/12/2026;Transferencia;-5').map((r) => r.$4), [-10, -5]);
+    expect(() => BankStatement.parse('Fecha;Tipo;Monto\n24/12/2026;D;10\n23/12/2026;Transferencia;5'),
+        throwsFormatException);
+  });
+
   test('the final balance needs rows in order', () {
     double? balance(List<int> days) => BankStatement.parse(
         'Fecha,Valor,Saldo\n${days.map((d) => '$d/12/2026,-1,$d').join('\n')}').balance;

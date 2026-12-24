@@ -28,6 +28,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
   final _balanceCtrl = TextEditingController();
   String? _account;
   String? _error;
+  bool _busy = false; // Mientras revisa o guarda, nada se puede cambiar
   BankStatement? _statement;
   Set<int> _recorded = {};
   Set<int> _chosen = {};
@@ -64,7 +65,17 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
     } on FormatException {
       text = latin1.decode(bytes);
     }
-    await _review(text);
+    await _whileBusy(() => _review(text));
+  }
+
+  Future<void> _whileBusy(Future<void> Function() action) async {
+    if (_busy || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _review(String text) async {
@@ -176,7 +187,14 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                 : 'Revisa antes de guardar',
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 14),
-        ...(_statement == null ? _start(accounts) : _preview(_statement!)),
+        AbsorbPointer(
+          absorbing: _busy,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children:
+                _statement == null ? _start(accounts) : _preview(_statement!),
+          ),
+        ),
         if (_error != null) ...[
           const SizedBox(height: 12),
           Text(_error!,
@@ -199,7 +217,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
             for (final a in accounts)
               DropdownMenuItem(value: a.name, child: Text(a.name))
           ],
-          onChanged: (v) => setState(() => _account = v),
+          onChanged: _busy ? null : (v) => setState(() => _account = v),
         ),
         const SizedBox(height: 14),
         SaveButton(onPressed: _openFile, label: 'Elegir archivo CSV'),
@@ -215,7 +233,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
         if (_textCtrl.text.trim().isNotEmpty) ...[
           const SizedBox(height: 14),
           SaveButton(
-              onPressed: () => _review(_textCtrl.text), label: 'Revisar'),
+              onPressed: () => _whileBusy(() => _review(_textCtrl.text)), label: 'Revisar'),
         ],
       ];
 
@@ -330,7 +348,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                     onPressed: null,
                     child: const Text('Guardar'))
                 : SaveButton(
-                    onPressed: _save,
+                    onPressed: () => _whileBusy(_save),
                     label: _chosen.isEmpty
                         ? 'Actualizar saldo'
                         : 'Guardar ${_chosen.length}'),

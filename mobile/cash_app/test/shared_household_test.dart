@@ -390,6 +390,10 @@ void main() {
     final refused = person
         .read(transactionsListProvider)
         .firstWhere((t) => t.sendError != null);
+    final beforeImport = person.balance('Banco');
+    expect(await person.actions.importMovements('Banco', [], 500),
+        contains('saldo no se cambió'));
+    expect(person.balance('Banco'), beforeImport);
     final fixed = TxItem(
         id: refused.id,
         description: 'Corregido',
