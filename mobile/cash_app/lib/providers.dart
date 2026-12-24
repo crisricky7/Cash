@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api_client.dart';
 import 'models.dart';
+import 'planning.dart';
 import 'storage.dart';
 
 // ============================================================================
@@ -55,6 +58,32 @@ final householdMembersProvider = StateProvider<List<HouseholdMember>>((ref) {
   final user = ref.watch(authSessionProvider);
   if (user == null || AppConfig.isShared) return [];
   return CashStorageEngine.getMembers(user.email);
+});
+
+// Los totales por mes que calculó el servidor. Sin servidor salen de los movimientos.
+final serverMonthsProvider = StateProvider<List<MonthSummary>>((ref) {
+  ref.watch(authSessionProvider);
+  return [];
+});
+
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// El día de hoy. Cambia solo a medianoche, para que una app abierta no se quede en el mes anterior.
+final todayProvider = Provider<DateTime>((ref) {
+  final now = ref.watch(clockProvider)();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  final timer = Timer(
+      midnight.difference(now) + const Duration(seconds: 1), ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return DateTime(now.year, now.month, now.day);
+});
+
+/// Los últimos meses, del más antiguo al actual, desde el primero con movimientos.
+final monthsProvider = Provider<List<MonthSummary>>((ref) {
+  final movements = ref.watch(transactionsListProvider);
+  final now = ref.watch(todayProvider);
+  if (!AppConfig.isShared) return summarizeMonths(movements, now, 12);
+  return mergeMonths(ref.watch(serverMonthsProvider), movements, now);
 });
 
 // Solo existen en un hogar compartido por el servidor.

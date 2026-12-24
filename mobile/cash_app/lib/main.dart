@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,8 +10,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'account_dialogs.dart';
 import 'api_client.dart';
 import 'household_actions.dart';
+import 'household_cards.dart';
 import 'models.dart';
 import 'money.dart';
+import 'month_report.dart';
+import 'planning.dart';
 import 'providers.dart';
 import 'storage.dart';
 
@@ -83,6 +87,54 @@ Future<void> showAdaptiveSheetOrDialog({
   }
 }
 
+/// Los pagos se abren desde el aviso de Hoy y desde cada lista.
+void openBillPayment(
+        BuildContext context, WidgetRef ref, RecurringBillModel bill) =>
+    showAdaptiveSheetOrDialog(
+      context: context,
+      child: PayFromAccountForm(
+        title: 'Pagar ${bill.title}',
+        amount: bill.amount,
+        suggestedCategory: bill.category,
+        onPay: (account, category, amount) => ref
+            .read(householdActionsProvider)
+            .payBill(bill, account, category, amount),
+      ),
+    );
+
+void openInstallmentPayment(
+        BuildContext context, WidgetRef ref, CreditInstallmentModel item) =>
+    showAdaptiveSheetOrDialog(
+      context: context,
+      child: PayFromAccountForm(
+        title: 'Pagar cuota ${item.paidMonths + 1}/${item.totalMonths}',
+        amount: item.nextQuota,
+        amountIsFixed: true,
+        onPay: (account, category, amount) => ref
+            .read(householdActionsProvider)
+            .payInstallment(item, account, category),
+      ),
+    );
+
+class EditMenu extends StatelessWidget {
+  final VoidCallback onEdit;
+  final VoidCallback? onDelete; // Null si no se puede eliminar
+  const EditMenu({super.key, required this.onEdit, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
+        tooltip: 'Opciones',
+        onSelected: (action) => action(),
+        itemBuilder: (_) => [
+          PopupMenuItem(value: onEdit, child: const Text('Editar')),
+          PopupMenuItem(
+              value: onDelete,
+              enabled: onDelete != null,
+              child: const Text('Eliminar')),
+        ],
+      );
+}
+
 IconData getAccountTypeIcon(String type) {
   switch (type) {
     case 'Billetera Digital':
@@ -129,6 +181,9 @@ class CashApp extends ConsumerWidget {
     return MaterialApp(
       title: 'Cash · Control de Gastos Personal y Familiar',
       debugShowCheckedModeBanner: false,
+      locale: const Locale('es'),
+      supportedLocales: const [Locale('es')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -553,8 +608,8 @@ class _HouseholdSyncState extends ConsumerState<HouseholdSync>
   @override
   void initState() {
     super.initState();
-    if (!AppConfig.isShared) return;
     WidgetsBinding.instance.addObserver(this);
+    if (!AppConfig.isShared) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _start();
     });
@@ -562,6 +617,9 @@ class _HouseholdSyncState extends ConsumerState<HouseholdSync>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Con el teléfono dormido, el cambio de día puede no haberse notado.
+    if (state == AppLifecycleState.resumed) ref.invalidate(todayProvider);
+    if (!AppConfig.isShared) return;
     if (state == AppLifecycleState.resumed) {
       _start();
     } else if (state == AppLifecycleState.paused ||
@@ -1042,6 +1100,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     final accounts = ref.watch(accountsProvider);
     final allTx = ref.watch(transactionsListProvider);
     final bills = ref.watch(recurringBillsProvider);
+    final installments = ref.watch(installmentsProvider);
     final members = ref.watch(householdMembersProvider);
     final isFamily = ref.watch(isFamilyModeProvider);
     final selectedMember = ref.watch(selectedMemberFilterProvider);
@@ -1065,7 +1124,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     final cashBalance =
         accounts.where((a) => a.type == 'Efectivo').fold(0.0, (s, a) => s + a.balance);
 
-    final now = DateTime.now();
+    final now = ref.watch(todayProvider);
     final monthTx = transactionsInMonth(allTx, now);
     final income =
         monthTx.where((t) => t.type == 1).fold(0.0, (s, t) => s + t.amount);
@@ -1074,10 +1133,10 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     final savingsRate =
         income > 0 ? ((income - expense) / income * 100).clamp(0.0, 100.0) : 0.0;
 
-    final pendingBills =
-        bills.where((b) => !b.isPaidIn(now)).fold(0.0, (s, b) => s + b.amount);
+    final due = duePayments(bills, installments, allTx, now);
+    final pendingPayments = due.fold(0.0, (s, p) => s + p.amount);
     final freeMonthMoney =
-        (totalBalance - pendingBills).clamp(0.0, double.infinity);
+        (totalBalance - pendingPayments).clamp(0.0, double.infinity);
 
     final daysInMonth = DateUtils.getDaysInMonth(now.year, now.month);
     final remainingDays = (daysInMonth - now.day + 1).clamp(1, 31);
@@ -1132,6 +1191,10 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                           style: const TextStyle(
                               fontSize: 36, fontWeight: FontWeight.bold),
                         ),
+                        if (pendingPayments > 0)
+                          Text(
+                              'Ya descuenta ${currency.format(pendingPayments)} de pagos y cuotas de este mes',
+                              style: const TextStyle(fontSize: 12)),
                         const SizedBox(height: 6),
                         Wrap(
                           spacing: 12,
@@ -1299,6 +1362,12 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
             ),
           ),
         ),
+        AlertsCard(
+          due: due,
+          onPay: (p) => p.bill != null
+              ? openBillPayment(context, ref, p.bill!)
+              : openInstallmentPayment(context, ref, p.installment!),
+        ),
         const SizedBox(height: 18),
 
         // 3. HISTORIAL DE MOVIMIENTOS
@@ -1380,7 +1449,10 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
 
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
+            clipBehavior: Clip.antiAlias,
             child: ListTile(
+              onTap: () => showAdaptiveSheetOrDialog(
+                  context: context, child: ManualTxFormModal(existing: t)),
               leading: CircleAvatar(
                 backgroundColor: fgColor.withOpacity(0.12),
                 child: Icon(
@@ -1406,7 +1478,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                         ? 'Por enviar • ${t.accountName}'
                         : isTransfer
                     ? '${t.accountName} → ${t.destinationAccountName ?? ""} • ${DateFormat("dd/MM HH:mm").format(t.date)}'
-                    : '${t.categoryName} • ${t.accountName} • ${t.memberName}',
+                    : '${DateFormat("dd/MM").format(t.date)} • ${t.categoryName} • ${t.accountName} • ${t.memberName}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12),
@@ -1521,7 +1593,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
     final categories = ref.watch(categoriesProvider);
     final bills = ref.watch(recurringBillsProvider);
     final allTx = ref.watch(transactionsListProvider);
-    final now = DateTime.now();
+    final now = ref.watch(todayProvider);
     final monthTx = transactionsInMonth(allTx, now);
     final expenseCats = categories.where((c) => c.type == 2).toList();
     final incomeCats = categories.where((c) => c.type == 1).toList();
@@ -1639,22 +1711,14 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                       const Chip(label: Text('Pagado'))
                     else
                       FilledButton.tonal(
-                        onPressed: () => showAdaptiveSheetOrDialog(
-                          context: context,
-                          child: PayFromAccountForm(
-                            title: 'Pagar ${b.title}',
-                            amount: b.amount,
-                            suggestedCategory: b.category,
-                            onPay: (account, category, amount) =>
-                                ref.read(householdActionsProvider).payBill(b, account, category, amount),
-                          ),
-                        ),
+                        onPressed: () => openBillPayment(context, ref, b),
                         child: const Text('Pagar'),
                       ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline,
-                          size: 18, color: Colors.red),
-                      onPressed: () => runAction(context, () => ref.read(householdActionsProvider).deleteBill(b)),
+                    EditMenu(
+                      onEdit: () => showAdaptiveSheetOrDialog(
+                          context: context,
+                          child: _AddRecurringBillForm(existing: b)),
+                      onDelete: () => runAction(context, () => ref.read(householdActionsProvider).deleteBill(b)),
                     ),
                   ],
                 ),
@@ -1697,7 +1761,9 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                           style:
                               const TextStyle(fontWeight: FontWeight.bold))),
                   Text(
-                      '${currency.format(spent)} / ${currency.format(c.monthlyBudget)}',
+                      c.monthlyBudget > 0
+                          ? '${currency.format(spent)} / ${currency.format(c.monthlyBudget)}'
+                          : '${currency.format(spent)}, sin tope',
                       style: const TextStyle(fontSize: 12)),
                 ],
               ),
@@ -1715,9 +1781,10 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                   Text(c.bucket503020, style: const TextStyle(fontSize: 11)),
                 ],
               ),
-              trailing: IconButton(
-                icon: const Icon(Icons.delete_outline, color: Colors.red),
-                onPressed: expenseCats.length <= 1 || user == null
+              trailing: EditMenu(
+                onEdit: () => showAdaptiveSheetOrDialog(
+                    context: context, child: _AddCategoryForm(existing: c)),
+                onDelete: expenseCats.length <= 1 || user == null
                     ? null
                     : () => runAction(context, () => ref.read(householdActionsProvider).deleteCategory(c)),
               ),
@@ -1753,12 +1820,13 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                 ),
                 title: Text(c.name,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.red),
-                  onPressed: incomeCats.length <= 1 || user == null
-                      ? null
-                      : () => runAction(context, () => ref.read(householdActionsProvider).deleteCategory(c)),
-                ),
+                trailing: EditMenu(
+                onEdit: () => showAdaptiveSheetOrDialog(
+                    context: context, child: _AddCategoryForm(existing: c)),
+                onDelete: incomeCats.length <= 1 || user == null
+                    ? null
+                    : () => runAction(context, () => ref.read(householdActionsProvider).deleteCategory(c)),
+              ),
               ),
             )),
       ],
@@ -1897,23 +1965,28 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
 }
 
 class _AddRecurringBillForm extends ConsumerStatefulWidget {
-  const _AddRecurringBillForm();
+  final RecurringBillModel? existing;
+  const _AddRecurringBillForm({this.existing});
   @override
   ConsumerState<_AddRecurringBillForm> createState() =>
       _AddRecurringBillFormState();
 }
 
 class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
-  final _titleCtrl = TextEditingController();
-  final _amountCtrl = TextEditingController();
-  final _dueDayCtrl = TextEditingController(text: '10');
-  String? _category;
+  late final _existing = widget.existing;
+  late final _titleCtrl = TextEditingController(text: _existing?.title);
+  late final _amountCtrl =
+      TextEditingController(text: _existing?.amount.toStringAsFixed(2));
+  late final _dueDayCtrl =
+      TextEditingController(text: '${_existing?.dueDay ?? 10}');
+  late String? _category = _existing?.category;
 
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authSessionProvider);
     final categories =
         ref.watch(categoriesProvider).where((c) => c.type == 2).toList();
+    if (!categories.any((c) => c.name == _category)) _category = null;
     _category ??= (categories
                 .where((c) => c.name.startsWith('Servicios'))
                 .firstOrNull ??
@@ -1924,8 +1997,11 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Nuevo Pago Fijo o Suscripción Mensual',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        Text(
+            _existing == null
+                ? 'Nuevo Pago Fijo o Suscripción Mensual'
+                : 'Editar pago fijo',
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 14),
         TextField(
           controller: _titleCtrl,
@@ -1987,15 +2063,23 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
                       amt <= 0 ||
                       _category == null ||
                       user == null) return;
+                  final title = _titleCtrl.text.trim();
+                  final actions = ref.read(householdActionsProvider);
                   final saved = await runAction(
                     context,
-                    () => ref.read(householdActionsProvider).addBill(RecurringBillModel(
-                          id: newLocalId(),
-                          title: _titleCtrl.text.trim(),
-                          category: _category!,
-                          amount: amt,
-                          dueDay: day,
-                        )),
+                    () => _existing != null
+                        ? actions.updateBill(_existing.copyWith(
+                            title: title,
+                            category: _category,
+                            amount: amt,
+                            dueDay: day))
+                        : actions.addBill(RecurringBillModel(
+                            id: newLocalId(),
+                            title: title,
+                            category: _category!,
+                            amount: amt,
+                            dueDay: day,
+                          )),
                   );
                   if (saved && context.mounted) Navigator.pop(context);
                 },
@@ -2010,25 +2094,30 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
 
 class _AddCategoryForm extends ConsumerStatefulWidget {
   final int defaultType;
-  const _AddCategoryForm({required this.defaultType});
+  final CategoryModel? existing;
+  const _AddCategoryForm({this.defaultType = 2, this.existing});
 
   @override
   ConsumerState<_AddCategoryForm> createState() => _AddCategoryFormState();
 }
 
 class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
-  final _nameCtrl = TextEditingController();
-  late final TextEditingController _budgetCtrl;
-  late int _selectedType;
-  String _selectedBucket = 'Necesidades (50%)';
+  static const _buckets = [
+    'Necesidades (50%)',
+    'Deseos / Estilo de Vida (30%)',
+    'Ahorro / Deudas (20%)',
+  ];
 
-  @override
-  void initState() {
-    super.initState();
-    _selectedType = widget.defaultType;
-    _budgetCtrl =
-        TextEditingController(text: widget.defaultType == 2 ? '200' : '0');
-  }
+  late final _existing = widget.existing;
+  late final _nameCtrl = TextEditingController(text: _existing?.name);
+  late final _budgetCtrl = TextEditingController(
+      text: _existing?.monthlyBudget.toStringAsFixed(2) ??
+          (widget.defaultType == 2 ? '200' : '0'));
+  late int _selectedType = _existing?.type ?? widget.defaultType;
+  late String _selectedBucket = _buckets.firstWhere(
+      (b) => b == _existing?.bucket503020,
+      orElse: () => _buckets.first);
+  String? _budgetError;
 
   @override
   Widget build(BuildContext context) {
@@ -2038,10 +2127,11 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Parametrizar Rubro de Ingreso / Gasto',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        Text(_existing == null ? 'Nuevo rubro' : 'Editar rubro',
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 16),
-        SegmentedButton<int>(
+        // Los movimientos ya anotados dependen del tipo, así que no cambia después.
+        if (_existing == null) SegmentedButton<int>(
           segments: const [
             ButtonSegment(
                 value: 2, label: Text('Gasto'), icon: Icon(Icons.trending_down)),
@@ -2065,9 +2155,11 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
           TextField(
             controller: _budgetCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Presupuesto Mensual Tope (USD)',
-              prefixIcon: Icon(Icons.attach_money),
+              helperText: 'Escribe 0 para no poner tope.',
+              errorText: _budgetError,
+              prefixIcon: const Icon(Icons.attach_money),
             ),
           ),
           const SizedBox(height: 14),
@@ -2076,11 +2168,7 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
             isExpanded: true,
             decoration:
                 const InputDecoration(labelText: 'Clasificación Regla 50/30/20'),
-            items: [
-              'Necesidades (50%)',
-              'Deseos / Estilo de Vida (30%)',
-              'Ahorro / Deudas (20%)',
-            ].map((b) => DropdownMenuItem(value: b, child: Text(b))).toList(),
+            items: _buckets.map((b) => DropdownMenuItem(value: b, child: Text(b))).toList(),
             onChanged: (v) => setState(() => _selectedBucket = v!),
           ),
         ],
@@ -2103,17 +2191,25 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
                 onPressed: () async {
                   final name = _nameCtrl.text.trim();
                   if (name.isEmpty || user == null) return;
+                  final budget =
+                      _selectedType == 2 ? parseAmount(_budgetCtrl.text) : 0.0;
+                  if (budget == null || budget < 0) {
+                    setState(() => _budgetError = 'Escribe un monto válido.');
+                    return;
+                  }
+                  final category = CategoryModel(
+                    id: _existing?.id ?? newLocalId(),
+                    name: name,
+                    type: _selectedType,
+                    monthlyBudget: budget,
+                    bucket503020: _selectedBucket,
+                  );
+                  final actions = ref.read(householdActionsProvider);
                   final saved = await runAction(
                     context,
-                    () => ref.read(householdActionsProvider).addCategory(CategoryModel(
-                          id: newLocalId(),
-                          name: name,
-                          type: _selectedType,
-                          monthlyBudget: _selectedType == 2
-                              ? (parseAmount(_budgetCtrl.text) ?? 0.0)
-                              : 0.0,
-                          bucket503020: _selectedBucket,
-                        )),
+                    () => _existing != null
+                        ? actions.updateCategory(_existing, category)
+                        : actions.addCategory(category),
                   );
                   if (saved && context.mounted) Navigator.pop(context);
                 },
@@ -2151,32 +2247,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
     final subTab = ref.watch(copilotSubTabProvider);
     final installments = ref.watch(installmentsProvider);
     final goals = ref.watch(savingsGoalsProvider);
-    final allTx = ref.watch(transactionsListProvider);
-    final categories = ref.watch(categoriesProvider);
     final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
-
-    final monthTx = transactionsInMonth(allTx, DateTime.now());
-    final income =
-        monthTx.where((t) => t.type == 1).fold(0.0, (s, t) => s + t.amount);
-    final expenses = monthTx.where((t) => t.type == 2).toList();
-    final totalExpense = expenses.fold(0.0, (s, e) => s + e.amount);
-
-    double needsSpent = 0;
-    double wantsSpent = 0;
-    for (final e in expenses) {
-      final cat =
-          categories.where((c) => c.name == e.categoryName).firstOrNull;
-      if (cat != null && cat.bucket503020.contains('30%')) {
-        wantsSpent += e.amount;
-      } else {
-        needsSpent += e.amount;
-      }
-    }
-    final savingsActual =
-        (income - totalExpense).clamp(0.0, double.infinity);
-
-    final microExpenses = expenses.where((e) => e.amount <= 15.0).toList();
-    final microTotal = microExpenses.fold(0.0, (s, e) => s + e.amount);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
@@ -2196,7 +2267,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
             ButtonSegment(
               value: 2,
               icon: Icon(Icons.auto_graph, size: 18),
-              label: Text('50/30/20 & CSV'),
+              label: Text('Meses'),
             ),
           ],
           selected: {subTab},
@@ -2292,17 +2363,8 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                         ),
                         if (inst.paidMonths < inst.totalMonths)
                           FilledButton.tonal(
-                            onPressed: () => showAdaptiveSheetOrDialog(
-                              context: context,
-                              child: PayFromAccountForm(
-                                title:
-                                    'Pagar cuota ${inst.paidMonths + 1}/${inst.totalMonths}',
-                                amount: inst.nextQuota,
-                                amountIsFixed: true,
-                                onPay: (account, category, amount) =>
-                                    ref.read(householdActionsProvider).payInstallment(inst, account, category),
-                              ),
-                            ),
+                            onPressed: () =>
+                                openInstallmentPayment(context, ref, inst),
                             child: const Text('Registrar Cuota Pagada'),
                           ),
                       ],
@@ -2365,15 +2427,22 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                           label: Text(g.deadline,
                               style: const TextStyle(fontSize: 11)),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline,
-                              size: 18, color: Colors.red),
-                          onPressed: () => runAction(context, () => ref.read(householdActionsProvider).deleteGoal(g)),
+                        EditMenu(
+                          onEdit: () => showAdaptiveSheetOrDialog(
+                              context: context,
+                              child: _AddGoalForm(existing: g)),
+                          onDelete: () => runAction(context, () => ref.read(householdActionsProvider).deleteGoal(g)),
                         ),
                       ],
                     ),
                     const SizedBox(height: 8),
                     LinearProgressIndicator(value: pct, minHeight: 9),
+                    if (g.monthlyNeeded(DateTime.now()) case final needed?) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                          'Para llegar a tiempo, ahorra ${currency.format(needed)} al mes.',
+                          style: const TextStyle(fontSize: 12)),
+                    ],
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 12,
@@ -2400,99 +2469,8 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
           }),
         ],
 
-        // SUB-VISTA 2: COPILOTO 50/30/20, GASTOS HORMIGA & EXPORTACIÓN EXCEL / CSV
-        if (subTab == 2) ...[
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Diagnóstico 50/30/20 & Exportación Contable',
-                      style:
-                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                  Text(
-                      'Calculado con tus ingresos y gastos de este mes',
-                      style: TextStyle(color: Colors.grey, fontSize: 13)),
-                ],
-              ),
-              FilledButton.icon(
-                onPressed: () {
-                  final csv = generateTransactionsCsv(allTx);
-                  Clipboard.setData(ClipboardData(text: csv));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text(
-                            '✓ Sábana contable CSV copiada para Excel / Google Sheets.')),
-                  );
-                },
-                icon: const Icon(Icons.download, size: 18),
-                label: const Text('Exportar Excel / CSV'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                      'Regla 50% Necesidades / 30% Deseos / 20% Ahorro',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 14),
-                  _RuleBar(
-                    title: 'Necesidades Básicas (Meta <= 50%)',
-                    amount: currency.format(needsSpent),
-                    target: currency.format(income * 0.50),
-                    ratio: income > 0
-                        ? (needsSpent / (income * 0.50)).clamp(0.0, 1.0)
-                        : 0.0,
-                    color: Colors.teal,
-                  ),
-                  const SizedBox(height: 12),
-                  _RuleBar(
-                    title: 'Estilo de Vida y Ocio (Meta <= 30%)',
-                    amount: currency.format(wantsSpent),
-                    target: currency.format(income * 0.30),
-                    ratio: income > 0
-                        ? (wantsSpent / (income * 0.30)).clamp(0.0, 1.0)
-                        : 0.0,
-                    color: Colors.amber.shade800,
-                  ),
-                  const SizedBox(height: 12),
-                  _RuleBar(
-                    title: 'Ahorro Neto Disponible (Meta >= 20%)',
-                    amount: currency.format(savingsActual),
-                    target: currency.format(income * 0.20),
-                    ratio: income > 0
-                        ? (savingsActual / (income * 0.20)).clamp(0.0, 1.0)
-                        : 0.0,
-                    color: Colors.green.shade700,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: Colors.orange.shade100,
-                child: Icon(Icons.bug_report, color: Colors.orange.shade900),
-              ),
-              title: const Text('Detector de "Gastos Hormiga" (Compras <= \$15)',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(
-                  'Este mes hay ${microExpenses.length} micro-gastos (${currency.format(microTotal)}). Fuga anual proyectada: ${currency.format(microTotal * 12)}.'),
-            ),
-          ),
-        ],
+        // SUB-VISTA 2: MESES, COMPARACIÓN Y 50/30/20
+        if (subTab == 2) const MonthReportView(),
       ],
     );
   }
@@ -2635,16 +2613,22 @@ class _AddInstallmentFormState extends ConsumerState<_AddInstallmentForm> {
 }
 
 class _AddGoalForm extends ConsumerStatefulWidget {
-  const _AddGoalForm();
+  final SavingsGoalModel? existing;
+  const _AddGoalForm({this.existing});
   @override
   ConsumerState<_AddGoalForm> createState() => _AddGoalFormState();
 }
 
 class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
-  final _titleCtrl = TextEditingController();
-  final _targetCtrl = TextEditingController();
-  final _initialCtrl = TextEditingController(text: '0');
-  DateTime _deadline = DateTime.now().add(const Duration(days: 180));
+  late final _existing = widget.existing;
+  late final _titleCtrl = TextEditingController(text: _existing?.title);
+  late final _targetCtrl =
+      TextEditingController(text: _existing?.targetAmount.toStringAsFixed(2));
+  late final _savedBefore = _existing?.currentAmount.toStringAsFixed(2) ?? '0';
+  late final _initialCtrl = TextEditingController(text: _savedBefore);
+  late DateTime _deadline =
+      DateFormat('dd/MM/yyyy').tryParse(_existing?.deadline ?? '') ??
+          DateTime.now().add(const Duration(days: 180));
 
   @override
   Widget build(BuildContext context) {
@@ -2654,8 +2638,8 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Nueva Meta de Ahorro',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        Text(_existing == null ? 'Nueva Meta de Ahorro' : 'Editar meta',
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 14),
         TextField(
           controller: _titleCtrl,
@@ -2677,7 +2661,7 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
           controller: _initialCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(
-            labelText: 'Ahorro Inicial Actual (USD)',
+            labelText: 'Ahorrado hasta hoy (USD)',
             prefixIcon: Icon(Icons.savings_outlined),
           ),
         ),
@@ -2687,7 +2671,9 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
             final picked = await showDatePicker(
               context: context,
               initialDate: _deadline,
-              firstDate: DateTime.now(),
+              firstDate: _deadline.isBefore(DateTime.now())
+                  ? _deadline
+                  : DateTime.now(),
               lastDate: DateTime.now().add(const Duration(days: 365 * 40)),
             );
             if (picked != null) setState(() => _deadline = picked);
@@ -2713,18 +2699,30 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
                 label: 'Guardar Meta',
                 onPressed: () async {
                   final target = parseAmount(_targetCtrl.text) ?? 0.0;
-                  if (_titleCtrl.text.trim().isEmpty ||
+                  final title = _titleCtrl.text.trim();
+                  final current = parseAmount(_initialCtrl.text) ?? 0.0;
+                  if (title.isEmpty ||
                       target <= 0 ||
+                      current < 0 ||
                       user == null) return;
+                  final deadline = DateFormat('dd/MM/yyyy').format(_deadline);
+                  final actions = ref.read(householdActionsProvider);
                   final saved = await runAction(
                     context,
-                    () => ref.read(householdActionsProvider).addGoal(SavingsGoalModel(
-                          id: newLocalId(),
-                          title: _titleCtrl.text.trim(),
-                          targetAmount: target,
-                          currentAmount: parseAmount(_initialCtrl.text) ?? 0.0,
-                          deadline: DateFormat('dd/MM/yyyy').format(_deadline),
-                        )),
+                    () => _existing != null
+                        ? actions.updateGoal(
+                            _existing,
+                            title,
+                            target,
+                            deadline,
+                            _initialCtrl.text == _savedBefore ? null : current)
+                        : actions.addGoal(SavingsGoalModel(
+                            id: newLocalId(),
+                            title: title,
+                            targetAmount: target,
+                            currentAmount: current,
+                            deadline: deadline,
+                          )),
                   );
                   if (saved && context.mounted) Navigator.pop(context);
                 },
@@ -2910,48 +2908,6 @@ class _GoalContributionFormState extends ConsumerState<_GoalContributionForm> {
       );
 }
 
-class _RuleBar extends StatelessWidget {
-  final String title;
-  final String amount;
-  final String target;
-  final double ratio;
-  final Color color;
-
-  const _RuleBar({
-    required this.title,
-    required this.amount,
-    required this.target,
-    required this.ratio,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: 8,
-          children: [
-            Text(title,
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-            Text('$amount / $target', style: const TextStyle(fontSize: 12)),
-          ],
-        ),
-        const SizedBox(height: 6),
-        LinearProgressIndicator(
-          value: ratio,
-          minHeight: 8,
-          color: color,
-          borderRadius: BorderRadius.circular(5),
-        ),
-      ],
-    );
-  }
-}
-
 // ============================================================================
 // PESTAÑA 4: FAMILIA
 // ============================================================================
@@ -3009,10 +2965,8 @@ class _FamilyViewState
     final allTx = ref.watch(transactionsListProvider);
     final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
-    final expenses = transactionsInMonth(allTx, DateTime.now())
-        .where((t) => t.type == 2)
-        .toList();
-    final totalSharedExpense = expenses.fold(0.0, (s, e) => s + e.amount);
+    final spent =
+        spentByMember(members, transactionsInMonth(allTx, DateTime.now()));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
@@ -3179,9 +3133,7 @@ class _FamilyViewState
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         ...members.map((m) {
-          final memberSpent = expenses
-              .where((e) => e.memberName == m.name)
-              .fold(0.0, (s, e) => s + e.amount);
+          final memberSpent = spent[m.id] ?? 0;
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
@@ -3197,18 +3149,7 @@ class _FamilyViewState
           );
         }),
 
-        if (isFamily && members.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.balance, color: Colors.teal),
-              title: const Text('Cuota Equitativa Familiar (Split)',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(
-                  'Gasto compartido del mes: ${currency.format(totalSharedExpense)} • Promedio por integrante (${members.length}): ${currency.format(totalSharedExpense / members.length)}'),
-            ),
-          ),
-        ],
+        const SplitCard(),
         if (AppConfig.isShared && !isFamily) const JoinHouseholdCard(),
         const RecoveryCodeCard(),
       ],
@@ -3221,24 +3162,35 @@ class _FamilyViewState
 // ============================================================================
 class ManualTxFormModal extends ConsumerStatefulWidget {
   final int initialType;
-  const ManualTxFormModal({super.key, this.initialType = 2});
+  final TxItem? existing;
+  const ManualTxFormModal({super.key, this.initialType = 2, this.existing});
   @override
   ConsumerState<ManualTxFormModal> createState() => _ManualTxFormModalState();
 }
 
 class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
-  final _amountCtrl = TextEditingController();
-  final _descCtrl = TextEditingController();
-  late int _type;
-  String? _selectedCategory;
-  String? _selectedAccount;
-  String? _destinationAccount;
-  String? _selectedMember;
+  late final _existing = widget.existing;
+  late final _amountCtrl =
+      TextEditingController(text: _existing?.amount.toStringAsFixed(2));
+  late final _descCtrl = TextEditingController(text: _existing?.description);
+  late int _type = _existing?.type ?? widget.initialType;
+  late String? _selectedCategory = _existing?.categoryName;
+  late String? _selectedAccount = _existing?.accountName;
+  late String? _destinationAccount = _existing?.destinationAccountName;
+  late String? _selectedMember = _existing?.memberName;
+  late DateTime _date = _existing?.date ?? DateTime.now();
 
-  @override
-  void initState() {
-    super.initState();
-    _type = widget.initialType;
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: _date.isAfter(now) ? _date : now,
+    );
+    if (picked == null) return;
+    setState(() => _date = DateTime(
+        picked.year, picked.month, picked.day, _date.hour, _date.minute));
   }
 
   @override
@@ -3246,16 +3198,34 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
     final user = ref.watch(authSessionProvider);
     final members = ref.watch(householdMembersProvider);
     final accounts = ref.watch(accountsProvider);
-    final allCategories = ref.watch(categoriesProvider);
-    final filteredCategories =
-        allCategories.where((c) => c.type == (_type == 1 ? 1 : 2)).toList();
+    // Un movimiento viejo puede nombrar una cuenta, categoría o persona que ya se quitó.
+    List<String> withOld(Iterable<String> names, String? old) =>
+        {...names, if (old != null && old.isNotEmpty) old}.toList();
+    final accountNames =
+        withOld(accounts.map((a) => a.name), _existing?.accountName);
+    final destinationNames =
+        withOld(accounts.map((a) => a.name), _existing?.destinationAccountName);
+    final memberNames =
+        withOld(members.map((m) => m.name), _existing?.memberName);
+    final categoryNames = withOld(
+        ref
+            .watch(categoriesProvider)
+            .where((c) => c.type == (_type == 1 ? 1 : 2))
+            .map((c) => c.name),
+        _existing?.categoryName);
+    String accountLabel(String name) {
+      final account = accounts.where((a) => a.name == name).firstOrNull;
+      return account == null
+          ? name
+          : '$name (\$${account.balance.toStringAsFixed(2)})';
+    }
 
     if (_selectedAccount == null ||
-        !accounts.any((a) => a.name == _selectedAccount)) {
+        !accountNames.contains(_selectedAccount)) {
       _selectedAccount = accounts.isNotEmpty ? accounts.first.name : null;
     }
     if (_destinationAccount == null ||
-        !accounts.any((a) => a.name == _destinationAccount) ||
+        !destinationNames.contains(_destinationAccount) ||
         _destinationAccount == _selectedAccount) {
       final wallet =
           accounts.where((a) => a.type == 'Billetera Digital').firstOrNull;
@@ -3265,12 +3235,11 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
               : (accounts.length > 1 ? accounts[1].name : _selectedAccount);
     }
     if (_selectedCategory == null ||
-        !filteredCategories.any((c) => c.name == _selectedCategory)) {
-      _selectedCategory =
-          filteredCategories.isNotEmpty ? filteredCategories.first.name : null;
+        !categoryNames.contains(_selectedCategory)) {
+      _selectedCategory = categoryNames.firstOrNull;
     }
     if (_selectedMember == null ||
-        !members.any((m) => m.name == _selectedMember)) {
+        !memberNames.contains(_selectedMember)) {
       _selectedMember =
           members.isNotEmpty ? members.first.name : (user?.fullName ?? 'Titular');
     }
@@ -3280,13 +3249,20 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          _type == 3
+          _existing != null
+              ? (_type == 3
+                  ? 'Editar transferencia'
+                  : _type == 1
+                      ? 'Editar ingreso'
+                      : 'Editar gasto')
+              : _type == 3
               ? 'Recargar Billetera / Transferir'
               : 'Registrar Movimiento Real',
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 14),
-        SegmentedButton<int>(
+        // El tipo no cambia al editar. Para eso se elimina y se anota otra vez.
+        if (_existing == null) SegmentedButton<int>(
           segments: const [
             ButtonSegment(value: 2, label: Text('Gasto')),
             ButtonSegment(value: 1, label: Text('Ingreso')),
@@ -3310,7 +3286,17 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
           decoration: const InputDecoration(labelText: 'Descripción'),
         ),
         const SizedBox(height: 12),
-        if (accounts.isNotEmpty)
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14)),
+          onPressed: _pickDate,
+          icon: const Icon(Icons.event, size: 18),
+          label: Text(DateUtils.isSameDay(_date, DateTime.now())
+              ? 'Fecha: hoy'
+              : 'Fecha: ${DateFormat('dd/MM/yyyy').format(_date)}'),
+        ),
+        const SizedBox(height: 12),
+        if (accountNames.isNotEmpty)
           DropdownButtonFormField<String>(
             value: _selectedAccount,
             isExpanded: true,
@@ -3318,53 +3304,53 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
               labelText:
                   _type == 3 ? 'Cuenta Origen' : 'Cuenta o Billetera Digital',
             ),
-            items: accounts
-                .map((a) => DropdownMenuItem(
-                      value: a.name,
-                      child: Text('${a.name} (\$${a.balance.toStringAsFixed(2)})',
+            items: accountNames
+                .map((name) => DropdownMenuItem(
+                      value: name,
+                      child: Text(accountLabel(name),
                           overflow: TextOverflow.ellipsis),
                     ))
                 .toList(),
             onChanged: (v) => setState(() => _selectedAccount = v),
           ),
         const SizedBox(height: 12),
-        if (_type == 3 && accounts.isNotEmpty)
+        if (_type == 3 && destinationNames.isNotEmpty)
           DropdownButtonFormField<String>(
             value: _destinationAccount,
             isExpanded: true,
             decoration:
                 const InputDecoration(labelText: 'Cuenta o Billetera Destino'),
-            items: accounts
-                .map((a) => DropdownMenuItem(
-                      value: a.name,
-                      child: Text('${a.name} (\$${a.balance.toStringAsFixed(2)})',
+            items: destinationNames
+                .map((name) => DropdownMenuItem(
+                      value: name,
+                      child: Text(accountLabel(name),
                           overflow: TextOverflow.ellipsis),
                     ))
                 .toList(),
             onChanged: (v) => setState(() => _destinationAccount = v),
           )
-        else if (filteredCategories.isNotEmpty)
+        else if (categoryNames.isNotEmpty)
           DropdownButtonFormField<String>(
             value: _selectedCategory,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Categoría'),
-            items: filteredCategories
-                .map((c) => DropdownMenuItem(
-                      value: c.name,
-                      child: Text(c.name, overflow: TextOverflow.ellipsis),
+            items: categoryNames
+                .map((name) => DropdownMenuItem(
+                      value: name,
+                      child: Text(name, overflow: TextOverflow.ellipsis),
                     ))
                 .toList(),
             onChanged: (v) => setState(() => _selectedCategory = v),
           ),
-        if (!AppConfig.isShared && members.length > 1) ...[
+        if (!AppConfig.isShared && memberNames.length > 1) ...[
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: _selectedMember,
             isExpanded: true,
             decoration:
                 const InputDecoration(labelText: 'Registrado por Integrante'),
-            items: members
-                .map((m) => DropdownMenuItem(value: m.name, child: Text(m.name)))
+            items: memberNames
+                .map((name) => DropdownMenuItem(value: name, child: Text(name)))
                 .toList(),
             onChanged: (v) => setState(() => _selectedMember = v),
           ),
@@ -3396,24 +3382,32 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
                       ? _destinationAccount == null ||
                           _destinationAccount == _selectedAccount
                       : _selectedCategory == null) return;
+                  final movement = TxItem(
+                    id: _existing?.id ?? newLocalId(),
+                    description: description.isNotEmpty
+                        ? description
+                        : isTransfer
+                            ? 'Transferencia'
+                            : _selectedCategory!,
+                    amount: amt,
+                    type: _type,
+                    categoryName:
+                        isTransfer ? 'Transferencia' : _selectedCategory!,
+                    accountName: _selectedAccount!,
+                    destinationAccountName:
+                        isTransfer ? _destinationAccount : null,
+                    memberName: _selectedMember ?? user.fullName,
+                    memberId: _existing?.memberId,
+                    date: _date,
+                    billId: _existing?.billId,
+                    installmentId: _existing?.installmentId,
+                  );
+                  final actions = ref.read(householdActionsProvider);
                   final saved = await runAction(
                     context,
-                    () => ref.read(householdActionsProvider).addMovement(TxItem(
-                          id: newLocalId(),
-                          description: description.isNotEmpty
-                              ? description
-                              : isTransfer
-                                  ? 'Transferencia'
-                                  : _selectedCategory!,
-                          amount: amt,
-                          type: _type,
-                          categoryName:
-                              isTransfer ? 'Transferencia' : _selectedCategory!,
-                          accountName: _selectedAccount!,
-                          destinationAccountName:
-                              isTransfer ? _destinationAccount : null,
-                          memberName: _selectedMember ?? user.fullName,
-                        )),
+                    () => _existing != null
+                        ? actions.updateMovement(_existing, movement)
+                        : actions.addMovement(movement),
                   );
                   if (saved && context.mounted) Navigator.pop(context);
                 },

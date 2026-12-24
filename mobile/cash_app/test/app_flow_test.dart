@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/main.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/providers.dart';
@@ -92,8 +93,26 @@ void main() {
     expect(find.text('Pagado'), findsOneWidget);
     expect(CashStorageEngine.getTransactions(_email).first.categoryName, startsWith('Servicios Básicos'));
 
+    // Editing the payment moves the balance, and its bill stays paid.
     container.read(navIndexProvider.notifier).state = 0;
     await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Internet'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Monto (USD)'), '35');
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(total(), 965);
+    expect(CashStorageEngine.getBills(_email).single.paidMonth, isNotNull);
+
+    // Renaming a category reaches its movements and bills.
+    final services = container.read(categoriesProvider).firstWhere((c) => c.name.startsWith('Servicios'));
+    await container.read(householdActionsProvider).updateCategory(services,
+        CategoryModel(id: services.id, name: 'Casa', type: 2, monthlyBudget: 36));
+    await tester.pumpAndSettle();
+    expect(CashStorageEngine.getTransactions(_email).first.categoryName, 'Casa');
+    expect(CashStorageEngine.getBills(_email).single.category, 'Servicios Básicos');
+    expect(find.text('Te quedan \$1.00 de \$36.00'), findsOneWidget);
+
     await tester.tap(find.byTooltip('Eliminar movimiento y revertir saldo').first);
     await tester.pumpAndSettle();
     expect(total(), 1000);

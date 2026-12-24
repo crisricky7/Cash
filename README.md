@@ -38,9 +38,11 @@ These features work in both modes:
 - Transaction list with search and a filter by household member
 - Invoice entry, by hand or by pasting SRI XML. The VAT is the one in the invoice.
 - Credit card installments, savings goals and recurring bills. Paying a bill or an installment records the expense and lowers the account balance.
-- Monthly totals, budgets and 50/30/20 breakdown that restart each month
+- Monthly totals, budgets and 50/30/20 breakdown for each of the last 12 months, compared with the month before
+- Reminders inside the app for bills and installments due within a week, and for budgets almost used or exceeded
+- Correcting movements, categories, bills and goals after saving them
 - Small-expense ("gastos hormiga") detection
-- Household members and an equal expense split
+- Household members, an equal expense split and who should pay whom
 - CSV export to the clipboard
 - Dark mode and a responsive layout for mobile and web
 
@@ -60,13 +62,13 @@ In a shared household:
 |---|---|---|
 | Auth | `POST /api/auth/register`, `/login` and `/reset-password`, `POST /api/account/recovery-code` | Create a household or join one with an invitation, issue JWTs, and recover a password with a code |
 | Dashboard | `GET /api/dashboard` | Balance, monthly totals, spending by member, budgets, recent transactions |
-| Transactions | `GET` and `POST /api/transactions`, `GET /api/transactions/recent`, `DELETE /api/transactions/{id}` | List a month or the last 500, record a movement, or delete it and restore the balance |
-| Catalogs | `GET /api/catalogs`, `POST`, `PUT` and `DELETE` under `/api/catalogs/accounts`, `POST` and `DELETE` under `/api/catalogs/categories`, `POST /api/catalogs/accounts/transfer` | Manage accounts and categories, and transfer between accounts |
+| Transactions | `GET` and `POST /api/transactions`, `GET /api/transactions/recent`, `PUT` and `DELETE /api/transactions/{id}` | List a month or the last 500, record a movement, correct it, or delete it. Balances follow |
+| Catalogs | `GET /api/catalogs`, `POST`, `PUT` and `DELETE` under `/api/catalogs/accounts`, `POST`, `PUT` and `DELETE` under `/api/catalogs/categories`, `POST /api/catalogs/accounts/transfer` | Manage accounts and categories, and transfer between accounts |
 | Planning | `/api/bills`, `/api/installments`, `/api/goals` | Recurring bills, card installments and savings goals. `POST .../pay` records the expense. |
 | Household | `GET /api/family`, `POST` and `DELETE` under `/api/family/invitations` | Members and invitations. Only the owner can invite. |
 | Membership | `DELETE /api/family/members/{id}`, `POST /api/family/members/{id}/recovery-code`, `POST /api/family/join` | Remove a person or leave, help someone recover their password, and join with an existing account |
 | Import | `POST /api/import` | Copy the data of one device into an empty household |
-| Reports | `GET /api/reports/export-csv` | Export recent transactions |
+| Reports | `GET /api/reports/months?count=12`, `GET /api/reports/export-csv` | Income, expenses and spending by category for each month, or export recent transactions |
 | Health | `GET /health` | Tells the host that the API and its database respond |
 
 ### Current limitations
@@ -90,7 +92,7 @@ In a shared household:
 
 | Copilot | Family |
 |---|---|
-| ![Copilot: card installments](docs/screenshots/copilot.png) | ![Family: invitations and members](docs/screenshots/family.png) |
+| ![Copilot: months compared](docs/screenshots/copilot.png) | ![Family: invitations and members](docs/screenshots/family.png) |
 
 ## Architecture
 
@@ -244,6 +246,8 @@ Cash/
 │   │   ├── offline.dart       # Last known data and movements waiting to be sent
 │   │   ├── account_dialogs.dart  # Recovery codes, members and data import
 │   │   ├── money.dart         # Amounts, movements, CSV, free text and SRI invoices
+│   │   ├── planning.dart      # Months, due payments, budgets and who owes whom
+│   │   ├── month_report.dart, household_cards.dart  # Months, reminders and split
 │   │   ├── models.dart, providers.dart, storage.dart
 │   ├── test/                  # Flutter tests
 │   ├── integration_test/      # A full session on a device
