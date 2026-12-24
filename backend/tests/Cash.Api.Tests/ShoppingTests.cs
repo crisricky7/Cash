@@ -48,6 +48,15 @@ public class ShoppingTests(CashApiFixture api)
 
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], answers.Select(a => a.StatusCode).Order());
         Assert.Equal(95m, await api.GetBalanceAsync(accountId, home));
+
+        // The same purchase sent twice at once is one purchase, not a conflict.
+        var soap = Guid.NewGuid();
+        await AddAsync(home, soap, "Soap");
+        var purchase = new { id = Guid.NewGuid(), accountId, categoryId, amount = 2m, itemIds = new[] { soap } };
+        answers = await Task.WhenAll(home.PostAsJsonAsync("/api/shopping/checkout", purchase), home.PostAsJsonAsync("/api/shopping/checkout", purchase));
+
+        Assert.All(answers, a => Assert.Equal(HttpStatusCode.OK, a.StatusCode));
+        Assert.Equal(93m, await api.GetBalanceAsync(accountId, home));
     }
 
     [Fact]

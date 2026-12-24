@@ -47,13 +47,14 @@ class ShoppingList {
   const ShoppingList([this.items = const [], this.frequent = const []]);
 
   /// [checks] son las marcas que el servidor todavía no confirma.
-  factory ShoppingList.fromServer(dynamic json, Map<String, bool> checks) {
+  factory ShoppingList.fromServer(
+      dynamic json, Map<String, PendingCheck> checks) {
     List<ShoppingItem> read(String key) => [
           // Lo guardado por una versión anterior no tiene la lista.
           for (final i in json?[key] ?? const []) ShoppingItem.fromJson(i)
         ];
     return ShoppingList([
-      for (final i in read('items')) i.withChecked(checks[i.id] ?? i.isChecked)
+      for (final i in read('items')) i.withChecked(checks[i.id]?.value ?? i.isChecked)
     ], read('frequent'));
   }
 
@@ -84,7 +85,7 @@ class ShoppingList {
         .where((i) => i.name.toLowerCase() == name.toLowerCase())
         .firstOrNull;
     final sameQuantity = quantity.isEmpty || quantity == before?.quantity;
-    return ShoppingItem('', name,
+    return ShoppingItem(newMovementId(), name,
         quantity: quantity.isEmpty ? before?.quantity ?? '' : quantity,
         price: sameQuantity ? before?.price : null);
   }
@@ -116,36 +117,56 @@ final shoppingActionsProvider = Provider<ShoppingActions>((ref) =>
 // ============================================================================
 // EN EL SERVIDOR
 // ============================================================================
+/// Una marca enviada ([isSent]) se muestra hasta que una respuesta del servidor la incluya, pero no se envía
+/// otra vez, porque después alguien más pudo cambiarla.
+typedef PendingCheck = ({bool value, bool isSent});
+
 /// Las marcas funcionan sin conexión, porque en muchos supermercados no hay señal.
 class PendingChecks {
   static String _key(String userId) => 'cash_checks_v1_$userId';
   static Future<void> _last = Future.value();
 
-  static Map<String, bool> load(String userId) {
+  static Map<String, PendingCheck> load(String userId) {
     final raw = globalPrefs.getString(_key(userId));
-    return raw == null ? {} : (jsonDecode(raw) as Map).cast<String, bool>();
+    return {
+      if (raw != null)
+        for (final MapEntry(:key, :value)
+            in (jsonDecode(raw) as Map<String, dynamic>).entries)
+          key: (value: value['value'], isSent: value['isSent'])
+    };
   }
 
-  static Future<void> _save(String userId, Map<String, bool> checks) =>
+  static Future<void> _save(String userId, Map<String, PendingCheck> checks) =>
       checks.isEmpty
           ? globalPrefs.remove(_key(userId))
-          : globalPrefs.setString(_key(userId), jsonEncode(checks));
+          : globalPrefs.setString(
+              _key(userId),
+              jsonEncode({
+                for (final MapEntry(:key, :value) in checks.entries)
+                  key: {'value': value.value, 'isSent': value.isSent}
+              }));
 
   static Future<void> set(String userId, String itemId, bool isChecked) =>
-      _save(userId, load(userId)..[itemId] = isChecked);
+      _save(userId, load(userId)..[itemId] = (value: isChecked, isSent: false));
 
   /// Uno a la vez, para que la última marca sea la que queda.
   static Future<void> send(
       ApiClient api, String userId, bool Function() isCurrent) {
     Future<void> sendAll() async {
       for (final id in load(userId).keys) {
-        final value = load(userId)[id];
-        if (value == null || !isCurrent()) continue;
+        final check = load(userId)[id];
+        if (check == null || check.isSent || !isCurrent()) continue;
         try {
-          await api.put('/api/shopping/$id/checked', {'isChecked': value});
+          await api.put('/api/shopping/$id/checked', {'isChecked': check.value});
         } on CashActionException catch (e) {
           // Otra persona ya lo compró o lo quitó.
           if (!e.notFound) rethrow;
+        }
+        // Si la persona la cambió mientras se enviaba, falta enviar la nueva.
+        final checks = load(userId);
+        if (checks[id] == check) {
+          await _save(
+              userId, checks..[id] = (value: check.value, isSent: true));
         }
       }
     }
@@ -155,18 +176,13 @@ class PendingChecks {
     return turn;
   }
 
-  /// Olvida las marcas que ya están en la respuesta del servidor, o cuyo producto ya no está en la lista.
-  static Future<void> confirm(String userId, dynamic shopping) {
-    final onServer = {
-      for (final i in shopping['items'])
-        i['id'] as String: i['isChecked'] as bool
-    };
-    return _save(
-        userId,
-        load(userId)
-          ..removeWhere((id, value) =>
-              !onServer.containsKey(id) || onServer[id] == value));
-  }
+  static Map<String, PendingCheck> sent(String userId) =>
+      load(userId)..removeWhere((_, check) => !check.isSent);
+
+  /// Olvida las marcas [sent], que se enviaron antes de pedirle la lista al servidor.
+  static Future<void> confirm(String userId, Map<String, PendingCheck> sent) =>
+      _save(userId,
+          load(userId)..removeWhere((id, check) => sent[id] == check));
 }
 
 class SharedShoppingActions implements ShoppingActions {
@@ -195,8 +211,11 @@ class SharedShoppingActions implements ShoppingActions {
   Future<void> add(List<ShoppingItem> items) => _change(() async {
         // En orden, para que la lista quede como se escribió.
         for (final item in items) {
-          await _api.post(
-              '/api/shopping', {..._body(item), 'id': newMovementId()});
+          // Con el mismo id, repetir un envío que perdió su respuesta no duplica el producto.
+          await _api.post('/api/shopping', {
+            ..._body(item),
+            'id': item.id.isEmpty ? newMovementId() : item.id
+          });
         }
       });
 

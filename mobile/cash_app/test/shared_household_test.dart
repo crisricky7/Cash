@@ -309,6 +309,24 @@ void main() {
     await owner.refresh();
     expect(listOf(owner).checked.map((i) => (i.name, i.price)), [('Arroz', 4.5)]);
 
+    // A mark that was already sent does not undo what someone else does later.
+    await shopping(member).setChecked(listOf(member).items.last, true);
+    await owner.refresh();
+    await shopping(owner).setChecked(listOf(owner).items.last, false);
+    await member.refresh();
+    await owner.refresh();
+    expect(listOf(member).checked.map((i) => i.name), ['Arroz']);
+    expect(listOf(owner).checked.map((i) => i.name), ['Arroz']);
+
+    // Adding again after losing the answer does not repeat the items.
+    final eggs = listOf(member).parse('12 huevos');
+    member.api.network = _Network.losesAnswers;
+    await expectLater(shopping(member).add(eggs), throwsA(isA<CashActionException>()));
+    member.api.network = _Network.on;
+    await shopping(member).add(eggs);
+    expect(listOf(member).items.where((i) => i.name == 'huevos'), hasLength(1));
+    await shopping(member).delete(listOf(member).items.last);
+
     // Paid once, even if the answer is lost and the person tries again.
     final beforeShopping = member.balance('Bolsillo');
     final purchase = newMovementId();

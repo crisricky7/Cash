@@ -20,7 +20,11 @@ public class CheckoutCommandHandler(IUnitOfWork unitOfWork, Ledger ledger) : IRe
 
         // Two people paying for the same items must not record two expenses.
         if (await unitOfWork.Shopping.MarkBoughtAsync(ids, DateTime.UtcNow, ct) != ids.Count)
+        {
+            // The first attempt of this same purchase may have finished while this one waited.
+            if (await unitOfWork.Transactions.AnyAsync(t => t.Id == request.Id, ct)) return request.Id;
             throw new ConflictException("Otra persona cambió la lista. Revísala y vuelve a intentarlo.");
+        }
         var description = string.IsNullOrWhiteSpace(request.Description) ? "Compras" : request.Description;
         await ledger.RecordAsync(request.AccountId, request.CategoryId, request.Amount, TransactionType.Expense, description, id: request.Id, ct: ct);
         return request.Id;

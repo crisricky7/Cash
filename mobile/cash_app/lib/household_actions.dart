@@ -600,6 +600,7 @@ class SharedHouseholdActions implements HouseholdActions {
       await PendingChecks.send(
           _api, user.id, () => _ref.read(authSessionProvider)?.id == user.id);
       final sent = PendingQueue.load(user.id).where((p) => p.isSent).toList();
+      final sentChecks = PendingChecks.sent(user.id);
       final names = [
         'catalogs',
         'transactions/recent',
@@ -618,7 +619,7 @@ class SharedHouseholdActions implements HouseholdActions {
       final snapshot =
           HouseholdSnapshot(DateTime.now(), Map.fromIterables(names, answers));
       _snapshot = snapshot;
-      await PendingChecks.confirm(user.id, snapshot.data['shopping']);
+      await PendingChecks.confirm(user.id, sentChecks);
       for (final id in [
         ...sent.map((p) => p.id),
         // El servidor recibió estos aunque su respuesta se haya perdido.

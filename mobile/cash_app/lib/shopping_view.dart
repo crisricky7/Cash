@@ -54,6 +54,9 @@ class _ShoppingPageState extends ConsumerState<ShoppingPage> {
   final _focus = FocusNode();
   bool _adding = false;
 
+  /// Lo que se está agregando. Si falla, el siguiente intento usa los mismos productos.
+  (String, List<ShoppingItem>)? _attempt;
+
   @override
   void dispose() {
     _textCtrl.dispose();
@@ -71,13 +74,17 @@ class _ShoppingPageState extends ConsumerState<ShoppingPage> {
 
   Future<void> _addText() async {
     final text = _textCtrl.text;
-    final items = ref.read(shoppingProvider).parse(text);
+    final items = _attempt?.$1 == text
+        ? _attempt!.$2
+        : ref.read(shoppingProvider).parse(text);
+    _attempt = (text, items);
     if (_adding || items.isEmpty) return;
     setState(() => _adding = true);
     final added = await runAction(
         context, () => ref.read(shoppingActionsProvider).add(items));
     if (!mounted) return;
     setState(() => _adding = false);
+    if (added) _attempt = null;
     if (added && _textCtrl.text == text) _textCtrl.clear();
     _focus.requestFocus();
   }
