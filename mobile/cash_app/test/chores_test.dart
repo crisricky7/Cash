@@ -15,6 +15,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _email = 'alex@example.com';
 
+/// Answers once and accepts changes, but later reads can fail.
+class _ChildApi extends ApiClient {
+  bool answers = true;
+  bool stopped = false;
+  _ChildApi() : super(baseUrl: '');
+  @override
+  Future<dynamic> get(String path) async => answers
+      ? {'id': '1', 'name': 'Emma', 'balanceMinutes': 10, 'secondsLeft': 599, 'hasLinkedDevice': true, 'chores': [], 'requests': [], 'history': []}
+      : throw const CashActionException('No connection', noConnection: true);
+  @override
+  Future<dynamic> post(String path, Map<String, dynamic> body) async => stopped = path.endsWith('stop');
+}
+
 void main() {
   // A Wednesday.
   late DateTime now;
@@ -162,6 +175,49 @@ void main() {
     expect(find.text('25 min disponibles'), findsOneWidget);
     expect(find.text('Por aprobar (1)'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('without an answer from the server the PIN is still needed and stopping still locks', (tester) async {
+    final calls = <String, dynamic>{};
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('cash/device_lock'), (call) async {
+      calls[call.method] = call.arguments;
+      return call.method == 'status' ? {'configured': true, 'permission': true, 'allowed': <String>[]} : null;
+    });
+    const device = ChildDevice('1', 'Emma', token: 'token');
+    final api = _ChildApi();
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    Future<void> open() async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [childDeviceActionsProvider.overrideWith((ref, d) => ChildDeviceActions(d, api: api))],
+        child: const MaterialApp(home: ChildHome(device: device)),
+      ));
+      await settle();
+    }
+
+    await open();
+    expect(calls['setEndsAt']['millis'], greaterThan(0));
+    api.answers = false;
+    await tester.tap(find.text('Parar y guardar lo que queda'));
+    await settle();
+    expect(api.stopped, isTrue);
+    expect(calls['setEndsAt']['millis'], 0);
+    expect(find.text('9 min'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await open();
+    await tester.tap(find.byTooltip('Para la persona adulta'));
+    await settle();
+    await tester.tap(find.text('Desvincular este dispositivo'));
+    await settle();
+    expect(find.text('PIN de la persona adulta'), findsOneWidget);
+    expect(calls.containsKey('turnOff'), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('the device lock follows the minutes and needs the PIN', (tester) async {
     final calls = <String, dynamic>{};

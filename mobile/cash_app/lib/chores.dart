@@ -78,6 +78,17 @@ class ChildProfile {
     this.history = const [],
   });
 
+  /// Como queda al parar, hasta que se sepa el saldo final.
+  ChildProfile stopped(DateTime now) => ChildProfile(
+        id: id,
+        name: name,
+        balanceMinutes: available(now).inMinutes,
+        hasLinkedDevice: hasLinkedDevice,
+        chores: chores,
+        requests: requests,
+        history: history,
+      );
+
   bool isUsingTime(DateTime now) => timerEndsAt?.isAfter(now) ?? false;
 
   Duration available(DateTime now) => timerEndsAt == null
@@ -627,15 +638,20 @@ class ChildDevice {
 final childDeviceProvider =
     StateProvider<ChildDevice?>((ref) => ChildDevice.load());
 
+/// Tiene [ApiClient] solo si el dispositivo está vinculado a un servidor.
+final childDeviceActionsProvider =
+    Provider.family<ChildDeviceActions, ChildDevice>((ref, device) =>
+        ChildDeviceActions(device,
+            api: device.token == null
+                ? null
+                : ApiClient(
+                    baseUrl: AppConfig.apiUrl, token: () => device.token)));
+
 /// Lo que puede hacer un hijo o hija: ver sus tareas, marcarlas y usar sus minutos.
 class ChildDeviceActions {
   final ChildDevice device;
   final ApiClient? _api;
-  ChildDeviceActions(this.device, {ApiClient? api})
-      : _api = device.token == null
-            ? null
-            : api ??
-                ApiClient(baseUrl: AppConfig.apiUrl, token: () => device.token);
+  ChildDeviceActions(this.device, {ApiClient? api}) : _api = api;
 
   LocalChores get _store => LocalChores(device.email!);
 
@@ -667,7 +683,10 @@ class ChildDeviceActions {
   Future<void> startTimer() => _api == null
       ? _store.startTimer(device.childId)
       : _api.post('/api/child/timer/start', {});
-  Future<void> stopTimer() => _api == null
-      ? _store.stopTimer(device.childId)
-      : _api.post('/api/child/timer/stop', {});
+  Future<void> stopTimer() async {
+    if (_api == null) return _store.stopTimer(device.childId);
+    await _api.post('/api/child/timer/stop', {});
+    // Lo guardado todavía dice que está usando su tiempo.
+    await globalPrefs.remove(ChildDevice._snapshotKey);
+  }
 }

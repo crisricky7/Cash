@@ -26,6 +26,7 @@ class ChoresView extends ConsumerStatefulWidget {
 
 class _ChoresViewState extends ConsumerState<ChoresView> {
   Timer? _ticker;
+  int _minute = DateTime.now().minute;
 
   @override
   void initState() {
@@ -37,6 +38,12 @@ class _ChoresViewState extends ConsumerState<ChoresView> {
       });
     }
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      final minute = DateTime.now().minute;
+      if (!AppConfig.isShared && minute != _minute) {
+        // Puede que haya empezado otro día.
+        _minute = minute;
+        ref.read(choreActionsProvider).refresh();
+      }
       if (ref.read(childrenProvider).any((c) => c.timerEndsAt != null)) {
         setState(() {});
       }
@@ -751,7 +758,7 @@ class ChildHome extends ConsumerStatefulWidget {
 
 class _ChildHomeState extends ConsumerState<ChildHome>
     with WidgetsBindingObserver {
-  late final _actions = ChildDeviceActions(widget.device);
+  late final _actions = ref.read(childDeviceActionsProvider(widget.device));
   late ChildProfile? _child = _actions.lastSeen();
   LockStatus? _lock;
   String? _error;
@@ -831,8 +838,19 @@ class _ChildHomeState extends ConsumerState<ChildHome>
     }
   }
 
+  Future<void> _stop() => _change(() async {
+        await _actions.stopTimer();
+        final child = _child?.stopped(DateTime.now());
+        if (child == null || !mounted) return;
+        // El bloqueo vuelve ya, aunque falle la consulta que sigue. Si no, usaría minutos que le quedan guardados.
+        setState(() => _child = child);
+        await _syncLock(child);
+      });
+
   Future<void> _leave() async {
-    if (_lock?.isConfigured ?? false) {
+    // Se consulta aquí: sin conexión, _lock puede no saberse todavía.
+    if (DeviceLock.isSupported && (await DeviceLock.status()).isConfigured) {
+      if (!mounted) return;
       if (!await askPin(context) || !mounted) return;
     }
     final email = widget.device.email;
@@ -977,7 +995,7 @@ class _ChildHomeState extends ConsumerState<ChildHome>
                   if (using)
                     _ActionButton(
                         label: 'Parar y guardar lo que queda',
-                        onPressed: () => _change(_actions.stopTimer))
+                        onPressed: () => _stop())
                   else if (left > Duration.zero)
                     _ActionButton(
                         label: 'Usar mi tiempo',
