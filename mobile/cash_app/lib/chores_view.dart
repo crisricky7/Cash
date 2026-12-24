@@ -817,7 +817,9 @@ class _ChildHomeState extends ConsumerState<ChildHome>
 
   Future<void> _syncLock(ChildProfile child) async {
     if (!DeviceLock.isSupported) return;
-    await DeviceLock.sync(child);
+    final token = widget.device.token;
+    await DeviceLock.sync(child,
+        url: token == null ? null : AppConfig.apiUrl, token: token);
     final status = await DeviceLock.status();
     if (mounted) setState(() => _lock = status);
   }
@@ -838,14 +840,22 @@ class _ChildHomeState extends ConsumerState<ChildHome>
     }
   }
 
+  Future<void> _start() => _change(() async {
+        await _actions.startTimer();
+        await _show(_child?.started(DateTime.now()));
+      });
+
   Future<void> _stop() => _change(() async {
         await _actions.stopTimer();
-        final child = _child?.stopped(DateTime.now());
-        if (child == null || !mounted) return;
-        // El bloqueo vuelve ya, aunque falle la consulta que sigue. Si no, usaría minutos que le quedan guardados.
-        setState(() => _child = child);
-        await _syncLock(child);
+        await _show(_child?.stopped(DateTime.now()));
       });
+
+  /// El bloqueo cambia ya, aunque falle la consulta que sigue. Si no, perdería minutos o usaría los que le quedan guardados.
+  Future<void> _show(ChildProfile? child) async {
+    if (child == null || !mounted) return;
+    setState(() => _child = child);
+    await _syncLock(child);
+  }
 
   Future<void> _leave() async {
     // Se consulta aquí: sin conexión, _lock puede no saberse todavía.
@@ -999,7 +1009,7 @@ class _ChildHomeState extends ConsumerState<ChildHome>
                   else if (left > Duration.zero)
                     _ActionButton(
                         label: 'Usar mi tiempo',
-                        onPressed: () => _change(_actions.startTimer))
+                        onPressed: () => _start())
                   else
                     const Text('Haz tus tareas para ganar más minutos.',
                         textAlign: TextAlign.center),

@@ -9,6 +9,8 @@ import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
+import java.util.concurrent.Executors
+import kotlin.math.abs
 
 /** Shows the lock over an app that cannot be used now. It only learns which app is open, never what it contains. */
 class LockService : AccessibilityService() {
@@ -16,12 +18,21 @@ class LockService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val check = Runnable { checkNow() }
     private var openApp: String? = null
+    private val network = Executors.newSingleThreadExecutor()
+    private val askServer = Runnable { askServerNow() }
+    private var isAsking = false
 
-    private val onStoreChange = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> checkNow() }
+    private val onStoreChange = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        checkNow()
+        askServerLater()
+    }
 
     // Timers stop while the device sleeps, so the time is checked again when the screen turns on.
     private val onScreenOn = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = checkNow()
+        override fun onReceive(context: Context, intent: Intent) {
+            checkNow()
+            askServerNow()
+        }
     }
 
     override fun onServiceConnected() {
@@ -32,6 +43,7 @@ class LockService : AccessibilityService() {
             addAction(Intent.ACTION_USER_PRESENT)
         })
         checkNow()
+        askServerNow()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
@@ -57,14 +69,45 @@ class LockService : AccessibilityService() {
         )
     }
 
+    private fun askServerLater() {
+        handler.removeCallbacks(askServer)
+        handler.postDelayed(askServer, ASK_EVERY)
+    }
+
+    /** While minutes are being used, an adult can stop the timer or add minutes from another device. */
+    private fun askServerNow() {
+        handler.removeCallbacks(askServer)
+        val endsAt = store.endsAt
+        if (isAsking || !store.isConfigured || endsAt <= System.currentTimeMillis()) return
+        val timer = store.remoteTimer ?: return
+        isAsking = true
+        network.execute {
+            val answer = runCatching { timer.secondsLeft() }
+            handler.post {
+                isAsking = false
+                askServerLater()
+                // Without an answer the known time still applies, and so does what Cash saved in the meantime.
+                if (answer.isFailure || store.endsAt != endsAt) return@post
+                val newEnd = answer.getOrNull()?.let { System.currentTimeMillis() + it * 1000 } ?: 0
+                // The answer has whole seconds and takes a moment to arrive.
+                if (abs(newEnd - endsAt) > 3000) store.setEndsAt(newEnd)
+            }
+        }
+    }
+
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
-        handler.removeCallbacks(check)
+        handler.removeCallbacksAndMessages(null)
+        network.shutdownNow()
         if (::store.isInitialized) {
             store.prefs.unregisterOnSharedPreferenceChangeListener(onStoreChange)
             unregisterReceiver(onScreenOn)
         }
         super.onDestroy()
+    }
+
+    private companion object {
+        const val ASK_EVERY = 20_000L
     }
 }

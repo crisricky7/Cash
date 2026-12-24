@@ -45,7 +45,10 @@ class LockChannel(private val context: Context, messenger: BinaryMessenger) {
             "checkPin" -> return store.checkPin(call.argument<String>("pin")!!)
             "setPin" -> store.setPin(call.argument<String>("pin")!!)
             "setAllowed" -> store.setAllowed(call.argument<List<String>>("apps")!!.toSet())
-            "setEndsAt" -> store.setEndsAt(call.argument<Number>("millis")!!.toLong())
+            "setEndsAt" -> {
+                store.setServer(call.argument("url"), call.argument("token"))
+                store.setEndsAt(call.argument<Number>("millis")!!.toLong())
+            }
             "lockNow" -> store.closeForAdult()
             "turnOff" -> store.turnOff()
             "openPermission" -> openSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

@@ -89,6 +89,20 @@ class ChildProfile {
         history: history,
       );
 
+  /// Como queda al empezar a usar los minutos, hasta que el servidor lo confirme.
+  ChildProfile started(DateTime now) => isUsingTime(now)
+      ? this
+      : ChildProfile(
+          id: id,
+          name: name,
+          balanceMinutes: balanceMinutes,
+          timerEndsAt: now.add(Duration(minutes: balanceMinutes)),
+          hasLinkedDevice: hasLinkedDevice,
+          chores: chores,
+          requests: requests,
+          history: history,
+        );
+
   bool isUsingTime(DateTime now) => timerEndsAt?.isAfter(now) ?? false;
 
   Duration available(DateTime now) => timerEndsAt == null

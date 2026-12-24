@@ -15,6 +15,11 @@ done
 echo "Ordinary app: ${other:?None of the expected apps is installed: $installed}"
 adb shell pm grant "$other" android.permission.POST_NOTIFICATIONS 2> /dev/null || true
 
+# The test answers as the household's server, without https. Only this debug build may talk to it.
+debug=android/app/src/debug/AndroidManifest.xml
+grep usesCleartextTraffic "$debug" > /dev/null ||
+  sed -i 's|</manifest>|    <application android:usesCleartextTraffic="true"/>\n</manifest>|' "$debug"
+
 adb logcat -c
 # What the test prints does not reach the device's log, and the reporter for GitHub holds it until the end.
 log=build/lock-test.log
@@ -65,6 +70,12 @@ sleep 4
 expect_top "$other" 1 lock-still-using
 # Nobody touches anything: the time runs out while the app is open.
 expect_top BlockActivity 45 lock-time-over
+
+phase remote-using
+open_app "$other"
+expect_top "$other" 15 lock-remote-using
+phase remote-stop
+expect_top BlockActivity 40 lock-remote-stop
 
 phase off
 open_app "$other"
