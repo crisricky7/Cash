@@ -19,4 +19,5 @@ grep -q android.permission.INTERNET "$manifest"
 python3 android_lock/install.py
 # Only a Mac can build for iPhone and iPad. This needs the xcodeproj gem.
 if [ "$(uname)" = Darwin ]; then ruby ios_lock/install.rb; fi
+python3 tool/set_name.py
 flutter pub get

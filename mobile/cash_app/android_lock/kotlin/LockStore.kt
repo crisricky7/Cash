@@ -15,7 +15,7 @@ import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
-/** What the lock remembers on this device. It works without a connection and while Cash is closed. */
+/** What the lock remembers on this device. It works without a connection and while the app is closed. */
 class LockStore(private val context: Context) {
     val prefs: SharedPreferences = context.getSharedPreferences("cash_device_lock", Context.MODE_PRIVATE)
 

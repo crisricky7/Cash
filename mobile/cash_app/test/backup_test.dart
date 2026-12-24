@@ -104,4 +104,10 @@ void main() {
       expect(Backup.of(ana.email, DateTime(2026)).text, before);
     }
   });
+
+  test('a backup from when the app was called Cash still opens', () {
+    final backup = Backup.parse(
+        '{"app":"cash","version":1,"savedAt":"2026-12-24T18:00:00.000Z","data":{"tx":[{"id":"t1"}]}}');
+    expect(backup.movements, 1);
+  });
 }

@@ -4,7 +4,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
 
-/** Asks the household's server for the child's timer, which an adult can stop from another device while Cash is closed. */
+/** Asks the household's server for the child's timer, which an adult can stop from another device while the app is closed. */
 class RemoteTimer(private val url: String, private val token: String) {
     /** The seconds left, or null when the timer is stopped. Fails without an answer from the server. */
     fun secondsLeft(): Long? {
