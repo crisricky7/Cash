@@ -30,7 +30,7 @@ class AlertsCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = DateTime.now();
+    final now = ref.watch(todayProvider);
     final soon = due.where((p) => p.daysFrom(now) <= 7).toList();
     final budgets = budgetAlerts(
         ref.watch(categoriesProvider), ref.watch(monthsProvider).last);
@@ -104,7 +104,7 @@ class SplitCard extends ConsumerWidget {
     final spent = spentByMember(
         members,
         transactionsInMonth(
-            ref.watch(transactionsListProvider), DateTime.now()));
+            ref.watch(transactionsListProvider), ref.watch(todayProvider)));
     String label(String id) {
       final member = members.firstWhere((m) => m.id == id);
       final isRepeated = members.where((m) => m.name == member.name).length > 1;

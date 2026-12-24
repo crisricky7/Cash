@@ -1,5 +1,7 @@
 import 'package:cash_app/models.dart';
 import 'package:cash_app/planning.dart';
+import 'package:cash_app/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 TxItem _tx(double amount, DateTime date,
@@ -41,7 +43,7 @@ void main() {
   test('movements still to be sent count in their month', () {
     TxItem pending(double amount, DateTime date) => TxItem(
         id: '$amount', description: 'x', amount: amount, type: 2, categoryName: 'Comida',
-        accountName: 'Banco', memberName: 'Ana', date: date, isPending: true);
+        accountName: 'Banco', memberName: 'Ana', date: date, isExtra: true);
     final months = mergeMonths([
       MonthSummary(DateTime(2025, 12)),
       MonthSummary(DateTime(2026), expense: 50, expenseByCategory: const {'Comida': 50}),
@@ -52,10 +54,28 @@ void main() {
       pending(3, DateTime(2026, 2, 5)),
       _tx(50, DateTime(2026, 1, 6)),
     ], now);
-    expect(months.map((m) => m.expense), [8, 70, 3]);
+    // The server decides the month, so its total wins over the list.
+    expect(months.map((m) => m.expense), [8, 70, 1002]);
+    // Data saved last month says nothing about this one.
+    expect(
+        mergeMonths([], [pending(3, DateTime(2026, 2, 5)), _tx(4, DateTime(2026, 2, 6))], now)
+            .single.expense,
+        7);
     expect(months[1].expenseByCategory, {'Comida': 70});
     expect(months[1].smallCount, 0);
     expect(months[0].smallCount, 1);
+  });
+
+  testWidgets('an app left open moves on to the next month', (tester) async {
+    var clock = DateTime(2026, 1, 31, 23, 50);
+    final container = ProviderContainer(
+        overrides: [clockProvider.overrideWithValue(() => clock)]);
+    container.listen(todayProvider, (_, __) {});
+    expect(container.read(todayProvider), DateTime(2026, 1, 31));
+    clock = DateTime(2026, 2, 1, 0, 1);
+    await tester.pump(const Duration(minutes: 11));
+    expect(container.read(todayProvider), DateTime(2026, 2, 1));
+    container.dispose();
   });
 
   test('people with the same name are different people', () {
