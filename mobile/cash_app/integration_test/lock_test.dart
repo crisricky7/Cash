@@ -9,7 +9,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   test('locks other apps while no minutes are being used', () async {
-    // The script waits for these lines in the device's log.
+    // The script waits for these lines in the output of this test.
     void say(String phase) => debugPrint('CASH_LOCK_PHASE $phase');
     Future<void> endsAt(DateTime? time) =>
         DeviceLock.sync(ChildProfile(id: '1', name: 'Emma', timerEndsAt: time));
