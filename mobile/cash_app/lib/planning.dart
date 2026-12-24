@@ -105,7 +105,7 @@ DateTime dueDateIn(DateTime month, int day) {
   return DateTime(month.year, month.month, day < lastDay ? day : lastDay);
 }
 
-/// Un pago fijo o una cuota que falta pagar este mes.
+/// Un pago fijo o una cuota que falta pagar este mes, o un ingreso fijo que falta recibir.
 class DuePayment {
   final String title;
   final double amount;
@@ -114,6 +114,8 @@ class DuePayment {
   final CreditInstallmentModel? installment;
   const DuePayment(this.title, this.amount, this.date,
       {this.bill, this.installment});
+
+  bool get isIncome => bill?.isIncome ?? false;
 
   /// Negativo si ya venció.
   int daysFrom(DateTime now) => DateTime.utc(date.year, date.month, date.day)

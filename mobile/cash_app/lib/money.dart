@@ -5,6 +5,12 @@ import 'models.dart';
 // ============================================================================
 // MONTOS Y MOVIMIENTOS
 // ============================================================================
+/// En minúsculas y sin tildes, para comparar textos.
+String normalizeText(String text) {
+  const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u'};
+  return text.toLowerCase().split('').map((c) => accents[c] ?? c).join();
+}
+
 /// Lee montos como "8.50", "8,50", "1,200.50" o "1.200,50". Devuelve null si no es un número.
 double? parseAmount(String raw) {
   var text = raw.replaceAll(RegExp(r'[\s\$]'), '');
@@ -94,11 +100,6 @@ String generateTransactionsCsv(List<TxItem> items) {
 // MOTOR INTELIGENTE DE LENGUAJE NATURAL (REGISTRO EN 3 SEGUNDOS)
 // ============================================================================
 class SmartInputParser {
-  static String _normalize(String text) {
-    const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u'};
-    return text.toLowerCase().split('').map((c) => accents[c] ?? c).join();
-  }
-
   // Con varios números gana el que lleva \$, luego el que tiene decimales y luego el último:
   // en "Internet 2 meses 45" el monto es 45.
   static RegExpMatch? _findAmount(String text) {
@@ -122,6 +123,38 @@ class SmartInputParser {
     (['cine', 'salida'], 'ocio'),
   ];
 
+  static Set<String> _words(String text) =>
+      normalizeText(text).split(RegExp(r'[^a-z0-9ñ]+')).toSet();
+
+  static bool _mentions(Set<String> words, List<String> options) =>
+      options.any((o) => words.contains(o) || words.contains('${o}s'));
+
+  /// La categoría del [type] que mejor va con el texto. Null si no hay ninguna de ese tipo.
+  static CategoryModel? suggestCategory(
+      String text, List<CategoryModel> categories, int type) {
+    final words = _words(text);
+    final options = categories.where((c) => c.type == type).toList();
+    CategoryModel? categoryNamed(String part) =>
+        options.where((c) => normalizeText(c.name).contains(part)).firstOrNull;
+
+    // Primero, una categoría cuyo nombre comparte una palabra con el texto. Sirve también
+    // para las que crea la persona. Después, palabras conocidas.
+    CategoryModel? found = options
+        .where((c) => normalizeText(c.name)
+            .split(RegExp(r'[^a-z0-9ñ]+'))
+            .any((w) => w.length > 3 && words.contains(w)))
+        .firstOrNull;
+    if (found == null) {
+      for (final (keywords, part) in _knownWords) {
+        if (_mentions(words, keywords)) found = categoryNamed(part);
+        if (found != null) break;
+      }
+    }
+    return found ??
+        categoryNamed(type == 1 ? 'sueldo' : 'aliment') ??
+        options.firstOrNull;
+  }
+
   static ({
     double amount,
     String description,
@@ -143,17 +176,16 @@ class SmartInputParser {
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
 
-    final lower = _normalize(text);
-    final words = lower.split(RegExp(r'[^a-z0-9ñ]+')).toSet();
-    bool mentions(List<String> options) =>
-        options.any((o) => words.contains(o) || words.contains('${o}s'));
+    final lower = normalizeText(text);
+    final words = _words(text);
+    bool mentions(List<String> options) => _mentions(words, options);
 
     final isIncome = mentions(
         ['sueldo', 'ingreso', 'abono', 'cobro', 'salario', 'honorario']);
 
     // Buscar si el texto menciona el nombre de alguna cuenta creada por el usuario
     final named =
-        accounts.where((a) => lower.contains(_normalize(a.name))).firstOrNull;
+        accounts.where((a) => lower.contains(normalizeText(a.name))).firstOrNull;
     String selectedAccount = (named ?? accounts.first).name;
     if (named == null) {
       if (mentions(['deuna', 'payphone', 'billetera', 'qr'])) {
@@ -165,25 +197,7 @@ class SmartInputParser {
       }
     }
 
-    final options =
-        categories.where((c) => c.type == (isIncome ? 1 : 2)).toList();
-    CategoryModel? categoryNamed(String part) =>
-        options.where((c) => _normalize(c.name).contains(part)).firstOrNull;
-
-    // Primero, una categoría cuyo nombre comparte una palabra con el texto. Sirve también
-    // para las que crea la persona. Después, palabras conocidas.
-    CategoryModel? found = options
-        .where((c) => _normalize(c.name)
-            .split(RegExp(r'[^a-z0-9ñ]+'))
-            .any((w) => w.length > 3 && words.contains(w)))
-        .firstOrNull;
-    if (found == null) {
-      for (final (keywords, part) in _knownWords) {
-        if (mentions(keywords)) found = categoryNamed(part);
-        if (found != null) break;
-      }
-    }
-    found ??= categoryNamed(isIncome ? 'sueldo' : 'aliment') ?? options.firstOrNull;
+    final found = suggestCategory(text, categories, isIncome ? 1 : 2);
     final category = found?.name ?? (isIncome ? 'Ingresos' : 'General');
 
     final finalDesc = cleanWords.isEmpty

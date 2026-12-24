@@ -6,6 +6,8 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- Movements from a bank statement, as a CSV file or rows pasted from a spreadsheet. The app marks the ones already recorded.
+- Income that repeats every month, such as a salary.
 - Movements, categories, budgets, bills and goals can be edited. A movement can have a past date.
 - The last 12 months, with income, expenses and categories compared with the month before.
 - "Hoy" lists payments due within a week and budgets almost used or exceeded.

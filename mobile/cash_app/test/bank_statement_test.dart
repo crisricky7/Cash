@@ -1,0 +1,100 @@
+import 'package:cash_app/bank_statement.dart';
+import 'package:cash_app/models.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// Made-up statements. Titles and order vary from bank to bank.
+void main() {
+  List<(int, int, String, double)> read(String text) => BankStatement.parse(text)
+      .rows
+      .map((r) => (r.date.month, r.date.day, r.description, r.amount))
+      .toList();
+
+  test('a type column, notes above and semicolons', () {
+    final statement = BankStatement.parse('''
+Banco Demo;;;;
+Cuenta de Ahorros;Fecha de corte 24/12/2026;;;
+Fecha;Concepto;Tipo;Monto;Saldo
+24/12/2026;"PAGO; LUZ";D;41,20;1.058,80
+23/12/2026;SUELDO;C;1.100,00;1.100,00
+;;;Total;1.058,80
+''');
+    expect(statement.rows.map((r) => (r.date.day, r.description, r.amount)),
+        [(24, 'PAGO; LUZ', -41.2), (23, 'SUELDO', 1100.0)]);
+    expect((statement.balance, statement.skipped), (1058.8, 0));
+  });
+
+  test('separate debit and credit columns copied from a spreadsheet', () {
+    final statement = BankStatement.parse(
+        'Fecha\tFecha valor\tDescripción\tValor Débito\tValor Crédito\tSaldo\r\n'
+        '2026-12-01\t2026-12-02\tDepósito\t\t\$ 200.00\t300.00\r\n'
+        '2026-12-03\t2026-12-03\tFarmacia\t20.50\t0.00\t279.50\r\n');
+    expect(statement.rows.map((r) => (r.date.day, r.description, r.amount)),
+        [(1, 'Depósito', 200.0), (3, 'Farmacia', -20.5)]);
+    expect(statement.balance, 279.5);
+  });
+
+  test('signed amounts, and a type that does not say the direction', () {
+    expect(
+        read('Fecha,Tipo,Detalle,Valor\n'
+            '05-dic-26,Transferencia,"Ana ""A"" Demo",(15.00)\n'
+            '6 de diciembre de 2026,Transferencia,Luis,"1,200.00"\n'),
+        [(12, 5, 'Ana "A" Demo', -15.0), (12, 6, 'Luis', 1200.0)]);
+  });
+
+  test('the month goes first only when a date proves it', () {
+    expect(read('Fecha,Valor\n12/24/2026,-1\n12/03/2026,-2').map((r) => (r.$1, r.$2)),
+        [(12, 24), (12, 3)]);
+    expect(read('Fecha,Valor\n03/12/2026,-1\n04/12/2026,-2').map((r) => (r.$1, r.$2)),
+        [(12, 3), (12, 4)]);
+  });
+
+  test('what cannot be read is counted or explained', () {
+    expect(BankStatement.parse('Fecha,Valor\n31/02/2026,-1\n01/02/2026,abc\n01/02/2026,-3').skipped, 2);
+    for (final (text, reason) in [
+      ('hola', 'títulos'),
+      ('Fecha,Valor\n', 'movimientos'),
+      ('Fecha,Valor\n01/02/2026,5', 'gasto'),
+    ]) {
+      expect(() => BankStatement.parse(text),
+          throwsA(isA<FormatException>().having((e) => e.message, 'message', contains(reason))));
+    }
+  });
+
+  TxItem tx(int day, double amount, {int type = 2, String text = 'x', String category = '', String from = 'Banco', String? to}) =>
+      TxItem(id: '$day$amount$text', description: text, amount: amount, type: type, categoryName: category,
+          accountName: from, destinationAccountName: to, memberName: 'Ana', date: DateTime(2026, 12, day, 20));
+
+  test('each recorded movement explains one row', () {
+    final rows = [
+      StatementRow(DateTime(2026, 12, 9, 12), 'near', -3.5),
+      StatementRow(DateTime(2026, 12, 10, 12), 'same day', -3.5),
+      StatementRow(DateTime(2026, 12, 10, 12), 'wrong direction', 3.5),
+      StatementRow(DateTime(2026, 12, 15, 12), 'from another account', 50),
+      StatementRow(DateTime(2026, 12, 20, 12), 'too far', -8),
+    ];
+    expect(
+        alreadyRecorded(rows, [
+          tx(10, 3.5),
+          tx(9, 3.5, from: 'Efectivo'),
+          tx(17, 50, type: 3, from: 'Efectivo', to: 'Banco'),
+          tx(24, 8),
+        ], 'Banco'),
+        {1, 3});
+  });
+
+  test('the category comes from the last similar movement', () {
+    final categories = [
+      for (final (name, type) in [('Alimentación', 2), ('Transporte', 2), ('Sueldo', 1)])
+        CategoryModel(id: name, name: name, type: type, monthlyBudget: 0)
+    ];
+    StatementRow row(String text, double amount) => StatementRow(DateTime(2026, 12, 9), text, amount);
+    final before = [
+      tx(1, 1, text: 'POS 0011 TIENDA DEMO', category: 'Alimentación'),
+      tx(2, 1, text: 'POS 0012 TIENDA DEMO', category: 'Transporte'),
+      tx(3, 1, text: 'POS 0013 TIENDA DEMO', category: 'Borrada'),
+    ];
+    expect(categoryFor(row('POS 9999 Tienda Demo', -2), before, categories), 'Transporte');
+    expect(categoryFor(row('Taxi', -2), before, categories), 'Transporte');
+    expect(categoryFor(row('POS 1 TIENDA DEMO', 2), before, categories), 'Sueldo');
+  });
+}

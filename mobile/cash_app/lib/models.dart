@@ -401,6 +401,7 @@ class RecurringBillModel {
   final String category;
   final double amount;
   final int dueDay;
+  final bool isIncome; // Un ingreso que se repite, como el sueldo
   final String? paidMonth; // Último mes pagado, 'yyyy-MM'
 
   RecurringBillModel({
@@ -409,6 +410,7 @@ class RecurringBillModel {
     required this.category,
     required this.amount,
     required this.dueDay,
+    this.isIncome = false,
     this.paidMonth,
   });
 
@@ -424,6 +426,7 @@ class RecurringBillModel {
         category: category ?? this.category,
         amount: amount ?? this.amount,
         dueDay: dueDay ?? this.dueDay,
+        isIncome: isIncome,
         paidMonth: paidMonth,
       );
 
@@ -433,6 +436,7 @@ class RecurringBillModel {
         category: category,
         amount: amount,
         dueDay: dueDay,
+        isIncome: isIncome,
         paidMonth: month,
       );
 
@@ -442,6 +446,7 @@ class RecurringBillModel {
         'category': category,
         'amount': amount,
         'dueDay': dueDay,
+        'isIncome': isIncome,
         'paidMonth': paidMonth,
       };
 
@@ -451,6 +456,7 @@ class RecurringBillModel {
         category: j['category'] ?? 'Servicios Básicos',
         amount: (j['amount'] as num?)?.toDouble() ?? 0.0,
         dueDay: j['dueDay'] ?? 15,
+        isIncome: j['isIncome'] ?? false,
         paidMonth: j['paidMonth'],
       );
 }
