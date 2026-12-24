@@ -12,8 +12,11 @@ rm -f test/widget_test.dart
 # Flutter only adds this permission to debug builds, and the app needs it to reach the API.
 manifest=android/app/src/main/AndroidManifest.xml
 if ! grep -q android.permission.INTERNET "$manifest"; then
-  sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$manifest"
+  # perl, because sed -i is different on macOS.
+  perl -pi -e 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$manifest"
 fi
 grep -q android.permission.INTERNET "$manifest"
 python3 android_lock/install.py
+# Only a Mac can build for iPhone and iPad. This needs the xcodeproj gem.
+if [ "$(uname)" = Darwin ]; then ruby ios_lock/install.rb; fi
 flutter pub get

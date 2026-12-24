@@ -13,24 +13,33 @@ class LockStatus {
   /// Hay un PIN: una persona adulta activó el bloqueo.
   final bool isConfigured;
 
-  /// Android permite que Cash bloquee. Sin esto, el bloqueo no funciona.
+  /// Android o iOS permiten que Cash bloquee. Sin esto, el bloqueo no funciona.
   final bool hasPermission;
   final Set<String> allowedApps;
-  const LockStatus(this.isConfigured, this.hasPermission, this.allowedApps);
+
+  /// iOS solo dice cuántas apps se permiten, no cuáles.
+  final int allowedCount;
+  const LockStatus(this.isConfigured, this.hasPermission, this.allowedApps,
+      this.allowedCount);
   bool get isActive => isConfigured && hasPermission;
 }
 
-/// Bloquea las demás apps de este dispositivo mientras no se estén usando los minutos. La parte nativa está en android_lock/.
+/// Bloquea las demás apps de este dispositivo mientras no se estén usando los minutos. La parte nativa está en android_lock/ y en ios_lock/.
 class DeviceLock {
   static const _channel = MethodChannel('cash/device_lock');
 
   static bool get isSupported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb && (isApple || defaultTargetPlatform == TargetPlatform.android);
+
+  /// iPhone o iPad: el permiso, las apps y los ajustes los maneja iOS.
+  static bool get isApple =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   static Future<LockStatus> status() async {
     final j = (await _channel.invokeMapMethod<String, dynamic>('status'))!;
-    return LockStatus(j['configured'], j['permission'],
-        (j['allowed'] as List).cast<String>().toSet());
+    final allowed = (j['allowed'] as List).cast<String>().toSet();
+    return LockStatus(j['configured'], j['permission'], allowed,
+        j['allowedCount'] ?? allowed.length);
   }
 
   static Future<List<LockableApp>> apps() async => [
@@ -47,6 +56,8 @@ class DeviceLock {
   /// null si el PIN es correcto. Si no, el motivo.
   static Future<String?> checkPin(String pin) =>
       _channel.invokeMethod<String>('checkPin', {'pin': pin});
+  /// Abre la lista de apps de iOS y termina cuando se cierra.
+  static Future<void> chooseAllowed() => _channel.invokeMethod('chooseAllowed');
   static Future<void> setAllowed(Set<String> apps) =>
       _channel.invokeMethod('setAllowed', {'apps': apps.toList()});
 
@@ -55,7 +66,7 @@ class DeviceLock {
   static Future<void> turnOff() => _channel.invokeMethod('turnOff');
 
   /// Hasta cuándo se pueden usar las demás apps. El bloqueo llega a esa hora aunque Cash esté cerrada o sin conexión.
-  /// Con [url] y [token], pregunta además al servidor si una persona adulta paró el tiempo.
+  /// Con [url] y [token], Android pregunta además al servidor si una persona adulta paró el tiempo. iOS no deja preguntar con Cash cerrada.
   static Future<void> sync(ChildProfile child, {String? url, String? token}) async {
     if (!isSupported) return;
     await _channel.invokeMethod('setEndsAt', {

@@ -6,6 +6,7 @@ import 'package:cash_app/providers.dart';
 import 'package:cash_app/storage.dart';
 import 'package:cash_app/api_client.dart';
 import 'package:cash_app/device_lock.dart';
+import 'package:cash_app/device_lock_view.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -268,4 +269,51 @@ void main() {
     expect(calls.containsKey('turnOff'), isFalse);
     await tester.pumpWidget(const SizedBox());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('on an iPhone Apple gives the permission and shows the apps', (tester) async {
+    final calls = <String>[];
+    var permission = false;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('cash/device_lock'), (call) async {
+      calls.add(call.method);
+      if (call.method == 'openPermission' && calls.where((c) => c == 'openPermission').length == 1) {
+        throw PlatformException(code: 'lock', message: 'Este dispositivo no usa una cuenta infantil.');
+      }
+      if (call.method == 'openPermission') permission = true;
+      return call.method == 'status'
+          ? {'configured': true, 'permission': permission, 'allowed': <String>[], 'allowedCount': 2}
+          : null;
+    });
+    await tester.pumpWidget(const MaterialApp(home: DeviceLockSettings(childName: 'Emma')));
+    await tester.pumpAndSettle();
+    expect(find.text('Falta un permiso de Apple'), findsOneWidget);
+    await tester.tap(find.text('Dar permiso'));
+    await tester.pumpAndSettle();
+    expect(find.text('Este dispositivo no usa una cuenta infantil.'), findsOneWidget);
+    await tester.tap(find.text('Dar permiso'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bloqueo activo'), findsOneWidget);
+    expect(find.text('Este dispositivo no usa una cuenta infantil.'), findsNothing);
+    expect(find.text('2 apps elegidas.'), findsOneWidget);
+    await tester.tap(find.text('Elegir apps'));
+    await tester.pumpAndSettle();
+    expect(calls, contains('chooseAllowed'));
+    expect(calls, isNot(contains('apps')));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('a child sees when iOS could not open the apps', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('cash/device_lock'), (call) async {
+      if (call.method == 'setEndsAt') throw PlatformException(code: 'lock', message: 'Siguen bloqueadas.');
+      return call.method == 'status'
+          ? {'configured': true, 'permission': true, 'allowed': <String>[], 'allowedCount': 0}
+          : null;
+    });
+    final device = ChildDevice(child().id, 'Emma', email: _email);
+    await tester.pumpWidget(ProviderScope(child: MaterialApp(home: ChildHome(device: device))));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Siguen bloqueadas.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }
