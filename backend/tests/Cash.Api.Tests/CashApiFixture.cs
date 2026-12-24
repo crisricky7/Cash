@@ -47,6 +47,8 @@ public sealed class CashApiFixture : IAsyncLifetime
         return ClientFor((await response.Content.ReadFromJsonAsync<AuthResponse>())!.Token);
     }
 
+    public IServiceProvider Services => _factory!.Services;
+
     public HttpClient ClientFor(string token)
     {
         var client = _factory!.CreateClient();

@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'chores.dart';
 import 'models.dart';
 
 late SharedPreferences globalPrefs;
@@ -152,6 +153,7 @@ class CashStorageEngine {
       getBills(email).isNotEmpty ||
       getInstallments(email).isNotEmpty ||
       getGoals(email).isNotEmpty ||
+      LocalChores(email).load().isNotEmpty ||
       getAccounts(email).any((a) => a.balance != 0);
 
   static Future<void> replaceUser(RegisteredUser user) => saveRegisteredUsers([

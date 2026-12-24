@@ -6,6 +6,7 @@ using Cash.Application;
 using Cash.Application.DTOs;
 using Cash.Application.Features.Auth.Commands;
 using Cash.Application.Features.Catalogs.Queries;
+using Cash.Application.Features.Chores;
 using Cash.Application.Features.Dashboard.Queries;
 using Cash.Application.Features.Households;
 using Cash.Application.Features.Transactions.Commands;
@@ -16,6 +17,7 @@ using Cash.Infrastructure.Persistence;
 using DotNetEnv;
 using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -51,6 +53,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             OnTokenValidated = async context =>
             {
                 var db = context.HttpContext.RequestServices.GetRequiredService<CashDbContext>();
+                if (Guid.TryParse(context.Principal?.FindFirstValue(ICurrentUser.ChildIdClaim), out var childId))
+                {
+                    var isLinked = int.TryParse(context.Principal?.FindFirstValue(ICurrentUser.SessionVersionClaim), out var linkVersion)
+                        && await db.Children.IgnoreQueryFilters().AnyAsync(c => c.Id == childId && c.SessionVersion == linkVersion, context.HttpContext.RequestAborted);
+                    if (!isLinked) context.Fail("El dispositivo ya no está vinculado.");
+                    return;
+                }
                 var isCurrent = Guid.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
                     && int.TryParse(context.Principal?.FindFirstValue(ICurrentUser.SessionVersionClaim), out var version)
                     && await db.Users.AnyAsync(u => u.Id == id && u.SessionVersion == version, context.HttpContext.RequestAborted);
@@ -58,7 +67,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             }
         };
     });
-builder.Services.AddAuthorization();
+// The default policy covers every endpoint that asks for authorization, so a child's device only reaches its own.
+builder.Services.AddAuthorizationBuilder()
+    .SetDefaultPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireClaim(ClaimTypes.NameIdentifier).Build())
+    .AddPolicy(ChoresEndpoints.ChildPolicy, p => p.RequireAuthenticatedUser().RequireClaim(ICurrentUser.ChildIdClaim));
 
 const string AuthLimit = "auth";
 var authAttemptsPerMinute = builder.Configuration.GetValue("RateLimit:AuthPerMinute", 10);
@@ -91,6 +103,8 @@ app.MapGet("/health", async (CashDbContext db, CancellationToken ct) =>
 api.MapPost("/auth/login", async (LoginCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
 api.MapPost("/auth/register", async (RegisterMemberCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
+
+api.MapPost("/auth/child", async (LinkDeviceCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
 api.MapPost("/auth/reset-password", async (ResetPasswordCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
@@ -143,6 +157,7 @@ app.MapExportEndpoints();
 app.MapCatalogsCrudEndpoints();
 app.MapPlanningEndpoints();
 app.MapFamilyEndpoints();
+app.MapChoresEndpoints();
 
 app.Run();
 

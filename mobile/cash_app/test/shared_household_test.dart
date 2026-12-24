@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cash_app/api_client.dart';
+import 'package:cash_app/chores.dart';
 import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/planning.dart';
@@ -13,6 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Two people against a running API: CASH_TEST_API=http://localhost:5000 flutter test
 final _url = Platform.environment['CASH_TEST_API'];
+
+final _refProvider = Provider<Ref>((ref) => ref);
 
 enum _Network { on, off, losesAnswers }
 
@@ -86,6 +89,41 @@ void main() {
     globalPrefs = await SharedPreferences.getInstance();
     anonymous = ApiClient(baseUrl: _url ?? '', token: () => null);
   });
+
+  test('a child earns and uses minutes from a linked device', () async {
+    final run = DateTime.now().microsecondsSinceEpoch;
+    final parent = await _Person.enter(await anonymous.register(
+        'Ana Demo', 'chores$run@example.com', 'demo-password'));
+    final chores = SharedChoreActions(parent.container.read(_refProvider), parent.api,
+        refresh: parent.actions.refresh);
+    ChildProfile child() => parent.read(childrenProvider).single;
+
+    await chores.addChild('Emma');
+    await chores.addChore([child().id], 'Leer', 20, ChoreRepeat.daily);
+    final code = await chores.linkCode(child());
+    final device = await ChildDevice.link(anonymous, code.toLowerCase());
+    expect(ChildDevice.load()?.token, device.token);
+    final emma = ChildDeviceActions(device,
+        api: ApiClient(baseUrl: _url!, token: () => device.token));
+
+    await emma.markDone((await emma.load()).chores.single);
+    await parent.refresh();
+    expect(child().hasLinkedDevice, isTrue);
+    await chores.review(child().requests.single, approve: true);
+    expect(child().balanceMinutes, 20);
+
+    await emma.startTimer();
+    final using = await emma.load();
+    expect(using.available(DateTime.now()).inSeconds, inInclusiveRange(1100, 1200));
+    expect(emma.lastSeen()?.timerEndsAt, using.timerEndsAt);
+    await parent.refresh();
+    await chores.stopTimer(child());
+    expect((await emma.load()).balanceMinutes, 19);
+
+    await chores.unlinkDevices(child());
+    await expectLater(emma.load(),
+        throwsA(isA<CashActionException>().having((e) => e.sessionExpired, 'closed', isTrue)));
+  }, skip: _url == null ? 'Set CASH_TEST_API' : false);
 
   test('two people share accounts, payments and plans', () async {
     final run = DateTime.now().microsecondsSinceEpoch;

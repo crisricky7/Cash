@@ -11,28 +11,32 @@ namespace Cash.Infrastructure.Security;
 
 public class JwtProvider(IConfiguration configuration) : IJwtProvider
 {
-    public string GenerateToken(User user)
+    public string GenerateToken(User user) => Sign(TimeSpan.FromDays(30),
+        new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+        new Claim(JwtRegisteredClaimNames.Email, user.Email),
+        new Claim("fullName", user.FullName),
+        new Claim("householdId", user.HouseholdId.ToString()),
+        new Claim(ICurrentUser.SessionVersionClaim, user.SessionVersion.ToString()),
+        new Claim(ClaimTypes.Role, user.Role));
+
+    // Longer, because a child cannot sign in again without an adult. An adult can unlink the device at any time.
+    public string GenerateToken(Child child) => Sign(TimeSpan.FromDays(365),
+        new Claim(ICurrentUser.ChildIdClaim, child.Id.ToString()),
+        new Claim("householdId", child.HouseholdId.ToString()),
+        new Claim(ICurrentUser.SessionVersionClaim, child.SessionVersion.ToString()));
+
+    private string Sign(TimeSpan lifetime, params Claim[] claims)
     {
         var secret = configuration["Jwt:Secret"]
             ?? throw new InvalidOperationException("Falta la variable de entorno Jwt__Secret.");
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
-        {
-            new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-            new Claim(JwtRegisteredClaimNames.Email, user.Email),
-            new Claim("fullName", user.FullName),
-            new Claim("householdId", user.HouseholdId.ToString()),
-            new Claim(ICurrentUser.SessionVersionClaim, user.SessionVersion.ToString()),
-            new Claim(ClaimTypes.Role, user.Role)
-        };
-
         var token = new JwtSecurityToken(
             issuer: "Cash.Api",
             audience: "Cash.Mobile",
             claims: claims,
-            expires: DateTime.UtcNow.AddDays(30),
+            expires: DateTime.UtcNow.Add(lifetime),
             signingCredentials: creds);
 
         return new JwtSecurityTokenHandler().WriteToken(token);

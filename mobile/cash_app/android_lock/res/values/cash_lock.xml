@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cash_lock_label">Cash: bloqueo por tiempo de uso</string>
+    <string name="cash_lock_description">Bloquea las demás apps cuando se acaban los minutos. Solo sabe qué app está abierta: no lee la pantalla ni lo que se escribe.</string>
+</resources>

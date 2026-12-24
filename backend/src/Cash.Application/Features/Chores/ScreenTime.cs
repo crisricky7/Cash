@@ -1,0 +1,164 @@
+using Cash.Domain;
+using Cash.Domain.Entities;
+using Cash.Domain.Interfaces;
+
+namespace Cash.Application.Features.Chores;
+
+/// <summary>
+/// Changes a child's minutes. Every method locks the child first, so approvals, the timer and corrections that arrive
+/// at the same time never count twice.
+/// </summary>
+public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, TimeProvider clock)
+{
+    public const int MaxChoreMinutes = 600;
+    public const int MaxAdjustmentMinutes = 1440;
+    private static readonly DateOnly OnlyPeriod = new(2000, 1, 1);
+
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    /// <summary>The period that a chore done now counts for. Weeks start on Monday.</summary>
+    public DateOnly PeriodOf(ChoreRepeat repeat)
+    {
+        var today = DateOnly.FromDateTime(calendar.Today);
+        return repeat switch
+        {
+            ChoreRepeat.Daily => today,
+            ChoreRepeat.Weekly => today.AddDays(-(((int)today.DayOfWeek + 6) % 7)),
+            _ => OnlyPeriod
+        };
+    }
+
+    /// <summary>Asks for the minutes of a chore. An adult gives them at once; a child waits for approval.</summary>
+    public Task CompleteAsync(Guid choreId, Guid? byChildId, CancellationToken ct) => ChangeAsync(async () =>
+    {
+        var chore = await unitOfWork.Chores.GetByIdAsync(choreId, ct);
+        if (chore is null || (byChildId is not null && chore.ChildId != byChildId)) throw new KeyNotFoundException("La tarea ya no existe.");
+        var child = await LockAsync(chore.ChildId, ct);
+
+        var period = PeriodOf(chore.Repeat);
+        if (await unitOfWork.ChoreCompletions.AnyAsync(c => c.ChoreId == chore.Id && c.Period == period && c.Status != ChoreStatus.Rejected, ct))
+            throw new ConflictException("Esta tarea ya está marcada como hecha.");
+        var completion = new ChoreCompletion
+        {
+            ChildId = child.Id, ChoreId = chore.Id, Title = chore.Title, Minutes = chore.Minutes, Period = period, CreatedAt = Now,
+            Status = byChildId is null ? ChoreStatus.Approved : ChoreStatus.Pending
+        };
+        await unitOfWork.ChoreCompletions.AddAsync(completion, ct);
+        if (completion.Status == ChoreStatus.Approved) await RecordAsync(child, completion.Minutes, completion.Title, Now, ct);
+    }, ct);
+
+    public Task ReviewAsync(Guid completionId, bool approve, CancellationToken ct) => ChangeAsync(async () =>
+    {
+        var childId = (await unitOfWork.ChoreCompletions.FindAsync(c => c.Id == completionId, ct)).FirstOrDefault()?.ChildId
+            ?? throw new KeyNotFoundException("Esa tarea ya no está por revisar.");
+        var child = await LockAsync(childId, ct);
+        // Read again after the lock: someone else may have reviewed it meanwhile.
+        var completion = await unitOfWork.ChoreCompletions.GetByIdAsync(completionId, ct);
+        if (completion is not { Status: ChoreStatus.Pending }) throw new ConflictException("Otra persona ya revisó esta tarea.");
+
+        completion.Status = approve ? ChoreStatus.Approved : ChoreStatus.Rejected;
+        if (approve) await RecordAsync(child, completion.Minutes, completion.Title, Now, ct);
+    }, ct);
+
+    public Task AdjustAsync(Guid childId, int minutes, string? reason, CancellationToken ct) => ChangeAsync(async () =>
+    {
+        if (minutes == 0 || Math.Abs(minutes) > MaxAdjustmentMinutes)
+            throw new InvalidRequestException($"Los minutos deben estar entre 1 y {MaxAdjustmentMinutes}.");
+        var child = await LockAsync(childId, ct);
+        if (child.BalanceMinutes - UsedMinutes(child) + minutes < 0) throw new ConflictException("No tiene tantos minutos disponibles.");
+        var description = string.IsNullOrWhiteSpace(reason) ? (minutes > 0 ? "Minutos extra" : "Minutos descontados") : reason.Trim();
+        await RecordAsync(child, minutes, description, Now, ct);
+    }, ct);
+
+    public Task StartAsync(Guid childId, CancellationToken ct) => ChangeAsync(async () =>
+    {
+        var child = await LockAsync(childId, ct);
+        if (child.TimerStartedAt is not null) return;
+        if (child.BalanceMinutes <= 0) throw new ConflictException("No quedan minutos disponibles.");
+        child.TimerStartedAt = Now;
+    }, ct);
+
+    public Task StopAsync(Guid childId, CancellationToken ct) => ChangeAsync(async () =>
+    {
+        var child = await LockAsync(childId, ct);
+        if (child.TimerStartedAt is null) return;
+        await CloseTimerAsync(child, UsedMinutes(child), Now, ct);
+    }, ct);
+
+    /// <summary>Everything the app shows about one child, or about all of them.</summary>
+    public async Task<IReadOnlyList<ChildDto>> GetAsync(Guid? childId, CancellationToken ct)
+    {
+        var children = await unitOfWork.Children.FindAsync(c => childId == null || c.Id == childId, ct);
+        if (children.Any(HasRunOut))
+        {
+            foreach (var child in children.Where(HasRunOut)) await ChangeAsync(() => LockAsync(child.Id, ct), ct);
+            children = await unitOfWork.Children.FindAsync(c => childId == null || c.Id == childId, ct);
+        }
+
+        var (day, week) = (PeriodOf(ChoreRepeat.Daily), PeriodOf(ChoreRepeat.Weekly));
+        var historyStart = Now.AddDays(-30);
+        var chores = (await unitOfWork.Chores.FindAsync(c => childId == null || c.ChildId == childId, ct)).ToLookup(c => c.ChildId);
+        var completions = await unitOfWork.ChoreCompletions.FindAsync(c => (childId == null || c.ChildId == childId)
+            && (c.Status == ChoreStatus.Pending || c.Period == day || c.Period == week || c.Period == OnlyPeriod), ct);
+        var entries = (await unitOfWork.ScreenTime.FindAsync(e => (childId == null || e.ChildId == childId) && e.Date >= historyStart, ct)).ToLookup(e => e.ChildId);
+
+        return children.OrderBy(c => c.CreatedAt).Select(child => new ChildDto(
+            child.Id, child.Name, child.BalanceMinutes,
+            child.TimerStartedAt is { } start ? Math.Max(0, (int)(start.AddMinutes(child.BalanceMinutes) - Now).TotalSeconds) : null,
+            child.HasLinkedDevice,
+            chores[child.Id].OrderBy(c => c.CreatedAt).Select(c => (Chore: c, Last: LastOf(c, completions))).Where(c => !IsFinished(c.Chore, c.Last))
+                .Select(c => new ChoreDto(c.Chore.Id, c.Chore.Title, c.Chore.Minutes, c.Chore.Repeat, c.Last?.Status)).ToList(),
+            completions.Where(c => c.ChildId == child.Id && c.Status == ChoreStatus.Pending).OrderBy(c => c.CreatedAt)
+                .Select(c => new ChoreRequestDto(c.Id, c.Title, c.Minutes, c.CreatedAt)).ToList(),
+            entries[child.Id].OrderByDescending(e => e.Date).Take(50).Select(e => new ScreenTimeEntryDto(e.Id, e.Minutes, e.Description, e.Date)).ToList()
+        )).ToList();
+    }
+
+    private ChoreCompletion? LastOf(Chore chore, IEnumerable<ChoreCompletion> completions)
+    {
+        var period = PeriodOf(chore.Repeat);
+        return completions.Where(c => c.ChoreId == chore.Id && c.Period == period).OrderByDescending(c => c.Status != ChoreStatus.Rejected).ThenByDescending(c => c.CreatedAt).FirstOrDefault();
+    }
+
+    // A chore that happens once leaves the list the day after it is done.
+    private bool IsFinished(Chore chore, ChoreCompletion? last) =>
+        chore.Repeat == ChoreRepeat.Once && last is { Status: ChoreStatus.Approved } && calendar.ToLocal(last.CreatedAt).Date < calendar.Today;
+
+    private Task ChangeAsync(Func<Task> change, CancellationToken ct) => unitOfWork.InTransactionAsync(async () =>
+    {
+        await change();
+        await unitOfWork.SaveChangesAsync(ct);
+        return true;
+    }, ct);
+
+    /// <summary>Also closes a timer that ran out, so minutes given later are not consumed by it.</summary>
+    private async Task<Child> LockAsync(Guid id, CancellationToken ct)
+    {
+        var child = await unitOfWork.Children.LockAsync(id, ct) ?? throw new KeyNotFoundException("Ese perfil ya no existe.");
+        if (HasRunOut(child)) await CloseTimerAsync(child, child.BalanceMinutes, child.TimerStartedAt!.Value.AddMinutes(child.BalanceMinutes), ct);
+        return child;
+    }
+
+    private bool HasRunOut(Child child) => child.TimerStartedAt is { } start && start.AddMinutes(child.BalanceMinutes) <= Now;
+
+    // A started minute counts, so stopping and starting again never gives free time.
+    private int UsedMinutes(Child child) => child.TimerStartedAt is { } start ? Math.Clamp((int)Math.Ceiling((Now - start).TotalMinutes), 0, child.BalanceMinutes) : 0;
+
+    private async Task CloseTimerAsync(Child child, int minutes, DateTime date, CancellationToken ct)
+    {
+        child.TimerStartedAt = null;
+        if (minutes > 0) await RecordAsync(child, -minutes, "Tiempo de uso", date, ct);
+    }
+
+    private async Task RecordAsync(Child child, int minutes, string description, DateTime date, CancellationToken ct)
+    {
+        child.BalanceMinutes += minutes;
+        await unitOfWork.ScreenTime.AddAsync(new ScreenTimeEntry { ChildId = child.Id, Minutes = minutes, Description = description, Date = date }, ct);
+    }
+}
+
+public record ChildDto(Guid Id, string Name, int BalanceMinutes, int? SecondsLeft, bool HasLinkedDevice, IReadOnlyList<ChoreDto> Chores, IReadOnlyList<ChoreRequestDto> Requests, IReadOnlyList<ScreenTimeEntryDto> History);
+/// <summary>Status is null while the chore is still to be done today, this week or ever.</summary>
+public record ChoreDto(Guid Id, string Title, int Minutes, ChoreRepeat Repeat, ChoreStatus? Status);
+public record ChoreRequestDto(Guid Id, string Title, int Minutes, DateTime CreatedAt);
+public record ScreenTimeEntryDto(Guid Id, int Minutes, string Description, DateTime Date);

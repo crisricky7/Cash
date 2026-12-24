@@ -8,6 +8,7 @@ public class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
     private ClaimsPrincipal? Principal => accessor.HttpContext?.User;
 
     public Guid? UserId => ReadGuid(ClaimTypes.NameIdentifier);
+    public Guid? ChildId => ReadGuid(ICurrentUser.ChildIdClaim);
     public Guid? HouseholdId => ReadGuid("householdId");
     public string FullName => Principal?.FindFirstValue("fullName") ?? "Titular";
 
