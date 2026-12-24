@@ -2962,9 +2962,8 @@ class _FamilyViewState
     final allTx = ref.watch(transactionsListProvider);
     final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
-    final expenses = transactionsInMonth(allTx, DateTime.now())
-        .where((t) => t.type == 2)
-        .toList();
+    final spent =
+        spentByMember(members, transactionsInMonth(allTx, DateTime.now()));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
@@ -3131,9 +3130,7 @@ class _FamilyViewState
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         ...members.map((m) {
-          final memberSpent = expenses
-              .where((e) => e.memberName == m.name)
-              .fold(0.0, (s, e) => s + e.amount);
+          final memberSpent = spent[m.id] ?? 0;
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
@@ -3397,6 +3394,7 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
                     destinationAccountName:
                         isTransfer ? _destinationAccount : null,
                     memberName: _selectedMember ?? user.fullName,
+                    memberId: _existing?.memberId,
                     date: _date,
                     billId: _existing?.billId,
                     installmentId: _existing?.installmentId,

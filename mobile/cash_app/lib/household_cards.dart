@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'money.dart';
 import 'planning.dart';
 import 'providers.dart';
 
@@ -98,17 +99,17 @@ class SplitCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final month = DateTime.now();
-    final spent = {
-      for (final m in ref.watch(householdMembersProvider)) m.name: 0.0
-    };
-    for (final t in ref.watch(transactionsListProvider)) {
-      if (t.type != 2 ||
-          t.date.year != month.year ||
-          t.date.month != month.month ||
-          !spent.containsKey(t.memberName)) continue;
-      spent[t.memberName] = spent[t.memberName]! + t.amount;
+    final members = ref.watch(householdMembersProvider);
+    final spent = spentByMember(
+        members,
+        transactionsInMonth(
+            ref.watch(transactionsListProvider), DateTime.now()));
+    String label(String id) {
+      final member = members.firstWhere((m) => m.id == id);
+      final isRepeated = members.where((m) => m.name == member.name).length > 1;
+      return isRepeated ? '${member.name} (${member.email})' : member.name;
     }
+
     if (spent.length < 2) return const SizedBox.shrink();
     final total = spent.values.fold(0.0, (s, v) => s + v);
     final payments = settleUp(spent);
@@ -137,7 +138,7 @@ class SplitCard extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text(
-                    '${p.from} paga ${_currency.format(p.amount)} a ${p.to}',
+                    '${label(p.from)} paga ${_currency.format(p.amount)} a ${label(p.to)}',
                     style: const TextStyle(fontWeight: FontWeight.w600)),
               ),
             const SizedBox(height: 6),

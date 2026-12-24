@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cash_app/api_client.dart';
@@ -18,11 +19,13 @@ enum _Network { on, off, losesAnswers }
 /// The real client, with a connection that the test can cut.
 class _TestApi extends ApiClient {
   _Network network = _Network.on;
+  Completer<void>? hold; // While set, requests wait for it
   _TestApi({required super.token}) : super(baseUrl: _url!);
 
   Future<dynamic> _through(Future<dynamic> Function() send) async {
     const lost = CashActionException('No connection', noConnection: true);
     if (network == _Network.off) throw lost;
+    await hold?.future;
     final answer = await send();
     if (network == _Network.losesAnswers) throw lost;
     return answer;
@@ -328,6 +331,37 @@ void main() {
         throwsA(isA<CashActionException>()));
     expect(person.read(transactionsListProvider), hasLength(1));
     expect(person.read(syncStatusProvider).pending, 0);
+
+    // One refused later stays to be corrected, but not while it is being sent again.
+    person.api.network = _Network.off;
+    await person.actions.addMovement(_expense(0.001, category));
+    person.api.network = _Network.on;
+    await person.actions.refresh();
+    final refused = person
+        .read(transactionsListProvider)
+        .firstWhere((t) => t.sendError != null);
+    final fixed = TxItem(
+        id: refused.id,
+        description: 'Corregido',
+        amount: 2,
+        type: 2,
+        categoryName: category,
+        accountName: 'Banco',
+        memberName: refused.memberName);
+    person.api.hold = Completer();
+    final retry = person.actions.refresh();
+    await expectLater(person.actions.updateMovement(refused, fixed),
+        throwsA(isA<CashActionException>()));
+    person.api.hold!.complete();
+    person.api.hold = null;
+    await retry;
+    await person.actions.updateMovement(refused, fixed);
+    expect(person.read(syncStatusProvider).pending, 0);
+    final arrived = person
+        .read(transactionsListProvider)
+        .firstWhere((t) => t.description == 'Corregido');
+    expect((arrived.amount, arrived.memberId, arrived.isPending),
+        (2.0, session.user.id, false));
 
     await person.actions.signOut();
     expect(globalPrefs.getKeys().where((k) => k.contains(session.user.id)), isEmpty);

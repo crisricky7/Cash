@@ -25,6 +25,17 @@ class MonthSummary {
 
   double get balance => _cents(income - expense);
   bool get isEmpty => income == 0 && expense == 0;
+
+  MonthSummary plus(MonthSummary other) => MonthSummary(month,
+      income: _cents(income + other.income),
+      expense: _cents(expense + other.expense),
+      expenseByCategory: {
+        ...expenseByCategory,
+        for (final e in other.expenseByCategory.entries)
+          e.key: _cents((expenseByCategory[e.key] ?? 0) + e.value)
+      },
+      smallCount: smallCount + other.smallCount,
+      smallTotal: _cents(smallTotal + other.smallTotal));
 }
 
 /// Los [count] meses que terminan en [last], sin los primeros que no tienen movimientos. Siempre incluye [last].
@@ -67,6 +78,22 @@ MonthSummary _summarize(DateTime month, List<TxItem> movements) {
       expenseByCategory: byCategory.map((k, v) => MapEntry(k, _cents(v))),
       smallCount: smallCount,
       smallTotal: _cents(smallTotal));
+}
+
+/// Suma a los meses del servidor lo que falta por enviar. El mes actual sale de [movements], que ya lo incluye.
+List<MonthSummary> mergeMonths(
+    List<MonthSummary> server, List<TxItem> movements, DateTime now) {
+  final current = summarizeMonths(movements, now, 1).single;
+  final byMonth = {for (final m in server) m.month: m};
+  for (final m in summarizeMonths(
+      movements.where((t) => t.isPending).toList(), now, 12)) {
+    byMonth[m.month] = byMonth[m.month]?.plus(m) ?? m;
+  }
+  final earlier = byMonth.values
+      .where((m) => m.month.isBefore(current.month))
+      .toList()
+    ..sort((a, b) => a.month.compareTo(b.month));
+  return [...earlier.skipWhile((m) => m.isEmpty), current];
 }
 
 /// El día [day] de este mes, o el último día si el mes es más corto.
@@ -135,6 +162,27 @@ List<BudgetAlert> budgetAlerts(
     ..sort((a, b) => used(b).compareTo(used(a)));
 }
 
+/// Los gastos de cada persona del hogar, por su id. Los de quien ya no está no cuentan.
+Map<String, double> spentByMember(
+    List<HouseholdMember> members, List<TxItem> movements) {
+  final spent = {for (final m in members) m.id: 0.0};
+  for (final t in movements) {
+    if (t.type != 2) continue;
+    final author = members.where((m) => m.id == t.memberId).firstOrNull;
+    final named = members.where((m) => m.name == t.memberName).toList();
+    // Lo copiado de un dispositivo lleva el id de quien lo copió y el nombre de quien gastó.
+    final byName = t.memberId == null || author != null;
+    final id = author != null && author.name == t.memberName
+        ? author.id
+        : byName && named.length == 1
+            ? named.single.id
+            : null;
+    if (spent.containsKey(id)) spent[id!] = _cents(spent[id]! + t.amount);
+  }
+  return spent;
+}
+
+/// [from] y [to] son las claves que recibió [settleUp].
 class Settlement {
   final String from;
   final String to;

@@ -503,6 +503,7 @@ class SharedHouseholdActions implements HouseholdActions {
   HouseholdSnapshot? _snapshot;
   Future<void>? _sending;
   String? _sendingUser;
+  String? _sendingId; // El movimiento cuya respuesta se espera
   SharedHouseholdActions(this._ref, this._api);
 
   /// Cuánto se espera al servidor antes de dejar que la persona siga. El envío continúa.
@@ -626,8 +627,9 @@ class SharedHouseholdActions implements HouseholdActions {
         await _sendDeletion(userId, next);
         continue;
       }
-      await PendingQueue.save(userId, next.asTried());
+      _sendingId = next.id;
       try {
+        await PendingQueue.save(userId, next.asTried());
         await _api.post(next.path, next.body);
         if (PendingQueue.find(userId, next.id)?.isDeleted == false) {
           await PendingQueue.save(userId, next.asSent());
@@ -638,6 +640,8 @@ class SharedHouseholdActions implements HouseholdActions {
         if (PendingQueue.find(userId, next.id)?.isDeleted == false) {
           await PendingQueue.save(userId, next.withError(e.message));
         }
+      } finally {
+        _sendingId = null;
       }
     }
   }
@@ -717,6 +721,7 @@ class SharedHouseholdActions implements HouseholdActions {
           accountName: t['accountName'],
           destinationAccountName: t['destinationAccountName'],
           memberName: t['memberName'],
+          memberId: t['userId'],
           date: DateTime.parse(t['date']).toLocal(),
           installmentId: t['installmentId'],
         )
@@ -845,7 +850,8 @@ class SharedHouseholdActions implements HouseholdActions {
       };
 
   @override
-  Future<void> addMovement(TxItem tx) => _enqueue(tx.withId(newMovementId()));
+  Future<void> addMovement(TxItem tx) => 
+      _enqueue(tx.copyWith(id: newMovementId(), memberId: _userId));
 
   /// [previous] es lo que vuelve a quedar por enviar si el servidor no acepta el cambio.
   Future<void> _enqueue(TxItem tx, {PendingMovement? previous}) async {
@@ -876,7 +882,7 @@ class SharedHouseholdActions implements HouseholdActions {
     final item = PendingQueue.find(_userId, original.id);
     if (item != null && !item.isSent) {
       // Si el servidor lo rechazó, no lo tiene. Si no respondió, puede que sí.
-      if (item.wasTried && item.error == null) {
+      if (item.id == _sendingId || (item.wasTried && item.error == null)) {
         throw const CashActionException(
             'Podrás cambiarlo cuando llegue al servidor. Si no quieres esperar, elimínalo y anótalo otra vez.');
       }

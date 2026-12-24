@@ -69,12 +69,7 @@ final monthsProvider = Provider<List<MonthSummary>>((ref) {
   final movements = ref.watch(transactionsListProvider);
   final now = DateTime.now();
   if (!AppConfig.isShared) return summarizeMonths(movements, now, 12);
-  // El mes actual sale de la lista, que incluye lo que falta por enviar.
-  final current = summarizeMonths(movements, now, 1);
-  final earlier = ref
-      .watch(serverMonthsProvider)
-      .where((m) => m.month.isBefore(current.single.month));
-  return [...earlier.skipWhile((m) => m.isEmpty), ...current];
+  return mergeMonths(ref.watch(serverMonthsProvider), movements, now);
 });
 
 // Solo existen en un hogar compartido por el servidor.

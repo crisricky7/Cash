@@ -84,6 +84,7 @@ class PendingMovement {
         accountName: movement.accountName,
         destinationAccountName: movement.destinationAccountName,
         memberName: movement.memberName,
+        memberId: movement.memberId,
         date: movement.date,
         isPending: !isSent,
         sendError: error,

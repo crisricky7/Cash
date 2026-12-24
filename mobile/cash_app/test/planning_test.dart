@@ -38,6 +38,41 @@ void main() {
     expect(summarizeMonths([], now, 12).single.month, DateTime(2026, 2));
   });
 
+  test('movements still to be sent count in their month', () {
+    TxItem pending(double amount, DateTime date) => TxItem(
+        id: '$amount', description: 'x', amount: amount, type: 2, categoryName: 'Comida',
+        accountName: 'Banco', memberName: 'Ana', date: date, isPending: true);
+    final months = mergeMonths([
+      MonthSummary(DateTime(2025, 12)),
+      MonthSummary(DateTime(2026), expense: 50, expenseByCategory: const {'Comida': 50}),
+      MonthSummary(DateTime(2026, 2), expense: 999),
+    ], [
+      pending(8, DateTime(2025, 12, 5)),
+      pending(20, DateTime(2026, 1, 5)),
+      pending(3, DateTime(2026, 2, 5)),
+      _tx(50, DateTime(2026, 1, 6)),
+    ], now);
+    expect(months.map((m) => m.expense), [8, 70, 3]);
+    expect(months[1].expenseByCategory, {'Comida': 70});
+    expect(months[1].smallCount, 0);
+    expect(months[0].smallCount, 1);
+  });
+
+  test('people with the same name are different people', () {
+    final members = [
+      for (final id in ['1', '2'])
+        HouseholdMember(id: id, name: 'Ana', email: '$id@example.com'),
+      HouseholdMember(id: '3', name: 'Luis', email: ''),
+    ];
+    TxItem by(String name, String? id, double amount) => TxItem(
+        id: '$amount', description: 'x', amount: amount, type: 2, categoryName: '',
+        accountName: '', memberName: name, memberId: id);
+    expect(
+        spentByMember(members,
+            [by('Ana', '1', 30), by('Ana', '2', 9), by('Luis', null, 6), by('Ana', null, 5), by('Luis', '9', 4), by('Luis', '1', 2)]),
+        {'1': 30, '2': 9, '3': 8});
+  });
+
   test('due payments leave out what was paid this month', () {
     final bills = [
       RecurringBillModel(

@@ -183,6 +183,7 @@ class TxItem {
   final String accountName;
   final String? destinationAccountName;
   final String memberName;
+  final String? memberId; // Solo en un hogar compartido, donde dos personas pueden llamarse igual
   final DateTime date;
   final String? billId; // Pago fijo que cubre este movimiento
   final String? installmentId; // Diferido cuya cuota paga este movimiento
@@ -198,6 +199,7 @@ class TxItem {
     required this.accountName,
     this.destinationAccountName,
     required this.memberName,
+    this.memberId,
     DateTime? date,
     this.billId,
     this.installmentId,
@@ -209,6 +211,7 @@ class TxItem {
 
   TxItem copyWith(
           {String? id,
+          String? memberId,
           String? categoryName,
           String? accountName,
           String? destinationAccountName}) =>
@@ -222,6 +225,7 @@ class TxItem {
         destinationAccountName:
             destinationAccountName ?? this.destinationAccountName,
         memberName: memberName,
+        memberId: memberId ?? this.memberId,
         date: date,
         billId: billId,
         installmentId: installmentId,
@@ -236,6 +240,7 @@ class TxItem {
         'accountName': accountName,
         'destinationAccountName': destinationAccountName,
         'memberName': memberName,
+        'memberId': memberId,
         'date': date.toIso8601String(),
         'billId': billId,
         'installmentId': installmentId,
@@ -250,6 +255,7 @@ class TxItem {
         accountName: j['accountName'] ?? '',
         destinationAccountName: j['destinationAccountName'],
         memberName: j['memberName'] ?? '',
+        memberId: j['memberId'],
         date: DateTime.tryParse(j['date'] ?? '') ?? DateTime.now(),
         billId: j['billId'],
         installmentId: j['installmentId'],
