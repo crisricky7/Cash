@@ -10,6 +10,7 @@ Notable changes to this project, built from the git history. The project has no 
 - Income that repeats every month, such as a salary.
 - White and oak for adults, and brighter pastels for a child's screen, both in light and dark mode. Every color is in `lib/theme.dart`.
 - Chores that earn screen time: children, approvals, a balance of minutes, a timer, and a limited session for a child's own device.
+- The same lock for iPhone and iPad with Apple's Screen Time, not yet tested on a real device. `ios_lock/` is added to the generated iOS project on a Mac.
 - An Android lock that closes other apps while a child is not using minutes. `android_lock/` is added to the generated Android project.
 - Movements, categories, budgets, bills and goals can be edited. A movement can have a past date.
 - The last 12 months, with income, expenses and categories compared with the month before.

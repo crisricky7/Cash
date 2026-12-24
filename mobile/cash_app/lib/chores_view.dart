@@ -819,8 +819,12 @@ class _ChildHomeState extends ConsumerState<ChildHome>
   Future<void> _syncLock(ChildProfile child) async {
     if (!DeviceLock.isSupported) return;
     final token = widget.device.token;
-    await DeviceLock.sync(child,
-        url: token == null ? null : AppConfig.apiUrl, token: token);
+    try {
+      await DeviceLock.sync(child,
+          url: token == null ? null : AppConfig.apiUrl, token: token);
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
     final status = await DeviceLock.status();
     if (mounted) setState(() => _lock = status);
   }

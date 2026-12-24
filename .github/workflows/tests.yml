@@ -118,3 +118,26 @@ jobs:
         with:
           name: android-screens
           path: mobile/cash_app/build/android-screens
+
+  # The iPhone and iPad app with its lock. A simulator cannot block other apps, so this builds it and tests its rules.
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - run: gem install xcodeproj --no-document
+      - run: mobile/cash_app/tool/create_platforms.sh
+      - name: Build for a real device, without signing
+        working-directory: mobile/cash_app
+        run: |
+          flutter build ios --release --no-codesign
+          test -d build/ios/iphoneos/Runner.app/PlugIns/LockMonitor.appex
+      - name: Test the lock on a simulator
+        working-directory: mobile/cash_app
+        run: |
+          flutter build ios --simulator --debug
+          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r in json.load(sys.stdin)['devices'].values() for d in r if d['name'].startswith('iPhone')))")
+          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -destination "id=$device" -only-testing:RunnerTests/LockTests

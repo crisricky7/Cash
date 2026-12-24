@@ -47,7 +47,7 @@ These features work in both modes:
 - Household members, an equal expense split and who should pay whom
 - Chores for children, once, daily or weekly. An adult approves them, they earn minutes of screen time, and a timer spends them.
 - A child's screen with only their chores and minutes. In a shared household it opens on the child's own device, linked with a code; in local mode an adult hands over the device and needs the password to come back.
-- On Android, a lock that keeps other apps closed while no minutes are being used
+- A lock that keeps other apps closed while no minutes are being used, on Android and, still untested on real devices, on iPhone and iPad
 - CSV export to the clipboard
 - Dark mode and a responsive layout for mobile and web
 
@@ -89,7 +89,8 @@ In a shared household:
 | Members | Up to 7 people per household. The household cannot change owner. A person with data in their own household cannot join another one. |
 | Authentication | Without the recovery code, and without a household owner who can create another, a forgotten password cannot be changed. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
 | Android | CI runs the app on an emulator. It has not been tested on a real phone. |
-| Screen time lock | Android only, tested on an emulator. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. iPhone and iPad need Apple's [Family Controls](https://developer.apple.com/documentation/familycontrols) permission and are not built yet. |
+| Screen time lock on Android | Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |
+| Screen time lock on iPhone and iPad | Built and its rules tested, but never seen blocking: that needs a real device with a child's Apple account in Family Sharing. Apple must also approve the [Family Controls](https://developer.apple.com/documentation/familycontrols) distribution permission for the app and for its `.monitor` extension. Turning a timer on or off from another device takes effect when the child opens Cash. `ios_lock/install.rb` adds the lock to the generated project, only on a Mac. |
 | Tests | CI runs the API and app tests on each pull request. There is no coverage report yet ([#2](https://github.com/crisricky7/Cash/issues/2)). |
 
 ## Screenshots
