@@ -439,16 +439,14 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
               label: _isDebt ? 'Pagar desde' : 'Recibir en',
               value: _account,
               onChanged: (v) => _account = v),
-          if (widget.loan.dueDate != null) ...[
-            const SizedBox(height: 12),
-            Text('Si todavía queda algo por pagar, puedes cambiar la fecha.',
-                style: TextStyle(
-                    fontSize: 12, color: context.scheme.onSurfaceVariant)),
-            const SizedBox(height: 6),
-            _DateField(
-                value: _dueDate,
-                onChanged: (v) => setState(() => _dueDate = v)),
-          ],
+          const SizedBox(height: 12),
+          Text('Si todavía queda algo por pagar, elige cuándo.',
+              style: TextStyle(
+                  fontSize: 12, color: context.scheme.onSurfaceVariant)),
+          const SizedBox(height: 6),
+          _DateField(
+              value: _dueDate,
+              onChanged: (v) => setState(() => _dueDate = v)),
           _FormError(_error),
           SaveButton(onPressed: _save, label: 'Registrar abono'),
         ],

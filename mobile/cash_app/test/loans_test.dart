@@ -142,6 +142,17 @@ void main() {
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
     expect(find.text(r'Te debe $40.00'), findsOneWidget);
+
+    await tester.tap(find.text('Me pagó'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '15');
+    await tester.tap(find.text('Poner fecha de pago (opcional)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Registrar abono'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(r'Te debe $25.00 • Vence el '), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     container.dispose();
   });
