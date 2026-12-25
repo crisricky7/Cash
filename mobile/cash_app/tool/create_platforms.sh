@@ -17,6 +17,7 @@ if ! grep -q android.permission.INTERNET "$manifest"; then
 fi
 grep -q android.permission.INTERNET "$manifest"
 python3 android_lock/install.py
+python3 android_reminders/install.py
 # Only a Mac can build for iPhone and iPad. This needs the xcodeproj gem.
 if [ "$(uname)" = Darwin ]; then ruby ios_lock/install.rb; fi
 python3 tool/set_name.py
