@@ -92,6 +92,9 @@ abstract class HouseholdActions {
   /// Crea un código para que otra persona del hogar recupere su contraseña.
   Future<String> recoveryCodeFor(HouseholdMember member);
 
+  /// [member] pasa a ser titular del hogar. Pide la contraseña de quien lo es ahora.
+  Future<void> makeOwner(HouseholdMember member, String password);
+
   /// Copia al servidor lo que [user] guardó en este dispositivo.
   Future<void> importFromDevice(RegisteredUser user, String password);
 
@@ -150,7 +153,7 @@ class _SaveButtonState extends State<SaveButton> {
   @override
   Widget build(BuildContext context) => FilledButton(
         style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 14)),
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20)),
         onPressed: _busy ? null : _press,
         child: Text(_busy ? 'Guardando...' : widget.label),
       );
@@ -544,6 +547,9 @@ class LocalHouseholdActions implements HouseholdActions {
   Future<void> joinHousehold(String invitationToken) => throw _onlyShared;
   @override
   Future<String> recoveryCodeFor(HouseholdMember member) => throw _onlyShared;
+  @override
+  Future<void> makeOwner(HouseholdMember member, String password) =>
+      throw _onlyShared;
   @override
   Future<void> importFromDevice(RegisteredUser user, String password) =>
       throw _onlyShared;
@@ -1264,6 +1270,11 @@ class SharedHouseholdActions implements HouseholdActions {
   Future<String> recoveryCodeFor(HouseholdMember member) async =>
       (await _api.post('/api/family/members/${member.id}/recovery-code',
           {}))['recoveryCode'];
+
+  @override
+  Future<void> makeOwner(HouseholdMember member, String password) =>
+      _change(() => _api.put('/api/family/owner',
+          {'userId': member.id, 'password': password}));
 
   void _requireNothingPending() {
     if (PendingQueue.load(_userId).any((p) => !p.isSent)) {

@@ -100,7 +100,7 @@ final pendingInvitationsProvider =
   return [];
 });
 
-// En un hogar compartido solo invita quien lo creó.
+// En un hogar compartido solo invita quien es titular.
 final canInviteProvider = StateProvider<bool>((ref) => true);
 
 // REGLA AUTOMÁTICA: 1 persona = Modo Personal (false) | >1 personas = Modo Familiar (true)

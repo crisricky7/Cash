@@ -490,7 +490,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                                 labelText: 'Código de recuperación',
                                 hintText: 'ABCD-EFGH-JKMN-PQRS',
                                 helperText: AppConfig.isShared
-                                    ? 'Si no lo guardaste, quien creó el hogar puede darte otro.'
+                                    ? 'Si no lo guardaste, quien es titular del hogar puede darte otro.'
                                     : 'Lo recibiste al crear tu cuenta.',
                                 helperMaxLines: 2,
                                 prefixIcon: const Icon(Icons.key_outlined),

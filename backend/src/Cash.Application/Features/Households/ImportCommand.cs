@@ -38,7 +38,7 @@ public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUs
             throw new InvalidRequestException("Faltan datos para completar la copia.");
         if (request.Movements.Count > MaxItems) throw new InvalidRequestException($"Se pueden pasar hasta {MaxItems} movimientos.");
         var household = await unitOfWork.Households.LockAsync(currentUser.HouseholdId ?? Guid.Empty, ct) ?? throw new KeyNotFoundException("El hogar no existe.");
-        if (household.OwnerId != currentUser.UserId) throw new ForbiddenException("Solo quien creó el hogar puede pasar datos a él.");
+        if (household.OwnerId != currentUser.UserId) throw new ForbiddenException("Solo quien es titular del hogar puede pasar datos a él.");
         if (await HouseholdContents.HasDataAsync(unitOfWork, ct)) throw new ConflictException("Tu hogar ya tiene datos. Solo se pueden pasar a un hogar vacío.");
 
         var accounts = await ReplaceAccountsAsync(request, household.Id, ct);

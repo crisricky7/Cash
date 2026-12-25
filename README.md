@@ -62,7 +62,7 @@ These features work in both modes:
 
 In a shared household:
 
-- The owner invites people with a link, can remove them, and can create a recovery code for someone who lost theirs. Anyone else can leave. Their movements stay.
+- The owner invites people with a link, can remove them, can create a recovery code for someone who lost theirs, and can make someone else the owner. Anyone else can leave. Their movements stay.
 - Movements can be recorded without a connection. The app opens with the last data it saw and sends the movements when the connection returns, each one once.
 - Data that was kept on a device can be copied to a new, empty household.
 
@@ -79,7 +79,7 @@ In a shared household:
 | Planning | `/api/bills`, `/api/installments`, `/api/goals` | Recurring bills, card installments and savings goals. `POST .../pay` records the expense, and `POST /api/bills/{id}/payments` links a recorded one. A bill in an income category is a recurring income. |
 | Shopping | `/api/shopping`, `POST /api/shopping/checkout` | The shared list. Checkout records one expense and removes what was bought. |
 | Household | `GET /api/family`, `POST` and `DELETE` under `/api/family/invitations` | Members and invitations. Only the owner can invite. |
-| Membership | `DELETE /api/family/members/{id}`, `POST /api/family/members/{id}/recovery-code`, `POST /api/family/join` | Remove a person or leave, help someone recover their password, and join with an existing account |
+| Membership | `PUT /api/family/owner`, `DELETE /api/family/members/{id}`, `POST /api/family/members/{id}/recovery-code`, `POST /api/family/join` | Change the owner, remove a person or leave, help someone recover their password, and join with an existing account |
 | Chores | `/api/children`, `/api/chores`, `/api/chore-requests` | Children, their chores, approvals, minutes, timer and linked devices |
 | Child's device | `POST /api/auth/child`, `/api/child` | Link a device with a code that works once for 15 minutes. Its session only reaches the child's own chores and timer. |
 | Import | `POST /api/import` | Copy the data of one device into an empty household |
@@ -94,7 +94,7 @@ In a shared household:
 | Connection | Only income, expenses and transfers can be recorded without a connection. Other changes need it. |
 | Invoice reading | XML is parsed from pasted text. There is no OCR or camera capture. |
 | Invitations | The owner sends the link themselves. Casmy sends no emails. Invitations expire after 7 days and only work for the invited email. |
-| Members | Up to 7 people per household. The household cannot change owner. A person with data in their own household cannot join another one. |
+| Members | Up to 7 people per household. A person with data in their own household cannot join another one. |
 | Authentication | Without the recovery code, and without a household owner who can create another, a forgotten password cannot be changed. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
 | Android | CI runs the app on an emulator. It has not been tested on a real phone. |
 | Screen time lock on Android | Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |

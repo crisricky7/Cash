@@ -145,7 +145,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       );
 }
 
-/// Qué se puede hacer con una persona del hogar que no lo creó.
+/// Qué se puede hacer con una persona del hogar que no es titular.
 class MemberMenu extends ConsumerWidget {
   final HouseholdMember member;
   const MemberMenu({super.key, required this.member});
@@ -188,11 +188,22 @@ class MemberMenu extends ConsumerWidget {
       }
     }
 
+    Future<void> makeOwner() => askPassword(
+          context,
+          title: 'Hacer titular a ${member.name}',
+          message:
+              '${member.name} podrá invitar y quitar personas, también a ti, y crear códigos para que alguien recupere su contraseña. Tú dejarás de poder hacerlo, y solo ${member.name} podrá devolverte la titularidad.',
+          button: 'Hacer titular',
+          action: (password) => actions.makeOwner(member, password),
+        );
+
     final options = [
       if (isMe && AppConfig.isShared) ('Salir del hogar', leave),
       if (!isMe && isOwner) ('Quitar del hogar', remove),
       if (!isMe && isOwner && AppConfig.isShared)
         ('Olvidó su contraseña', help),
+      if (!isMe && isOwner && AppConfig.isShared)
+        ('Hacer titular', makeOwner),
     ];
     if (options.isEmpty) return const SizedBox.shrink();
     return PopupMenuButton<Future<void> Function()>(
