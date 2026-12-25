@@ -150,14 +150,21 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
     /// <summary>The last four weeks, newest first. Weeks start on Monday.</summary>
     public async Task<IReadOnlyList<ChildWeekDto>> GetWeeksAsync(Guid childId, CancellationToken ct)
     {
-        // Closes a timer that ran out. One that is still running counts until now.
-        var (inUse, today) = (0, PeriodOf(ChoreRepeat.Daily));
-        await ChangeAsync(async () => inUse = UsedMinutes(await LockAsync(childId, ct)), ct);
-        var thisWeek = PeriodOf(ChoreRepeat.Weekly);
+        var (today, thisWeek) = (PeriodOf(ChoreRepeat.Daily), PeriodOf(ChoreRepeat.Weekly));
         // One day more than needed, because these dates are in UTC.
         var since = Now.AddDays(-7 * Weeks - 1);
-        var entries = await unitOfWork.ScreenTime.FindAsync(e => e.ChildId == childId && e.Date >= since, ct);
-        var done = await unitOfWork.ChoreCompletions.FindAsync(c => c.ChildId == childId && c.Status == ChoreStatus.Approved && c.CreatedAt >= since, ct);
+        var inUse = 0;
+        IReadOnlyList<ScreenTimeEntry> entries = [];
+        IReadOnlyList<ChoreCompletion> done = [];
+        // Read while the child is locked, so a timer that stops now is not counted twice.
+        await ChangeAsync(async () =>
+        {
+            inUse = UsedMinutes(await LockAsync(childId, ct));
+            // Also saves the minutes of a timer that ran out, before reading them.
+            await unitOfWork.SaveChangesAsync(ct);
+            entries = [.. await unitOfWork.ScreenTime.FindAsync(e => e.ChildId == childId && e.Date >= since, ct)];
+            done = [.. await unitOfWork.ChoreCompletions.FindAsync(c => c.ChildId == childId && c.Status == ChoreStatus.Approved && c.CreatedAt >= since, ct)];
+        }, ct);
 
         return Enumerable.Range(0, Weeks).Select(w => thisWeek.AddDays(-7 * w)).Select(start => new ChildWeekDto(start,
             Enumerable.Range(0, 7).Select(d =>
