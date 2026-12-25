@@ -133,7 +133,7 @@ class LoansSection extends ConsumerWidget {
         for (final loan in open)
           Card(
             margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
+            child: ItemTile(
               leading: Icon(
                   loan.balance > 0 ? Icons.call_received : Icons.call_made,
                   color: loan.balance > 0
@@ -334,6 +334,7 @@ class _LoanFormState extends ConsumerState<_LoanForm> {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 14),
           SegmentedButton<bool>(
+            direction: segmentDirection(context),
             segments: const [
               ButtonSegment(value: false, label: Text('Me deben')),
               ButtonSegment(value: true, label: Text('Debo')),

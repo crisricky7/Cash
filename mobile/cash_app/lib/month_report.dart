@@ -242,14 +242,18 @@ class _CategoryRow extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                    child: Text(name,
-                        style: const TextStyle(fontWeight: FontWeight.w600))),
-                Text(_currency.format(total),
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-              ],
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                children: [
+                  Text(name,
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(_currency.format(total),
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                ],
+              ),
             ),
             const SizedBox(height: 5),
             LinearProgressIndicator(

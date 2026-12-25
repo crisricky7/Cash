@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'common_widgets.dart';
 import 'household_actions.dart';
 import 'models.dart';
 import 'money.dart';
@@ -69,7 +70,7 @@ class AlertsCard extends ConsumerWidget {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
             ),
             for (final p in soon)
-              ListTile(
+              ItemTile(
                 dense: true,
                 leading: Icon(
                     isLate(p)
@@ -198,9 +199,11 @@ class SplitCard extends ConsumerWidget {
               children: [
                 Icon(Icons.balance, color: context.scheme.primary),
                 SizedBox(width: 10),
-                Text('Para quedar a mano este mes',
-                    style:
-                        TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                Expanded(
+                  child: Text('Para quedar a mano este mes',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                ),
               ],
             ),
             const SizedBox(height: 10),

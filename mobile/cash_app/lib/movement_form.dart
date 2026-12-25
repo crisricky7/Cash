@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'api_client.dart';
+import 'common_widgets.dart';
 import 'household_actions.dart';
 import 'models.dart';
 import 'money.dart';
@@ -117,6 +118,7 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
         const SizedBox(height: 14),
         // El tipo no cambia al editar. Para eso se elimina y se anota otra vez.
         if (_existing == null) SegmentedButton<int>(
+          direction: segmentDirection(context),
           segments: const [
             ButtonSegment(value: 2, label: Text('Gasto')),
             ButtonSegment(value: 1, label: Text('Ingreso')),
@@ -210,64 +212,50 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
           ),
         ],
         const SizedBox(height: 22),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: SaveButton(
-                label: 'Guardar',
-                onPressed: () async {
-                  final amt = parseAmount(_amountCtrl.text) ?? 0;
-                  final description = _descCtrl.text.trim();
-                  final isTransfer = _type == 3;
-                  if (amt <= 0 || _selectedAccount == null || user == null) {
-                    return;
-                  }
-                  if (isTransfer
-                      ? _destinationAccount == null ||
-                          _destinationAccount == _selectedAccount
-                      : _selectedCategory == null) return;
-                  final movement = TxItem(
-                    id: _existing?.id ?? newLocalId(),
-                    description: description.isNotEmpty
-                        ? description
-                        : isTransfer
-                            ? 'Transferencia'
-                            : _selectedCategory!,
-                    amount: amt,
-                    type: _type,
-                    categoryName:
-                        isTransfer ? 'Transferencia' : _selectedCategory!,
-                    accountName: _selectedAccount!,
-                    destinationAccountName:
-                        isTransfer ? _destinationAccount : null,
-                    memberName: _selectedMember ?? user.fullName,
-                    memberId: _existing?.memberId,
-                    date: _date,
-                    billId: _existing?.billId,
-                    installmentId: _existing?.installmentId,
-                  );
-                  final actions = ref.read(householdActionsProvider);
-                  final saved = await runAction(
-                    context,
-                    () => _existing != null
-                        ? actions.updateMovement(_existing, movement)
-                        : actions.addMovement(movement),
-                  );
-                  if (saved && context.mounted) Navigator.pop(context);
-                },
-              ),
-            ),
-          ],
+        FormButtons(
+          save: SaveButton(
+            label: 'Guardar',
+            onPressed: () async {
+              final amt = parseAmount(_amountCtrl.text) ?? 0;
+              final description = _descCtrl.text.trim();
+              final isTransfer = _type == 3;
+              if (amt <= 0 || _selectedAccount == null || user == null) {
+                return;
+              }
+              if (isTransfer
+                  ? _destinationAccount == null ||
+                      _destinationAccount == _selectedAccount
+                  : _selectedCategory == null) return;
+              final movement = TxItem(
+                id: _existing?.id ?? newLocalId(),
+                description: description.isNotEmpty
+                    ? description
+                    : isTransfer
+                        ? 'Transferencia'
+                        : _selectedCategory!,
+                amount: amt,
+                type: _type,
+                categoryName:
+                    isTransfer ? 'Transferencia' : _selectedCategory!,
+                accountName: _selectedAccount!,
+                destinationAccountName:
+                    isTransfer ? _destinationAccount : null,
+                memberName: _selectedMember ?? user.fullName,
+                memberId: _existing?.memberId,
+                date: _date,
+                billId: _existing?.billId,
+                installmentId: _existing?.installmentId,
+              );
+              final actions = ref.read(householdActionsProvider);
+              final saved = await runAction(
+                context,
+                () => _existing != null
+                    ? actions.updateMovement(_existing, movement)
+                    : actions.addMovement(movement),
+              );
+              if (saved && context.mounted) Navigator.pop(context);
+            },
+          ),
         ),
       ],
     );

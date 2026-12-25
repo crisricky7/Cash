@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'account_dialogs.dart';
 import 'api_client.dart';
 import 'backup.dart';
+import 'common_widgets.dart';
 import 'household_actions.dart';
 import 'household_cards.dart';
 import 'models.dart';
@@ -244,7 +245,7 @@ class _FamilyViewState
           final memberSpent = spent[m.id] ?? 0;
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
+            child: ItemTile(
               leading: CircleAvatar(child: Text(m.name[0])),
               title: Text(m.name,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
