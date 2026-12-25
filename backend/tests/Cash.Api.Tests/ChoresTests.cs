@@ -130,6 +130,40 @@ public sealed class ChoresTests(CashApiFixture api)
     }
 
     [Fact]
+    public async Task The_weeks_of_a_child_add_up_chores_and_minutes()
+    {
+        var parent = await api.RegisterAsync("Demo");
+        var id = await AddChildAsync(parent, "Emma");
+        var chore = await AddChoreAsync(parent, id, 30);
+        await OkAsync(parent.PostAsync($"/api/chores/{chore}/done", null));
+        await OkAsync(parent.PostAsJsonAsync($"/api/children/{id}/minutes", new { minutes = 15 }));
+        await OkAsync(parent.PostAsJsonAsync($"/api/children/{id}/minutes", new { minutes = -5 }));
+        await InDatabaseAsync(db => db.ScreenTime.IgnoreQueryFilters().Where(e => e.ChildId == id && e.Minutes == 15)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Date, e => e.Date.AddDays(-7))));
+        // This timer ran out, and nobody has looked since.
+        await OkAsync(parent.PostAsync($"/api/children/{id}/timer/start", null));
+        await RewindTimerAsync(id, TimeSpan.FromMinutes(40));
+
+        var weeks = await parent.GetFromJsonAsync<JsonElement>($"/api/children/{id}/weeks");
+
+        int Sum(string field, params int[] of) => of.Sum(w => weeks[w].GetProperty("days").EnumerateArray().Sum(d => d.GetProperty(field).GetInt32()));
+        Assert.Equal(4, weeks.GetArrayLength());
+        Assert.Equal((1, 30, 5), (Sum("choresDone", 0), Sum("earnedMinutes", 0), Sum("removedMinutes", 0)));
+        Assert.Equal(15, Sum("earnedMinutes", 1));
+        // Forty minutes ago can be last week, just after midnight on a Monday.
+        Assert.Equal(40, Sum("usedMinutes", 0, 1));
+
+        await OkAsync(parent.PostAsJsonAsync($"/api/children/{id}/minutes", new { minutes = 60 }));
+        await OkAsync(parent.PostAsync($"/api/children/{id}/timer/start", null));
+        await RewindTimerAsync(id, TimeSpan.FromSeconds(1190));
+        weeks = await parent.GetFromJsonAsync<JsonElement>($"/api/children/{id}/weeks");
+        Assert.Equal(60, Sum("usedMinutes", 0, 1));
+        Assert.Equal(JsonValueKind.Number, (await ChildAsync(parent, id)).GetProperty("secondsLeft").ValueKind);
+        var stranger = await api.RegisterAsync("Other");
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync($"/api/children/{id}/weeks")).StatusCode);
+    }
+
+    [Fact]
     public async Task A_childs_device_only_reaches_its_own_chores()
     {
         var parent = await api.RegisterAsync("Demo");

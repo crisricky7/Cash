@@ -52,7 +52,7 @@ These features work in both modes:
 - Correcting movements, categories, bills and goals after saving them
 - Small-expense ("gastos hormiga") detection
 - Household members, an equal expense split and who should pay whom
-- Chores for children, once, daily or weekly. An adult approves them, they earn minutes of screen time, and a timer spends them. An adult can set a limit of minutes per day and the hours when they can be used; the minutes left stay for another day.
+- Chores for children, once, daily or weekly. An adult approves them, they earn minutes of screen time, and a timer spends them. An adult can set a limit of minutes per day and the hours when they can be used; the minutes left stay for another day. A weekly summary shows the chores done and the minutes earned and used.
 - A child's screen with only their chores and minutes. In a shared household it opens on the child's own device, linked with a code; in local mode an adult hands over the device and needs the password to come back.
 - A lock that keeps other apps closed while no minutes are being used, on Android and, still untested on real devices, on iPhone and iPad
 - CSV export to the clipboard

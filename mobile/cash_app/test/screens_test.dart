@@ -147,6 +147,10 @@ void main() {
       if (tab == 4 && part == 1) {
         final chores = container.read(choreActionsProvider);
         await chores.addChild('Sofía');
+        final sofia = container.read(childrenProvider).single;
+        await chores.adjustMinutes(sofia, 95, '');
+        await chores.adjustMinutes(sofia, -20, '');
+        await chores.adjustMinutes(sofia, -65, 'Tiempo de uso');
         await chores.addChore([container.read(childrenProvider).single.id], 'Ordenar el cuarto', 30, ChoreRepeat.daily);
       }
       await tester.pumpAndSettle();
@@ -166,7 +170,7 @@ void main() {
         await checkForm();
       }
     }
-    for (final option in ['Dar o quitar minutos', 'Límites de uso', 'Ver historial']) {
+    for (final option in ['Dar o quitar minutos', 'Límites de uso', 'Resumen semanal', 'Ver historial']) {
       place = 'Form "$option"';
       final list = find.byType(ListView).first;
       await goDown(list, find.byTooltip('Opciones de Sofía'));

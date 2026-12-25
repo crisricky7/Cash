@@ -128,6 +128,38 @@ String hourLabel(int minute) =>
 int _minutesUsed(DateTime start, DateTime end, int balance) =>
     (end.difference(start).inMilliseconds / 60000).ceil().clamp(0, balance);
 
+/// Un día de un hijo o hija. Lo ganado incluye los minutos extra, y lo quitado es lo que descontó una persona adulta.
+class ChildDay {
+  final int choresDone;
+  final int earned;
+  final int used;
+  final int removed;
+  const ChildDay(this.choresDone, this.earned, this.used, this.removed);
+
+  bool get isEmpty => choresDone + earned + used + removed == 0;
+}
+
+/// Una semana, de lunes a domingo.
+class ChildWeek {
+  final DateTime start;
+  final List<ChildDay> days;
+  const ChildWeek(this.start, this.days);
+
+  ChildDay get total => days.fold(
+      const ChildDay(0, 0, 0, 0),
+      (s, d) => ChildDay(s.choresDone + d.choresDone, s.earned + d.earned,
+          s.used + d.used, s.removed + d.removed));
+
+  factory ChildWeek.fromServer(Map<String, dynamic> j) =>
+      ChildWeek(DateTime.parse(j['start']), [
+        for (final d in j['days'])
+          ChildDay(d['choresDone'], d['earnedMinutes'], d['usedMinutes'],
+              d['removedMinutes'])
+      ]);
+}
+
+const _usedDescription = 'Tiempo de uso';
+
 /// Lo que se muestra de un hijo o hija, venga del dispositivo o del servidor.
 class ChildProfile {
   final String id;
@@ -275,6 +307,9 @@ abstract class ChoreActions {
   Future<void> adjustMinutes(ChildProfile child, int minutes, String reason);
   Future<void> setLimits(ChildProfile child, UseLimits limits);
   Future<void> startTimer(ChildProfile child);
+
+  /// Las últimas cuatro semanas, la más reciente primero.
+  Future<List<ChildWeek>> weeks(ChildProfile child);
   Future<void> stopTimer(ChildProfile child);
 
   /// Un código para vincular el dispositivo del hijo o hija. Solo en un hogar compartido.
@@ -345,6 +380,11 @@ class SharedChoreActions implements ChoreActions {
       _change(() => _api.post('/api/children/${child.id}/minutes',
           {'minutes': minutes, 'reason': reason}));
   @override
+  Future<List<ChildWeek>> weeks(ChildProfile child) async => [
+        for (final w in await _api.get('/api/children/${child.id}/weeks'))
+          ChildWeek.fromServer(w)
+      ];
+  @override
   Future<void> setLimits(ChildProfile child, UseLimits limits) => _change(
       () => _api.put('/api/children/${child.id}/limits', limits.toJson()));
   @override
@@ -405,6 +445,9 @@ class LocalChoreActions implements ChoreActions {
   @override
   Future<void> adjustMinutes(ChildProfile child, int minutes, String reason) =>
       _change((s) => s.adjust(child.id, minutes, reason));
+  @override
+  Future<List<ChildWeek>> weeks(ChildProfile child) async =>
+      _store.weeks(child.id);
   @override
   Future<void> setLimits(ChildProfile child, UseLimits limits) =>
       _change((s) => s.setLimits(child.id, limits));
@@ -493,7 +536,7 @@ class LocalChores {
     child['usageDayMinutes'] = _usedOn(child, start) + minutes;
     child['usageDay'] = _day(start);
     child['timerStartedAt'] = null;
-    if (minutes > 0) _record(child, -minutes, 'Tiempo de uso', at);
+    if (minutes > 0) _record(child, -minutes, _usedDescription, at);
   }
 
   static int _used(Map<String, dynamic> child, DateTime now) {
@@ -705,6 +748,44 @@ class LocalChores {
                   h['minutes'], h['description'], DateTime.parse(h['date']))
           ],
         )
+    ];
+  }
+
+  List<ChildWeek> weeks(String childId) {
+    final now = _clock();
+    final child = _find(load(), childId);
+    _closeIfOver(child, now);
+    final monday = now.day - (now.weekday - 1);
+    // El tiempo que está usando cuenta hasta ahora.
+    final inUse = _used(child, now);
+    ChildDay day(DateTime date) {
+      final day = _day(date);
+      final minutes = [
+        for (final h in _list(child, 'history'))
+          if (_day(DateTime.parse(h['date'])) == day)
+            (h['minutes'] as int, h['description'] == _usedDescription)
+      ];
+      int sum(bool Function(int minutes, bool isUse) where) => minutes
+          .where((m) => where(m.$1, m.$2))
+          .fold(0, (s, m) => s + m.$1.abs());
+      return ChildDay(
+        _list(child, 'completions')
+            .where((c) =>
+                c['status'] == ChoreStatus.approved.index &&
+                _day(DateTime.parse(c['createdAt'])) == day)
+            .length,
+        sum((m, _) => m > 0),
+        sum((m, isUse) => m < 0 && isUse) + (day == _day(now) ? inUse : 0),
+        sum((m, isUse) => m < 0 && !isUse),
+      );
+    }
+
+    return [
+      for (var w = 0; w < 4; w++)
+        ChildWeek(DateTime(now.year, now.month, monday - 7 * w), [
+          for (var d = 0; d < 7; d++)
+            day(DateTime(now.year, now.month, monday - 7 * w + d))
+        ])
     ];
   }
 

@@ -13,6 +13,8 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
     public const int MaxChoreMinutes = 600;
     public const int MaxAdjustmentMinutes = 1440;
     private const int MinutesPerDay = 1440;
+    private const int Weeks = 4;
+    private const string UsedDescription = "Tiempo de uso";
     private static readonly DateOnly OnlyPeriod = new(2000, 1, 1);
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -145,6 +147,36 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
         )).ToList();
     }
 
+    /// <summary>The last four weeks, newest first. Weeks start on Monday.</summary>
+    public async Task<IReadOnlyList<ChildWeekDto>> GetWeeksAsync(Guid childId, CancellationToken ct)
+    {
+        var (today, thisWeek) = (PeriodOf(ChoreRepeat.Daily), PeriodOf(ChoreRepeat.Weekly));
+        // One day more than needed, because these dates are in UTC.
+        var since = Now.AddDays(-7 * Weeks - 1);
+        var inUse = 0;
+        IReadOnlyList<ScreenTimeEntry> entries = [];
+        IReadOnlyList<ChoreCompletion> done = [];
+        // Read while the child is locked, so a timer that stops now is not counted twice.
+        await ChangeAsync(async () =>
+        {
+            inUse = UsedMinutes(await LockAsync(childId, ct));
+            // Also saves the minutes of a timer that ran out, before reading them.
+            await unitOfWork.SaveChangesAsync(ct);
+            entries = [.. await unitOfWork.ScreenTime.FindAsync(e => e.ChildId == childId && e.Date >= since, ct)];
+            done = [.. await unitOfWork.ChoreCompletions.FindAsync(c => c.ChildId == childId && c.Status == ChoreStatus.Approved && c.CreatedAt >= since, ct)];
+        }, ct);
+
+        return Enumerable.Range(0, Weeks).Select(w => thisWeek.AddDays(-7 * w)).Select(start => new ChildWeekDto(start,
+            Enumerable.Range(0, 7).Select(d =>
+            {
+                var ofDay = entries.Where(e => DayOf(e.Date) == start.AddDays(d)).ToList();
+                var used = -ofDay.Where(e => e is { Minutes: < 0, Description: UsedDescription }).Sum(e => e.Minutes);
+                var removed = -ofDay.Where(e => e.Minutes < 0).Sum(e => e.Minutes) - used;
+                return new ChildDayDto(done.Count(c => DayOf(c.CreatedAt) == start.AddDays(d)),
+                    ofDay.Where(e => e.Minutes > 0).Sum(e => e.Minutes), used + (start.AddDays(d) == today ? inUse : 0), removed);
+            }).ToList())).ToList();
+    }
+
     private ChoreCompletion? LastOf(Chore chore, IEnumerable<ChoreCompletion> completions)
     {
         var period = PeriodOf(chore.Repeat);
@@ -205,7 +237,7 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
         var start = child.TimerStartedAt!.Value;
         (child.UsageDayMinutes, child.UsageDay) = (UsedToday(child, start) + minutes, DayOf(start));
         child.TimerStartedAt = null;
-        if (minutes > 0) await RecordAsync(child, -minutes, "Tiempo de uso", date, ct);
+        if (minutes > 0) await RecordAsync(child, -minutes, UsedDescription, date, ct);
     }
 
     private async Task RecordAsync(Child child, int minutes, string description, DateTime date, CancellationToken ct)
@@ -217,6 +249,9 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
 
 public record ChildDto(Guid Id, string Name, int BalanceMinutes, int? SecondsLeft, int? SecondsUsed,
     int? DailyLimitMinutes, int? AllowedFromMinute, int? AllowedToMinute, int UsedTodayMinutes, int UtcOffsetMinutes, bool HasLinkedDevice, IReadOnlyList<ChoreDto> Chores, IReadOnlyList<ChoreRequestDto> Requests, IReadOnlyList<ScreenTimeEntryDto> History);
+public record ChildWeekDto(DateOnly Start, IReadOnlyList<ChildDayDto> Days);
+/// <summary>Earned includes extra minutes that an adult gave. Removed are minutes that an adult took away.</summary>
+public record ChildDayDto(int ChoresDone, int EarnedMinutes, int UsedMinutes, int RemovedMinutes);
 /// <summary>Status is null while the chore is still to be done today, this week or ever.</summary>
 public record ChoreDto(Guid Id, string Title, int Minutes, ChoreRepeat Repeat, ChoreStatus? Status);
 public record ChoreRequestDto(Guid Id, string Title, int Minutes, DateTime CreatedAt);
