@@ -18,6 +18,7 @@ fi
 grep -q android.permission.INTERNET "$manifest"
 python3 android_lock/install.py
 python3 android_reminders/install.py
+python3 android_signing/install.py
 # Without this, an iPhone does not show a reminder while the app is open.
 delegate=ios/Runner/AppDelegate.swift
 if ! grep -q UNUserNotificationCenter "$delegate"; then
