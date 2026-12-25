@@ -205,15 +205,17 @@ class RemindersSwitch extends ConsumerWidget {
   Future<void> _change(BuildContext context, WidgetRef ref, bool isOn) async {
     final device = ref.read(reminderDeviceProvider);
     final messenger = ScaffoldMessenger.of(context);
+    final state = ref.read(remindersOnProvider.notifier);
     if (isOn && !await device.askPermission()) {
       messenger.showSnackBar(const SnackBar(
           content: Text(
               'Permite las notificaciones de $appName en los ajustes del teléfono y vuelve a intentarlo.')));
       return;
     }
+    // Primero se apaga, para que nada los programe otra vez mientras se quitan.
+    state.state = isOn;
     await globalPrefs.setBool(_onKey, isOn);
     if (!isOn) await device.replaceAll(const []);
-    if (context.mounted) ref.read(remindersOnProvider.notifier).state = isOn;
   }
 
   @override

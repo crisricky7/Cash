@@ -9,13 +9,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeDevice implements ReminderDevice {
   bool allows = true;
+  Duration delay = Duration.zero;
   final calls = <List<Reminder>>[];
   @override
   bool get isSupported => true;
   @override
   Future<bool> askPermission() async => allows;
   @override
-  Future<void> replaceAll(List<Reminder> reminders) async => calls.add(reminders);
+  Future<void> replaceAll(List<Reminder> reminders) async {
+    calls.add(reminders);
+    await Future<void>.delayed(delay);
+  }
 }
 
 RecurringBillModel _bill(String title, int day, {String? paid, int every = 1, int month = 1, bool isIncome = false}) =>
@@ -92,8 +96,19 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(device.calls.last, isEmpty);
 
-    // Otro hogar, cuyos datos todavía no llegan.
+    // Se apagan justo después de un cambio, y el teléfono tarda en quitarlos.
     container.read(recurringBillsProvider.notifier).state = [_bill('Luz', 28)];
+    await tester.pump();
+    device.delay = const Duration(seconds: 3);
+    await tester.tap(find.byType(Switch));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    expect(container.read(remindersOnProvider), isFalse);
+    expect(device.calls.last, isEmpty);
+    device.delay = Duration.zero;
+
+    // Otro hogar, cuyos datos todavía no llegan.
+    await tester.tap(find.byType(Switch));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
     expect(device.calls.last, isNotEmpty);
