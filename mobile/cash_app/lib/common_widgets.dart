@@ -113,3 +113,78 @@ class CashLogo extends StatelessWidget {
         child: Icon(Icons.savings_outlined, size: size * 0.5),
       );
 }
+
+/// Whether the letters chosen on the phone are so large that a row needs more than one line.
+bool hasLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(14) > 14 * 1.4;
+
+/// The options of a [SegmentedButton] go one below the other when the letters are large.
+Axis segmentDirection(BuildContext context) =>
+    hasLargeText(context) ? Axis.vertical : Axis.horizontal;
+
+/// A [ListTile] that puts [trailing] below the text when the letters are large, so that the text keeps its width.
+class ItemTile extends StatelessWidget {
+  final Widget leading, title, trailing;
+  final Widget? subtitle;
+  final VoidCallback? onTap;
+  final bool dense;
+  final EdgeInsets? contentPadding;
+
+  const ItemTile({
+    super.key,
+    required this.leading,
+    required this.title,
+    this.subtitle,
+    required this.trailing,
+    this.onTap,
+    this.dense = false,
+    this.contentPadding,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final below = hasLargeText(context);
+    return ListTile(
+      onTap: onTap,
+      dense: dense,
+      contentPadding: contentPadding,
+      leading: leading,
+      title: title,
+      subtitle: below
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [if (subtitle != null) subtitle!, trailing])
+          : subtitle,
+      trailing: below ? null : trailing,
+    );
+  }
+}
+
+/// "Cancelar" next to the button that saves a form, or below it when the letters are large.
+class FormButtons extends StatelessWidget {
+  final Widget save;
+  const FormButtons({super.key, required this.save});
+
+  @override
+  Widget build(BuildContext context) {
+    final cancel = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 14)),
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancelar'),
+    );
+    if (hasLargeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [save, const SizedBox(height: 8), cancel],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: cancel),
+        const SizedBox(width: 12),
+        Expanded(flex: 2, child: save),
+      ],
+    );
+  }
+}

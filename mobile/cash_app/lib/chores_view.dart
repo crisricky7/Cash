@@ -418,7 +418,7 @@ class _ChildCard extends ConsumerWidget {
                     style: TextStyle(color: context.scheme.onSurfaceVariant)),
               ),
             for (final chore in child.chores)
-              ListTile(
+              ItemTile(
                 key: ValueKey(chore.id),
                 contentPadding: EdgeInsets.zero,
                 leading: _StatusIcon(chore.status),

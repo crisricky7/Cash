@@ -94,7 +94,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           final isDigital = a.type == 'Billetera Digital';
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
+            child: ItemTile(
               leading: CircleAvatar(
                 backgroundColor: isDigital ? context.scheme.primary : null,
                 foregroundColor: isDigital ? context.scheme.onPrimary : null,
@@ -181,7 +181,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           ),
         ...bills.map((b) => Card(
               margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
+              child: ItemTile(
                 leading: Icon(b.isPaidIn(now) ? Icons.check_circle : b.isDueIn(now) ? Icons.schedule : Icons.event_outlined,
                     color: b.isPaidIn(now) ? context.cashColors.done : b.isDueIn(now) ? context.cashColors.waiting : null),
                 title: Text(b.title,
@@ -236,13 +236,14 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
-              title: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              // The amounts go below a name that needs the whole line.
+              title: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
                 children: [
-                  Expanded(
-                      child: Text(c.name,
-                          style:
-                              const TextStyle(fontWeight: FontWeight.bold))),
+                  Text(c.name,
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
                   Text(
                       c.monthlyBudget > 0
                           ? '${currency.format(spent)} / ${currency.format(c.monthlyBudget)}'
@@ -295,7 +296,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
         const SizedBox(height: 10),
         ...incomeCats.map((c) => Card(
               margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
+              child: ItemTile(
                 leading: CircleAvatar(
                   backgroundColor: context.cashColors.income.withOpacity(0.12),
                   child: Icon(Icons.trending_up,
@@ -399,48 +400,34 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
           ),
         ),
         const SizedBox(height: 22),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: SaveButton(
-                label: 'Guardar',
-                onPressed: () async {
-                  final name = _nameCtrl.text.trim();
-                  final balance = parseAmount(_balanceCtrl.text);
-                  if (name.isEmpty || user == null) return;
-                  if (balance == null) {
-                    setState(() => _balanceError = 'Escribe un saldo válido.');
-                    return;
-                  }
-                  final existing = widget.existing;
-                  final actions = ref.read(householdActionsProvider);
-                  final saved = await runAction(
-                    context,
-                    () => existing == null
-                        ? actions.addAccount(name, _selectedType, balance)
-                        : actions.updateAccount(
-                            existing,
-                            name,
-                            _selectedType,
-                            _balanceCtrl.text == _initialBalance
-                                ? null
-                                : balance),
-                  );
-                  if (saved && context.mounted) Navigator.pop(context);
-                },
-              ),
-            ),
-          ],
+        FormButtons(
+          save: SaveButton(
+            label: 'Guardar',
+            onPressed: () async {
+              final name = _nameCtrl.text.trim();
+              final balance = parseAmount(_balanceCtrl.text);
+              if (name.isEmpty || user == null) return;
+              if (balance == null) {
+                setState(() => _balanceError = 'Escribe un saldo válido.');
+                return;
+              }
+              final existing = widget.existing;
+              final actions = ref.read(householdActionsProvider);
+              final saved = await runAction(
+                context,
+                () => existing == null
+                    ? actions.addAccount(name, _selectedType, balance)
+                    : actions.updateAccount(
+                        existing,
+                        name,
+                        _selectedType,
+                        _balanceCtrl.text == _initialBalance
+                            ? null
+                            : balance),
+              );
+              if (saved && context.mounted) Navigator.pop(context);
+            },
+          ),
         ),
       ],
     );
@@ -566,56 +553,42 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
           onChanged: (v) => setState(() => _category = v),
         ),
         const SizedBox(height: 22),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: SaveButton(
-                label: _isIncome ? 'Guardar ingreso fijo' : 'Guardar Pago Fijo',
-                onPressed: () async {
-                  final amt = parseAmount(_amountCtrl.text) ?? 0.0;
-                  final day = (int.tryParse(_dueDayCtrl.text) ?? 10).clamp(1, 31);
-                  if (_titleCtrl.text.trim().isEmpty ||
-                      amt <= 0 ||
-                      _category == null ||
-                      user == null) return;
-                  final title = _titleCtrl.text.trim();
-                  final actions = ref.read(householdActionsProvider);
-                  final saved = await runAction(
-                    context,
-                    () => _existing != null
-                        ? actions.updateBill(_existing.copyWith(
-                            title: title,
-                            category: _category,
-                            amount: amt,
-                            dueDay: day,
-                            everyMonths: _everyMonths,
-                            dueMonth: _dueMonth))
-                        : actions.addBill(RecurringBillModel(
-                            id: newLocalId(),
-                            title: title,
-                            category: _category!,
-                            amount: amt,
-                            dueDay: day,
-                            isIncome: _isIncome,
-                            everyMonths: _everyMonths,
-                            dueMonth: _dueMonth,
-                          )),
-                  );
-                  if (saved && context.mounted) Navigator.pop(context);
-                },
-              ),
-            ),
-          ],
+        FormButtons(
+          save: SaveButton(
+            label: _isIncome ? 'Guardar ingreso fijo' : 'Guardar Pago Fijo',
+            onPressed: () async {
+              final amt = parseAmount(_amountCtrl.text) ?? 0.0;
+              final day = (int.tryParse(_dueDayCtrl.text) ?? 10).clamp(1, 31);
+              if (_titleCtrl.text.trim().isEmpty ||
+                  amt <= 0 ||
+                  _category == null ||
+                  user == null) return;
+              final title = _titleCtrl.text.trim();
+              final actions = ref.read(householdActionsProvider);
+              final saved = await runAction(
+                context,
+                () => _existing != null
+                    ? actions.updateBill(_existing.copyWith(
+                        title: title,
+                        category: _category,
+                        amount: amt,
+                        dueDay: day,
+                        everyMonths: _everyMonths,
+                        dueMonth: _dueMonth))
+                    : actions.addBill(RecurringBillModel(
+                        id: newLocalId(),
+                        title: title,
+                        category: _category!,
+                        amount: amt,
+                        dueDay: day,
+                        isIncome: _isIncome,
+                        everyMonths: _everyMonths,
+                        dueMonth: _dueMonth,
+                      )),
+              );
+              if (saved && context.mounted) Navigator.pop(context);
+            },
+          ),
         ),
       ],
     );
@@ -662,6 +635,7 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
         const SizedBox(height: 16),
         // Los movimientos ya anotados dependen del tipo, así que no cambia después.
         if (_existing == null) SegmentedButton<int>(
+          direction: segmentDirection(context),
           segments: const [
             ButtonSegment(
                 value: 2, label: Text('Gasto'), icon: Icon(Icons.trending_down)),
@@ -703,49 +677,35 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
           ),
         ],
         const SizedBox(height: 22),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: SaveButton(
-                label: 'Guardar Rubro',
-                onPressed: () async {
-                  final name = _nameCtrl.text.trim();
-                  if (name.isEmpty || user == null) return;
-                  final budget =
-                      _selectedType == 2 ? parseAmount(_budgetCtrl.text) : 0.0;
-                  if (budget == null || budget < 0) {
-                    setState(() => _budgetError = 'Escribe un monto válido.');
-                    return;
-                  }
-                  final category = CategoryModel(
-                    id: _existing?.id ?? newLocalId(),
-                    name: name,
-                    type: _selectedType,
-                    monthlyBudget: budget,
-                    bucket503020: _selectedBucket,
-                  );
-                  final actions = ref.read(householdActionsProvider);
-                  final saved = await runAction(
-                    context,
-                    () => _existing != null
-                        ? actions.updateCategory(_existing, category)
-                        : actions.addCategory(category),
-                  );
-                  if (saved && context.mounted) Navigator.pop(context);
-                },
-              ),
-            ),
-          ],
+        FormButtons(
+          save: SaveButton(
+            label: 'Guardar Rubro',
+            onPressed: () async {
+              final name = _nameCtrl.text.trim();
+              if (name.isEmpty || user == null) return;
+              final budget =
+                  _selectedType == 2 ? parseAmount(_budgetCtrl.text) : 0.0;
+              if (budget == null || budget < 0) {
+                setState(() => _budgetError = 'Escribe un monto válido.');
+                return;
+              }
+              final category = CategoryModel(
+                id: _existing?.id ?? newLocalId(),
+                name: name,
+                type: _selectedType,
+                monthlyBudget: budget,
+                bucket503020: _selectedBucket,
+              );
+              final actions = ref.read(householdActionsProvider);
+              final saved = await runAction(
+                context,
+                () => _existing != null
+                    ? actions.updateCategory(_existing, category)
+                    : actions.addCategory(category),
+              );
+              if (saved && context.mounted) Navigator.pop(context);
+            },
+          ),
         ),
       ],
     );

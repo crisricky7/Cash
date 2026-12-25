@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'common_widgets.dart';
 import 'household_actions.dart';
 import 'models.dart';
 import 'money.dart';
@@ -155,48 +156,34 @@ class _RealInvoiceScannerModalState
           ),
         ),
         const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: SaveButton(
-                label: 'Guardar factura',
-                onPressed: () async {
-                  if (total <= 0 ||
-                      _selectedAccount == null ||
-                      _selectedCategory == null ||
-                      user == null) return;
-                  final merchant = _merchantCtrl.text.trim().isEmpty
-                      ? 'Factura Electrónica'
-                      : _merchantCtrl.text.trim();
-                  final saved = await runAction(
-                    context,
-                    () => ref.read(householdActionsProvider).addMovement(TxItem(
-                          id: newLocalId(),
-                          description: _iva == null
-                              ? merchant
-                              : '$merchant (IVA: \$${_iva!.toStringAsFixed(2)})',
-                          amount: total,
-                          type: 2,
-                          categoryName: _selectedCategory!,
-                          accountName: _selectedAccount!,
-                          memberName: user.fullName,
-                        )),
-                  );
-                  if (saved && context.mounted) Navigator.pop(context);
-                },
-              ),
-            ),
-          ],
+        FormButtons(
+          save: SaveButton(
+            label: 'Guardar factura',
+            onPressed: () async {
+              if (total <= 0 ||
+                  _selectedAccount == null ||
+                  _selectedCategory == null ||
+                  user == null) return;
+              final merchant = _merchantCtrl.text.trim().isEmpty
+                  ? 'Factura Electrónica'
+                  : _merchantCtrl.text.trim();
+              final saved = await runAction(
+                context,
+                () => ref.read(householdActionsProvider).addMovement(TxItem(
+                      id: newLocalId(),
+                      description: _iva == null
+                          ? merchant
+                          : '$merchant (IVA: \$${_iva!.toStringAsFixed(2)})',
+                      amount: total,
+                      type: 2,
+                      categoryName: _selectedCategory!,
+                      accountName: _selectedAccount!,
+                      memberName: user.fullName,
+                    )),
+              );
+              if (saved && context.mounted) Navigator.pop(context);
+            },
+          ),
         ),
       ],
     );
