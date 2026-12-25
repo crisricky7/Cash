@@ -59,6 +59,27 @@ public sealed class MembershipTests(CashApiFixture api)
     }
 
     [Fact]
+    public async Task The_owner_can_hand_the_household_over_and_then_leave()
+    {
+        var owner = await RegisterAsync();
+        var member = await RegisterAsync(await InviteAsync(owner));
+        var stranger = await RegisterAsync();
+        Task<HttpResponseMessage> HandOverAsync(Person from, Guid to, string password = Password) =>
+            from.Client.PutAsJsonAsync("/api/family/owner", new { userId = to, password });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await HandOverAsync(member, member.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await HandOverAsync(owner, member.Id, "wrong")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await HandOverAsync(owner, stranger.Id)).StatusCode);
+        Assert.True((await GetAsync(owner.Client, "/api/family")).GetProperty("isOwner").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await HandOverAsync(owner, member.Id)).StatusCode);
+        Assert.True((await GetAsync(member.Client, "/api/family")).GetProperty("isOwner").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await HandOverAsync(owner, owner.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await owner.Client.DeleteAsync($"/api/family/members/{owner.Id}")).StatusCode);
+        Assert.Equal(1, (await GetAsync(member.Client, "/api/family")).GetProperty("members").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Joining_never_discards_a_household_with_data()
     {
         var owner = await RegisterAsync();

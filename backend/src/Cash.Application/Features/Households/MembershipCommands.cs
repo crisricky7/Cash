@@ -20,8 +20,8 @@ public class RemoveMemberCommandHandler(IUnitOfWork unitOfWork, ICurrentUser cur
     {
         var household = await unitOfWork.Households.LockAsync(currentUser.HouseholdId ?? Guid.Empty, ct) ?? throw new KeyNotFoundException("El hogar no existe.");
         var leaving = request.UserId == currentUser.UserId;
-        if (!leaving && household.OwnerId != currentUser.UserId) throw new ForbiddenException("Solo quien creó el hogar puede quitar a otras personas.");
-        if (request.UserId == household.OwnerId) throw new ConflictException("Quien creó el hogar no puede salir de él.");
+        if (!leaving && household.OwnerId != currentUser.UserId) throw new ForbiddenException("Solo quien es titular del hogar puede quitar a otras personas.");
+        if (request.UserId == household.OwnerId) throw new ConflictException("Quien es titular del hogar no puede salir de él. Primero pasa la titularidad a otra persona.");
 
         var user = await unitOfWork.Users.GetByIdAsync(request.UserId, ct);
         if (user is null || user.HouseholdId != household.Id) throw new KeyNotFoundException("Esa persona ya no está en el hogar.");
@@ -30,6 +30,33 @@ public class RemoveMemberCommandHandler(IUnitOfWork unitOfWork, ICurrentUser cur
         user.SessionVersion++;
         await unitOfWork.SaveChangesAsync(ct);
         return leaving ? AuthResponseDto.For(user, jwtProvider) : null;
+    }, ct);
+}
+
+/// <summary>
+/// The owner makes someone else the owner, and stays as a member. It needs the password, because the new owner can
+/// take the previous one out and create a recovery code for them.
+/// </summary>
+public record ChangeOwnerCommand(Guid UserId, string? Password) : IRequest;
+
+public class ChangeOwnerCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUser, IJwtProvider jwtProvider)
+    : IRequestHandler<ChangeOwnerCommand>
+{
+    public Task Handle(ChangeOwnerCommand request, CancellationToken ct) => unitOfWork.InTransactionAsync(async () =>
+    {
+        // Locked, so the new owner cannot leave or be taken out at the same time.
+        var locked = await unitOfWork.Households.LockAsync(currentUser.HouseholdId ?? Guid.Empty, ct) ?? throw new KeyNotFoundException("El hogar no existe.");
+        if (locked.OwnerId != currentUser.UserId) throw new ForbiddenException("Solo quien es titular del hogar puede pasar la titularidad.");
+        var owner = await unitOfWork.Users.GetByIdAsync(locked.OwnerId, ct) ?? throw new KeyNotFoundException("La cuenta no existe.");
+        if (!jwtProvider.VerifyPassword(request.Password ?? "", owner.PasswordHash))
+            throw new InvalidRequestException("La contraseña no es correcta.");
+        if (!await unitOfWork.Users.AnyAsync(u => u.Id == request.UserId && u.HouseholdId == locked.Id, ct))
+            throw new KeyNotFoundException("Esa persona ya no está en el hogar.");
+
+        var household = await unitOfWork.Households.GetByIdAsync(locked.Id, ct) ?? throw new KeyNotFoundException("El hogar no existe.");
+        household.OwnerId = request.UserId;
+        await unitOfWork.SaveChangesAsync(ct);
+        return true;
     }, ct);
 }
 
@@ -67,7 +94,7 @@ public class HelpMemberCommandHandler(IUnitOfWork unitOfWork, ICurrentUser curre
     public async Task<string> Handle(HelpMemberCommand request, CancellationToken ct)
     {
         var household = await unitOfWork.Households.GetByIdAsync(currentUser.HouseholdId ?? Guid.Empty, ct) ?? throw new KeyNotFoundException("El hogar no existe.");
-        if (household.OwnerId != currentUser.UserId) throw new ForbiddenException("Solo quien creó el hogar puede ayudar a otra persona a entrar.");
+        if (household.OwnerId != currentUser.UserId) throw new ForbiddenException("Solo quien es titular del hogar puede ayudar a otra persona a entrar.");
         // Changing your own needs the password. See NewRecoveryCodeCommand.
         if (request.UserId == currentUser.UserId) throw new InvalidRequestException("Crea tu propio código con tu contraseña.");
         var user = await unitOfWork.Users.GetByIdAsync(request.UserId, ct);

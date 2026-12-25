@@ -34,7 +34,7 @@ public static class FamilyEndpoints
             // Locked, so simultaneous invitations cannot exceed the limit.
             var household = await uow.Households.LockAsync(user.HouseholdId ?? Guid.Empty, ct) ?? throw new KeyNotFoundException("El hogar no existe.");
             if (household.OwnerId != user.UserId)
-                return Results.Problem("Solo quien creó el hogar puede invitar.", statusCode: 403);
+                return Results.Problem("Solo quien es titular del hogar puede invitar.", statusCode: 403);
 
             var email = (req.InvitedEmail ?? "").Trim().ToLowerInvariant();
             if (!email.Contains('@')) throw new InvalidRequestException("Ingresa un correo electrónico válido.");
@@ -60,7 +60,7 @@ public static class FamilyEndpoints
         {
             var household = await CurrentHouseholdAsync(uow, user, ct);
             if (household.OwnerId != user.UserId)
-                return Results.Problem("Solo quien creó el hogar puede cancelar invitaciones.", statusCode: 403);
+                return Results.Problem("Solo quien es titular del hogar puede cancelar invitaciones.", statusCode: 403);
             var invitation = await uow.Invitations.GetByIdAsync(id, ct);
             if (invitation is null || invitation.Status != "Pending") return Results.NotFound();
             uow.Invitations.Delete(invitation);

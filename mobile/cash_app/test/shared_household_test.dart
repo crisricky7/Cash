@@ -595,6 +595,19 @@ void main() {
     final code = await owner.actions.recoveryCodeFor(listed);
     final reset = await anonymous.resetPassword(email, code, 'new-password');
     expect(reset.recoveryCode, isNot(code));
+    // Pass the household to the other person and get it back.
+    await expectLater(owner.actions.makeOwner(listed, 'wrong'),
+        throwsA(isA<CashActionException>()));
+    await owner.actions.makeOwner(listed, 'demo-password');
+    expect(owner.read(canInviteProvider), isFalse);
+    final session = await anonymous.login(email, 'new-password');
+    await session.save();
+    final now = await _Person.enter(session);
+    expect(now.read(canInviteProvider), isTrue);
+    await now.actions.makeOwner(
+        now.read(householdMembersProvider).firstWhere((m) => m.name == 'Ana Demo'),
+        'new-password');
+    await owner.refresh();
     await owner.actions.removeMember(listed);
     expect(owner.read(householdMembersProvider), hasLength(1));
     await member.actions.refresh();

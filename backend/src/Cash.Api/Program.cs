@@ -112,6 +112,11 @@ var protectedApi = api.MapGroup("").RequireAuthorization();
 
 protectedApi.MapPost("/account/recovery-code", async (NewRecoveryCodeCommand cmd, ISender sender) =>
     Results.Ok(new { recoveryCode = await sender.Send(cmd) })).RequireRateLimiting(AuthLimit);
+protectedApi.MapPut("/family/owner", async (ChangeOwnerCommand cmd, ISender sender) =>
+{
+    await sender.Send(cmd);
+    return Results.NoContent();
+}).RequireRateLimiting(AuthLimit);
 
 protectedApi.MapPost("/import", async (ImportCommand cmd, ISender sender, CancellationToken ct) =>
 {
