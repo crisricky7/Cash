@@ -356,6 +356,18 @@ class _ChildCard extends ConsumerWidget {
     final now = DateTime.now();
     final using = child.isUsingTime(now);
     final left = child.available(now);
+    final below = hasLargeText(context);
+    final timerButton = using
+        ? _ActionButton(
+            label: 'Parar',
+            isMain: false,
+            onPressed: () => actions.stopTimer(child))
+        : left > Duration.zero
+            ? _ActionButton(
+                label: 'Usar tiempo',
+                isMain: false,
+                onPressed: () => actions.startTimer(child))
+            : null;
 
     return Card(
       child: Padding(
@@ -382,19 +394,11 @@ class _ChildCard extends ConsumerWidget {
                             style: TextStyle(
                                 fontSize: 13,
                                 color: context.scheme.onSurfaceVariant)),
+                      if (timerButton != null && below) timerButton,
                     ],
                   ),
                 ),
-                if (using)
-                  _ActionButton(
-                      label: 'Parar',
-                      isMain: false,
-                      onPressed: () => actions.stopTimer(child))
-                else if (left > Duration.zero)
-                  _ActionButton(
-                      label: 'Usar tiempo',
-                      isMain: false,
-                      onPressed: () => actions.startTimer(child)),
+                if (timerButton != null && !below) timerButton,
                 PopupMenuButton<String>(
                   tooltip: 'Opciones de ${child.name}',
                   onSelected: (o) => _onMenu(context, ref, o),
