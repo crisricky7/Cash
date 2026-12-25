@@ -8,3 +8,6 @@ pubspec.lock
 .env
 .env.*
 !.env.example
+
+# Test coverage
+coverage/

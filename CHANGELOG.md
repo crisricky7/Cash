@@ -6,6 +6,8 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- OpenAPI document at `/openapi/v1.json`, and architecture notes in `docs/architecture.md`.
+- Coverage report in the summary of each CI run.
 - The owner of a shared household can make someone else the owner, `PUT /api/family/owner`.
 - Phone notifications for bills and installments that are due. `android_reminders/` is added to the generated Android project.
 - Loans and debts with other people. A loan is an account of type `Préstamo` with that person's name.
