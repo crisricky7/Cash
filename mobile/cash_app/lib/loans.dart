@@ -36,20 +36,29 @@ Future<void> recordLoan(HouseholdActions actions, List<AccountModel> loans,
     {required String person,
     required bool isDebt,
     required double amount,
-    String? account}) async {
+    String? account,
+    DateTime? dueDate}) async {
   final existing = loans
       .where((l) => l.name.toLowerCase() == person.toLowerCase())
       .firstOrNull;
+  // La fecha de un préstamo ya saldado no vale para el nuevo.
+  if (existing != null &&
+      (existing.balance == 0 || dueDate != null) &&
+      existing.dueDate != dueDate) {
+    await actions.setLoanDate(existing, dueDate);
+  }
   if (account == null) {
     final change = isDebt ? -amount : amount;
     return existing == null
-        ? actions.addAccount(person, AccountModel.loanType, change)
+        ? actions.addAccount(person, AccountModel.loanType, change,
+            dueDate: dueDate)
         : actions.updateAccount(existing, existing.name, existing.type,
             _cents(existing.balance + change));
   }
   // Si el segundo paso falla, queda sin saldo y el siguiente intento lo usa.
   if (existing == null) {
-    await actions.addAccount(person, AccountModel.loanType, 0);
+    await actions.addAccount(person, AccountModel.loanType, 0,
+        dueDate: dueDate);
   }
   final name = existing?.name ?? person;
   await actions.addMovement(isDebt
@@ -70,6 +79,12 @@ TxItem Function(String, String, String, double) _transferBy(
         memberName: user.fullName,
         date: DateTime.now());
 
+/// Anota un abono de [loan].
+Future<void> openLoanPayment(BuildContext context, AccountModel loan) =>
+    showAdaptiveSheetOrDialog(context: context, child: _RepaymentForm(loan));
+
+String _dateLabel(DateTime date) => DateFormat('dd/MM/yyyy').format(date);
+
 class LoansSection extends ConsumerWidget {
   const LoansSection({super.key});
 
@@ -80,6 +95,11 @@ class LoansSection extends ConsumerWidget {
     final settled = loans.where((l) => l.balance == 0).toList();
     final small =
         TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant);
+
+    final today = DateUtils.dateOnly(ref.watch(todayProvider));
+    bool isLate(AccountModel loan) => loan.dueDate?.isBefore(today) ?? false;
+    String dueText(DateTime date) =>
+        '${date.isBefore(today) ? 'Venció' : 'Vence'} el ${_dateLabel(date)}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -121,15 +141,20 @@ class LoansSection extends ConsumerWidget {
                       : context.cashColors.expense),
               title: Text(loan.name,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(loan.balance > 0
-                  ? 'Te debe ${_currency.format(loan.balance)}'
-                  : 'Le debes ${_currency.format(-loan.balance)}'),
+              subtitle: Text(
+                [
+                  loan.balance > 0
+                      ? 'Te debe ${_currency.format(loan.balance)}'
+                      : 'Le debes ${_currency.format(-loan.balance)}',
+                  if (loan.dueDate != null) dueText(loan.dueDate!),
+                ].join(' • '),
+                style: isLate(loan) ? TextStyle(color: context.scheme.error) : null,
+              ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   FilledButton.tonal(
-                    onPressed: () => showAdaptiveSheetOrDialog(
-                        context: context, child: _RepaymentForm(loan)),
+                    onPressed: () => openLoanPayment(context, loan),
                     child: Text(loan.balance > 0 ? 'Me pagó' : 'Pagar'),
                   ),
                   PopupMenuButton<VoidCallback>(
@@ -209,6 +234,45 @@ class _AccountField extends ConsumerWidget {
       );
 }
 
+/// Una fecha de pago que se puede dejar vacía.
+class _DateField extends StatelessWidget {
+  final DateTime? value;
+  final ValueChanged<DateTime?> onChanged;
+  const _DateField({required this.value, required this.onChanged});
+
+  Future<void> _pick(BuildContext context) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: value ?? today,
+      // Una deuda anotada tarde puede haber vencido ya.
+      firstDate: DateTime(2000),
+      lastDate: DateTime(today.year + 40),
+    );
+    if (picked != null) onChanged(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => _pick(context),
+              icon: const Icon(Icons.event),
+              label: Text(value == null
+                  ? 'Poner fecha de pago (opcional)'
+                  : 'Fecha de pago: ${_dateLabel(value!)}'),
+            ),
+          ),
+          if (value != null)
+            IconButton(
+                tooltip: 'Quitar la fecha',
+                onPressed: () => onChanged(null),
+                icon: const Icon(Icons.close)),
+        ],
+      );
+}
+
 const _amountDecoration = InputDecoration(
     labelText: 'Monto (USD)', prefixIcon: Icon(Icons.attach_money));
 
@@ -234,6 +298,7 @@ class _LoanFormState extends ConsumerState<_LoanForm> {
   final _personCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
   bool _isDebt = false;
+  DateTime? _dueDate;
   String? _account;
   String? _error;
 
@@ -256,7 +321,7 @@ class _LoanFormState extends ConsumerState<_LoanForm> {
         context,
         () => recordLoan(ref.read(householdActionsProvider),
             ref.read(loansProvider), _transferBy(user),
-            person: person, isDebt: _isDebt, amount: amount, account: _account));
+            person: person, isDebt: _isDebt, amount: amount, account: _account, dueDate: _dueDate));
     if (saved && mounted) Navigator.pop(context);
   }
 
@@ -294,6 +359,10 @@ class _LoanFormState extends ConsumerState<_LoanForm> {
               value: _account,
               optional: true,
               onChanged: (v) => _account = v),
+          const SizedBox(height: 12),
+          _DateField(
+              value: _dueDate,
+              onChanged: (v) => setState(() => _dueDate = v)),
           _FormError(_error),
           SaveButton(onPressed: _save, label: 'Guardar'),
         ],
@@ -312,6 +381,7 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
   late final _left = widget.loan.balance.abs();
   late final _amountCtrl = TextEditingController(text: _left.toStringAsFixed(2));
   late String? _account = ref.read(moneyAccountsProvider).firstOrNull?.name;
+  late DateTime? _dueDate = widget.loan.dueDate;
   String? _error;
 
   @override
@@ -334,9 +404,16 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
     final transfer = _transferBy(user);
     final saved = await runAction(
         context,
-        () => ref.read(householdActionsProvider).addMovement(_isDebt
-            ? transfer(account, name, 'Abono a $name', amount)
-            : transfer(name, account, 'Abono de $name', amount)));
+        () async {
+          final actions = ref.read(householdActionsProvider);
+          // Primero la fecha. Si falla lo segundo, reintentar no repite el abono.
+          if (_dueDate != widget.loan.dueDate) {
+            await actions.setLoanDate(widget.loan, _dueDate);
+          }
+          await actions.addMovement(_isDebt
+              ? transfer(account, name, 'Abono a $name', amount)
+              : transfer(name, account, 'Abono de $name', amount));
+        });
     if (saved && mounted) Navigator.pop(context);
   }
 
@@ -362,6 +439,16 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
               label: _isDebt ? 'Pagar desde' : 'Recibir en',
               value: _account,
               onChanged: (v) => _account = v),
+          if (widget.loan.dueDate != null) ...[
+            const SizedBox(height: 12),
+            Text('Si todavía queda algo por pagar, puedes cambiar la fecha.',
+                style: TextStyle(
+                    fontSize: 12, color: context.scheme.onSurfaceVariant)),
+            const SizedBox(height: 6),
+            _DateField(
+                value: _dueDate,
+                onChanged: (v) => setState(() => _dueDate = v)),
+          ],
           _FormError(_error),
           SaveButton(onPressed: _save, label: 'Registrar abono'),
         ],
@@ -379,6 +466,7 @@ class _LoanEditFormState extends ConsumerState<_LoanEditForm> {
   late final _nameCtrl = TextEditingController(text: widget.loan.name);
   late final _amountCtrl =
       TextEditingController(text: widget.loan.balance.abs().toStringAsFixed(2));
+  late DateTime? _dueDate = widget.loan.dueDate;
   String? _error;
 
   @override
@@ -398,7 +486,12 @@ class _LoanEditFormState extends ConsumerState<_LoanEditForm> {
     }
     final saved = await runAction(
         context,
-        () => ref.read(householdActionsProvider).updateAccount(
+        () async {
+          final actions = ref.read(householdActionsProvider);
+          if (_dueDate != loan.dueDate) {
+            await actions.setLoanDate(loan, _dueDate);
+          }
+          await actions.updateAccount(
             loan,
             name,
             loan.type,
@@ -407,7 +500,8 @@ class _LoanEditFormState extends ConsumerState<_LoanEditForm> {
                 ? null
                 : loan.balance < 0
                     ? -amount
-                    : amount));
+                    : amount);
+        });
     if (saved && mounted) Navigator.pop(context);
   }
 
@@ -431,6 +525,10 @@ class _LoanEditFormState extends ConsumerState<_LoanEditForm> {
                   labelText: 'Cuánto falta (USD)',
                   helperText: 'No cambia tus cuentas.',
                   prefixIcon: Icon(Icons.attach_money))),
+          const SizedBox(height: 12),
+          _DateField(
+              value: _dueDate,
+              onChanged: (v) => setState(() => _dueDate = v)),
           _FormError(_error),
           SaveButton(onPressed: _save, label: 'Guardar'),
         ],

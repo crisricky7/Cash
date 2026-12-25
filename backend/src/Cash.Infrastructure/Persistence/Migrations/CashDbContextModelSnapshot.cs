@@ -42,6 +42,9 @@ namespace Cash.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("HouseholdId")
                         .HasColumnType("uuid");
 

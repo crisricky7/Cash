@@ -1,3 +1,4 @@
+import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/loans.dart';
 import 'package:cash_app/main.dart' show TodayDashboardView;
 import 'package:cash_app/models.dart';
@@ -80,6 +81,67 @@ void main() {
     await tester.pumpAndSettle();
     expect((balance(bank), balance('Juan')), (80, 0));
     expect(find.text('Saldados: Juan'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+  });
+
+  testWidgets('a debt with a date shows up in the dashboard until it is paid', (tester) async {
+    final actions = container.read(householdActionsProvider);
+    List<AccountModel> loans() => container.read(loansProvider);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    TxItem never(String from, String to, String description, double amount) => throw StateError('No account changes');
+    Future<void> record(double amount, {DateTime? dueDate}) => recordLoan(actions, loans(), never,
+        person: 'Rosa', isDebt: true, amount: amount, dueDate: dueDate);
+
+    await record(30, dueDate: today);
+    await record(10); // Más deuda, con la misma fecha.
+    expect((loans().single.balance, loans().single.dueDate), (-40, today));
+
+    await show(tester, const TodayDashboardView());
+    await tester.pump();
+    expect(find.text('Deuda con Rosa'), findsOneWidget);
+    expect(find.text(r'Vence hoy • $40.00'), findsOneWidget);
+    expect(find.textContaining(r'Ya descuenta $40.00'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Pagar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Registrar abono'));
+    await tester.pumpAndSettle();
+    expect((balance(bank), balance('Rosa')), (60, 0));
+    expect(find.text('Deuda con Rosa'), findsNothing);
+
+    // Un préstamo nuevo no hereda la fecha del que ya se pagó.
+    await record(5);
+    expect(loans().single.dueDate, isNull);
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+  });
+
+  testWidgets('a date can be added and removed', (tester) async {
+    await show(tester, const SingleChildScrollView(child: LoansSection()));
+    await add(tester, 'Juan', '40');
+    Future<void> edit() async {
+      await tester.tap(find.byTooltip('Opciones de Juan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Corregir'));
+      await tester.pumpAndSettle();
+    }
+
+    await edit();
+    await tester.tap(find.text('Poner fecha de pago (opcional)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(r'Te debe $40.00 • Vence el '), findsOneWidget);
+
+    await edit();
+    await tester.tap(find.byTooltip('Quitar la fecha'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(find.text(r'Te debe $40.00'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     container.dispose();
   });

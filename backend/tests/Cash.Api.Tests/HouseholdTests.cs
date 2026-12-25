@@ -49,6 +49,7 @@ public class HouseholdTests(CashApiFixture api)
             await stranger.PostAsJsonAsync($"/api/installments/{installment}/pay", new { accountId = strangerAccount, categoryId = strangerCategory }),
             await stranger.PostAsJsonAsync($"/api/goals/{goal}/contributions", new { amount = 5m }),
             await stranger.PutAsJsonAsync($"/api/catalogs/accounts/{account}", new { name = "Taken", accountType = "Banco" }),
+            await stranger.PutAsJsonAsync($"/api/catalogs/accounts/{account}/due-date", new { dueDate = "2027-01-15" }),
             await stranger.DeleteAsync($"/api/transactions/{transaction}"),
             await stranger.DeleteAsync($"/api/catalogs/accounts/{account}"),
             await stranger.DeleteAsync($"/api/catalogs/categories/{category}"),

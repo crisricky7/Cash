@@ -22,6 +22,7 @@ public static class CatalogsEndpoints
                 Name = name,
                 AccountType = string.IsNullOrWhiteSpace(req.AccountType) ? "Billetera Digital" : req.AccountType.Trim(),
                 Balance = req.InitialBalance,
+                DueDate = req.DueDate,
                 Currency = string.IsNullOrWhiteSpace(req.Currency) ? "USD" : req.Currency
             };
             await uow.Accounts.AddAsync(account, ct);
@@ -36,6 +37,16 @@ public static class CatalogsEndpoints
             var type = PlanningEndpoints.RequireText(req.AccountType);
             await RequireFreeAccountNameAsync(uow, name, id, ct);
             return await uow.Accounts.UpdateDetailsAsync(id, name, type, req.Balance, ct) ? Results.NoContent() : Results.NotFound();
+        });
+
+        // Separate from the other details, so changing them never undoes a date someone else just set.
+        group.MapPut("/accounts/{id:guid}/due-date", async (Guid id, SetDueDateRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        {
+            var account = await uow.Accounts.GetByIdAsync(id, ct);
+            if (account is null) return Results.NotFound();
+            account.DueDate = req.DueDate;
+            await uow.SaveChangesAsync(ct);
+            return Results.NoContent();
         });
 
         group.MapPost("/accounts/transfer", async (TransferBalanceRequest req, ISender sender, CancellationToken ct) =>
@@ -115,8 +126,9 @@ public static class CatalogsEndpoints
     }
 }
 
-public record CreateAccountRequest(string? Name, string? AccountType, decimal InitialBalance, string Currency = "USD");
+public record CreateAccountRequest(string? Name, string? AccountType, decimal InitialBalance, string Currency = "USD", DateOnly? DueDate = null);
 public record UpdateAccountRequest(string? Name, string? AccountType, decimal? Balance);
+public record SetDueDateRequest(DateOnly? DueDate);
 public record TransferBalanceRequest(Guid SourceAccountId, Guid DestinationAccountId, decimal Amount, string? Description = null, DateTimeOffset? Date = null, Guid? Id = null);
 public record CreateCategoryRequest(string? Name, TransactionType Type, decimal MonthlyBudget, string Icon = "category", string? Bucket503020 = null);
 public record UpdateCategoryRequest(string? Name, decimal MonthlyBudget, string? Bucket503020 = null);

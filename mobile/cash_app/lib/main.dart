@@ -1152,7 +1152,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     final savingsRate =
         income > 0 ? ((income - expense) / income * 100).clamp(0.0, 100.0) : 0.0;
 
-    final due = duePayments(bills, installments, allTx, now);
+    final due = duePayments(bills, installments, allTx, now, loans: loans);
     final pendingPayments = due
         .where((p) => !p.isIncome)
         .fold(0.0, (s, p) => s + p.amount);
@@ -1214,7 +1214,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                         ),
                         if (pendingPayments > 0)
                           Text(
-                              'Ya descuenta ${currency.format(pendingPayments)} de pagos y cuotas de este mes',
+                              'Ya descuenta ${currency.format(pendingPayments)} de pagos de este mes',
                               style: const TextStyle(fontSize: 12)),
                         const SizedBox(height: 6),
                         Wrap(
@@ -1390,7 +1390,9 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
           due: due,
           onPay: (p) => p.bill != null
               ? openBillPayment(context, ref, p.bill!)
-              : openInstallmentPayment(context, ref, p.installment!),
+              : p.loan != null
+                  ? openLoanPayment(context, p.loan!)
+                  : openInstallmentPayment(context, ref, p.installment!),
         ),
         const ShoppingCard(),
         const SizedBox(height: 18),

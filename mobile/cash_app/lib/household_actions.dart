@@ -39,11 +39,15 @@ abstract class HouseholdActions {
   /// Devuelve lo que la persona debe saber si algo quedó pendiente.
   Future<String?> importMovements(
       String account, List<TxItem> movements, double? balance);
-  Future<void> addAccount(String name, String type, double balance);
+  Future<void> addAccount(String name, String type, double balance,
+      {DateTime? dueDate});
 
   /// [balance] es null si la persona no lo cambió.
   Future<void> updateAccount(
       AccountModel account, String name, String type, double? balance);
+
+  /// Null quita la fecha de pago de [loan].
+  Future<void> setLoanDate(AccountModel loan, DateTime? date);
   Future<void> deleteAccount(AccountModel account);
   Future<void> addCategory(CategoryModel category);
   Future<void> deleteCategory(CategoryModel category);
@@ -300,15 +304,27 @@ class LocalHouseholdActions implements HouseholdActions {
   }
 
   @override
-  Future<void> addAccount(String name, String type, double balance) async {
+  Future<void> addAccount(String name, String type, double balance,
+      {DateTime? dueDate}) async {
     final current = _ref.read(accountsProvider);
     _requireFreeName(current.map((a) => (a.id, a.name)), name,
         message: 'Ya existe una cuenta con ese nombre.');
     await _accounts([
       ...current,
-      AccountModel(id: newLocalId(), name: name, type: type, balance: balance),
+      AccountModel(
+          id: newLocalId(),
+          name: name,
+          type: type,
+          balance: balance,
+          dueDate: dueDate),
     ]);
   }
+
+  @override
+  Future<void> setLoanDate(AccountModel loan, DateTime? date) => _accounts([
+        for (final a in _ref.read(accountsProvider))
+          a.id == loan.id ? a.withDueDate(date) : a
+      ]);
 
   @override
   Future<void> updateAccount(
@@ -802,7 +818,8 @@ class SharedHouseholdActions implements HouseholdActions {
             id: a['id'],
             name: a['name'],
             type: a['accountType'],
-            balance: _number(a['balance']))
+            balance: _number(a['balance']),
+            dueDate: DateTime.tryParse(a['dueDate'] ?? ''))
     ];
     _ref.read(categoriesProvider.notifier).state = categories;
     // El mes completo hace falta para los totales aunque pase de los más recientes.
@@ -1075,9 +1092,19 @@ class SharedHouseholdActions implements HouseholdActions {
   }
 
   @override
-  Future<void> addAccount(String name, String type, double balance) =>
-      _change(() => _api.post('/api/catalogs/accounts',
-          {'name': name, 'accountType': type, 'initialBalance': balance}));
+  Future<void> addAccount(String name, String type, double balance,
+          {DateTime? dueDate}) =>
+      _change(() => _api.post('/api/catalogs/accounts', {
+            'name': name,
+            'accountType': type,
+            'initialBalance': balance,
+            'dueDate': AccountModel.dateText(dueDate),
+          }));
+
+  @override
+  Future<void> setLoanDate(AccountModel loan, DateTime? date) =>
+      _change(() => _api.put('/api/catalogs/accounts/${loan.id}/due-date',
+          {'dueDate': AccountModel.dateText(date)}));
 
   @override
   Future<void> updateAccount(
@@ -1283,7 +1310,12 @@ Map<String, dynamic> deviceData(String email) {
   return {
     'accounts': [
       for (final a in CashStorageEngine.getAccounts(email))
-        {'name': a.name, 'type': a.type, 'balance': a.balance}
+        {
+          'name': a.name,
+          'type': a.type,
+          'balance': a.balance,
+          'dueDate': AccountModel.dateText(a.dueDate),
+        }
     ],
     'categories': [
       for (final c in CashStorageEngine.getCategories(email))

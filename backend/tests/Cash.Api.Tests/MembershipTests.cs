@@ -144,7 +144,7 @@ public sealed class MembershipTests(CashApiFixture api)
         var now = DateTime.UtcNow;
         var data = new
         {
-            accounts = new[] { new { name = "Banco Demo", type = "Banco", balance = 250.10m } },
+            accounts = new[] { new { name = "Banco Demo", type = "Banco", balance = 250.10m, dueDate = "2027-01-15" } },
             categories = new[] { new { name = "Servicios", type = 2, monthlyBudget = 80m, bucket503020 = "Necesidades (50%)" } },
             movements = new object[]
             {
@@ -161,7 +161,7 @@ public sealed class MembershipTests(CashApiFixture api)
 
         var catalogs = await GetAsync(owner.Client, "/api/catalogs");
         Assert.Equal(["Banco Demo", "Cuenta borrada"], catalogs.GetProperty("accounts").EnumerateArray().Select(a => a.GetProperty("name").GetString()).Order());
-        Assert.Contains(catalogs.GetProperty("accounts").EnumerateArray(), a => a.GetProperty("balance").GetDecimal() == 250.10m);
+        Assert.Contains(catalogs.GetProperty("accounts").EnumerateArray(), a => a.GetProperty("balance").GetDecimal() == 250.10m && a.GetProperty("dueDate").GetString() == "2027-01-15");
         var movements = await GetAsync(owner.Client, "/api/transactions");
         Assert.Equal(3, movements.GetArrayLength());
         var bill = (await GetAsync(owner.Client, "/api/bills"))[0];
