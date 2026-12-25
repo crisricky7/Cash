@@ -110,8 +110,19 @@ jobs:
       - run: mobile/cash_app/tool/create_platforms.sh
       - name: Build the release APK
         working-directory: mobile/cash_app
-        # 10.0.2.2 is this machine, seen from the emulator.
-        run: flutter build apk --release --target-platform android-x64 --dart-define=CASH_API_URL=http://10.0.2.2:8080
+        # 10.0.2.2 is this machine, seen from the emulator. The key is new and only for this run.
+        run: |
+          tool/create_signing_key.sh "$RUNNER_TEMP/key"
+          CASH_KEYSTORE="$RUNNER_TEMP/key/casmy.p12" CASH_KEYSTORE_PASSWORD="$(cat "$RUNNER_TEMP/key/password.txt")" \
+            flutter build apk --release --target-platform android-x64 --dart-define=CASH_API_URL=http://10.0.2.2:8080
+      - name: Check that the APK is signed with that key
+        working-directory: mobile/cash_app
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee /tmp/certs
+          expected=$(openssl pkcs12 -in "$RUNNER_TEMP/key/casmy.p12" -passin "file:$RUNNER_TEMP/key/password.txt" -nokeys \
+            | openssl x509 -outform DER | sha256sum | cut -d' ' -f1)
+          grep -q "$expected" /tmp/certs
       - name: Let the emulator use hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

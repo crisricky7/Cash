@@ -7,6 +7,7 @@ Notable changes to this project, built from the git history. The project has no 
 ### Added
 
 - A limit of minutes per day and allowed hours for a child's screen time, `PUT /api/children/{id}/limits`. Adds the `ScreenTimeLimits` migration.
+- A fixed key can sign the APK, so a new version installs over the old one. `android_signing/` is added to the generated Android project.
 - OpenAPI document at `/openapi/v1.json`, and architecture notes in `docs/architecture.md`.
 - Coverage report in the summary of each CI run.
 - The owner of a shared household can make someone else the owner, `PUT /api/family/owner`.
