@@ -1,5 +1,6 @@
 import 'package:cash_app/api_client.dart';
 import 'package:cash_app/household_actions.dart';
+import 'package:cash_app/home_shell.dart';
 import 'package:cash_app/main.dart' as app;
 import 'package:cash_app/providers.dart';
 import 'package:flutter/material.dart';
@@ -50,7 +51,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'Supermercado 12.50');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     final container =
-        ProviderScope.containerOf(tester.element(find.byType(app.CompleteHomeShell)));
+        ProviderScope.containerOf(tester.element(find.byType(CompleteHomeShell)));
     // The list is below the edge of a small screen, so this asks for the data.
     for (var i = 0; i < 300 && container.read(transactionsListProvider).isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));

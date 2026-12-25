@@ -4,7 +4,8 @@ import 'package:intl/intl.dart';
 
 import 'account_dialogs.dart';
 import 'household_actions.dart';
-import 'main.dart' show PayFromAccountForm, showAdaptiveSheetOrDialog;
+import 'common_widgets.dart';
+import 'payments.dart';
 import 'money.dart';
 import 'offline.dart';
 import 'providers.dart';
