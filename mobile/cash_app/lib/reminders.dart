@@ -82,7 +82,7 @@ abstract class ReminderDevice {
   /// Si la persona permite que la app muestre avisos.
   Future<bool> askPermission();
 
-  /// Deja programados solo [reminders]. Uno cuya hora ya pasó sigue si estaba pendiente, pero no se programa de nuevo.
+  /// Deja programados solo [reminders]. Uno cuya hora ya pasó sigue si estaba pendiente, pero no se agrega.
   Future<void> replaceAll(List<Reminder> reminders);
 }
 
@@ -128,17 +128,31 @@ class PhoneReminders implements ReminderDevice {
       _last = _last.catchError((_) {}).then((_) async {
         await _start();
         final wanted = {for (final r in reminders) r.id};
-        for (final old in await _plugin.pendingNotificationRequests()) {
-          if (!wanted.contains(old.id)) await _plugin.cancel(id: old.id);
+        final pending = {
+          for (final old in await _plugin.pendingNotificationRequests())
+            old.id: old
+        };
+        for (final id in pending.keys) {
+          if (!wanted.contains(id)) await _plugin.cancel(id: id);
         }
         for (final r in reminders) {
-          if (!r.at.isAfter(DateTime.now())) continue;
+          final now = DateTime.now();
+          var at = r.at;
+          if (!at.isAfter(now)) {
+            final late = pending[r.id];
+            if (late == null ||
+                (late.title == r.title && late.body == r.body)) {
+              continue;
+            }
+            // Algo se pagó antes de que el teléfono lo mostrara.
+            at = now.add(const Duration(minutes: 1));
+          }
           await _plugin.zonedSchedule(
             id: r.id,
             title: r.title,
             body: r.body,
             // El mismo instante en cualquier zona.
-            scheduledDate: tz.TZDateTime.from(r.at, tz.UTC),
+            scheduledDate: tz.TZDateTime.from(at, tz.UTC),
             // Puede llegar unos minutos tarde, y así no pide otro permiso.
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             notificationDetails: const NotificationDetails(
