@@ -92,6 +92,17 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(device.calls.last, isEmpty);
 
+    // Otro hogar, cuyos datos todavía no llegan.
+    container.read(recurringBillsProvider.notifier).state = [_bill('Luz', 28)];
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(device.calls.last, isNotEmpty);
+    container.read(authSessionProvider.notifier).state =
+        RegisteredUser(id: '1', fullName: 'Ana Demo', email: 'otro@example.com', passwordHash: '', role: 'Usuario');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(device.calls.last, isEmpty);
+
     final before = device.calls.length;
     container.read(authSessionProvider.notifier).state = null;
     await tester.pump();

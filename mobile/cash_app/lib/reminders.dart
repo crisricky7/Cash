@@ -165,9 +165,10 @@ final remindersOnProvider =
 final reminderSyncProvider = Provider<void>((ref) {
   if (!ref.watch(remindersOnProvider)) return;
   final device = ref.watch(reminderDeviceProvider);
-  ref.listen(authSessionProvider, (before, user) {
-    // Quien use el teléfono después no debe recibir los avisos de esta persona.
-    if (before != null && user == null) unawaited(device.replaceAll(const []));
+  ref.listen(authSessionProvider, (before, _) {
+    // Al salir o cambiar de hogar, los avisos anteriores ya no corresponden.
+    // Los del hogar nuevo se programan cuando llegan sus datos.
+    if (before != null) unawaited(device.replaceAll(const []));
   });
   if (ref.watch(authSessionProvider) == null ||
       // Los datos del hogar todavía no llegan.
