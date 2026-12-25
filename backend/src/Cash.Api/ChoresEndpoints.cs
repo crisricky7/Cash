@@ -43,6 +43,8 @@ public static class ChoresEndpoints
         children.MapPost("/{id:guid}/minutes", (Guid id, AdjustMinutesRequest req, ScreenTime screenTime, CancellationToken ct) =>
             NoContentAsync(screenTime.AdjustAsync(id, req.Minutes, req.Reason, ct)));
 
+        children.MapGet("/{id:guid}/weeks", async (Guid id, ScreenTime screenTime, CancellationToken ct) => Results.Ok(await screenTime.GetWeeksAsync(id, ct)));
+
         children.MapPut("/{id:guid}/limits", (Guid id, LimitsRequest req, ScreenTime screenTime, CancellationToken ct) =>
             NoContentAsync(screenTime.SetLimitsAsync(id, req.DailyLimitMinutes, req.AllowedFromMinute, req.AllowedToMinute, ct)));
 

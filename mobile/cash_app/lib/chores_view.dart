@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'account_dialogs.dart';
 import 'api_client.dart';
 import 'app_name.dart';
+import 'child_weeks_view.dart';
 import 'chores.dart';
 import 'device_lock.dart';
 import 'device_lock_view.dart';
@@ -296,6 +297,9 @@ class _ChildCard extends ConsumerWidget {
       case 'limits':
         await showAdaptiveSheetOrDialog(
             context: context, child: _LimitsForm(child: child));
+      case 'weeks':
+        await showAdaptiveSheetOrDialog(
+            context: context, child: ChildWeeksView(child: child));
       case 'history':
         await showAdaptiveSheetOrDialog(
             context: context, child: _History(child: child));
@@ -399,6 +403,8 @@ class _ChildCard extends ConsumerWidget {
                         value: 'minutes', child: Text('Dar o quitar minutos')),
                     const PopupMenuItem(
                         value: 'limits', child: Text('Límites de uso')),
+                    const PopupMenuItem(
+                        value: 'weeks', child: Text('Resumen semanal')),
                     const PopupMenuItem(
                         value: 'history', child: Text('Ver historial')),
                     if (AppConfig.isShared) ...[

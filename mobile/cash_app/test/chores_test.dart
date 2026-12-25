@@ -149,6 +149,44 @@ void main() {
         reason: 'the present is inside the new hours');
   });
 
+  test('each week adds up chores and minutes', () async {
+    final id = child().id;
+    now = DateTime(2026, 1, 4, 20);
+    await store.adjust(id, 15, '');
+    now = DateTime(2026, 1, 5, 8);
+    await store.complete((await addChore(30, ChoreRepeat.daily)).id, byChild: false);
+    await store.complete((await addChore(10, ChoreRepeat.once)).id, byChild: true);
+    await store.adjust(id, -5, '');
+    await store.startTimer(id);
+    now = DateTime(2026, 1, 11, 23);
+
+    final weeks = store.weeks(id);
+    expect(weeks.length, 4);
+    final monday = weeks.first.days.first;
+    expect(weeks.first.start, DateTime(2026, 1, 5));
+    expect((monday.choresDone, monday.earned, monday.used, monday.removed), (1, 30, 40, 5));
+    expect(weeks.first.days.skip(1).every((d) => d.isEmpty), isTrue);
+    expect((weeks[1].total.earned, weeks[1].days.last.earned), (15, 15));
+  });
+
+  testWidgets('an adult reads the weeks of a child', (tester) async {
+    final real = LocalChores(_email);
+    await real.adjust(real.profiles().single.id, 90, '');
+    await tester.pumpWidget(ProviderScope(overrides: [
+      authSessionProvider.overrideWith((ref) => RegisteredUser(id: '1', fullName: 'Alex', email: _email, role: 'Titular', passwordHash: '')),
+    ], child: const MaterialApp(home: Scaffold(body: ChoresView()))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Opciones de Emma'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Resumen semanal'));
+    await tester.pumpAndSettle();
+    expect(find.text('ganó 1 h 30 min'), findsOneWidget);
+    await tester.tap(find.byTooltip('Semana anterior'));
+    await tester.pumpAndSettle();
+    expect(find.text('No hizo tareas ni usó minutos.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('an adult sets a daily limit, and the child sees when it is used', (tester) async {
     final real = LocalChores(_email);
     final id = real.profiles().single.id;
