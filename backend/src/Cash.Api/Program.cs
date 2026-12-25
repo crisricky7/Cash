@@ -30,6 +30,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddProblemDetails();
+builder.Services.AddApiDocs();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddCors(opt => opt.AddPolicy("AllowAll", p => p.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
 
@@ -95,18 +96,20 @@ using (var scope = app.Services.CreateScope())
     await db.Database.MigrateAsync();
 }
 
+app.MapOpenApi();
+
 var api = app.MapGroup("/api");
 
 app.MapGet("/health", async (CashDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503));
 
-api.MapPost("/auth/login", async (LoginCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
+api.MapPost("/auth/login", async (LoginCommand cmd, ISender sender) => TypedResults.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
-api.MapPost("/auth/register", async (RegisterMemberCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
+api.MapPost("/auth/register", async (RegisterMemberCommand cmd, ISender sender) => TypedResults.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
-api.MapPost("/auth/child", async (LinkDeviceCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
+api.MapPost("/auth/child", async (LinkDeviceCommand cmd, ISender sender) => TypedResults.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
-api.MapPost("/auth/reset-password", async (ResetPasswordCommand cmd, ISender sender) => Results.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
+api.MapPost("/auth/reset-password", async (ResetPasswordCommand cmd, ISender sender) => TypedResults.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
 var protectedApi = api.MapGroup("").RequireAuthorization();
 
@@ -124,19 +127,19 @@ protectedApi.MapPost("/import", async (ImportCommand cmd, ISender sender, Cancel
     return Results.NoContent();
 });
 
-protectedApi.MapGet("/dashboard", async (int? year, int? month, ISender sender) => Results.Ok(await sender.Send(new GetDashboardQuery(year, month))));
+protectedApi.MapGet("/dashboard", async (int? year, int? month, ISender sender) => TypedResults.Ok(await sender.Send(new GetDashboardQuery(year, month))));
 
-protectedApi.MapGet("/catalogs", async (ISender sender) => Results.Ok(await sender.Send(new GetCatalogsQuery())));
+protectedApi.MapGet("/catalogs", async (ISender sender) => TypedResults.Ok(await sender.Send(new GetCatalogsQuery())));
 
 protectedApi.MapGet("/transactions", async (int? year, int? month, IUnitOfWork uow, HouseholdCalendar calendar, CancellationToken ct) =>
 {
     var today = calendar.Today;
     var (fromUtc, toUtc) = calendar.MonthRange(year ?? today.Year, month ?? today.Month);
-    return Results.Ok((await uow.Transactions.GetBetweenAsync(fromUtc, toUtc, ct)).Select(TransactionDto.From));
+    return TypedResults.Ok((await uow.Transactions.GetBetweenAsync(fromUtc, toUtc, ct)).Select(TransactionDto.From));
 });
 
 protectedApi.MapGet("/transactions/recent", async (IUnitOfWork uow, CancellationToken ct) =>
-    Results.Ok((await uow.Transactions.GetRecentWithDetailsAsync(500, ct)).Select(TransactionDto.From)));
+    TypedResults.Ok((await uow.Transactions.GetRecentWithDetailsAsync(500, ct)).Select(TransactionDto.From)));
 
 protectedApi.MapPost("/transactions", async (CreateTransactionRequest req, ISender sender) =>
 {
@@ -150,7 +153,7 @@ protectedApi.MapPut("/transactions/{id:guid}", async (Guid id, UpdateTransaction
     return Results.NoContent();
 });
 
-protectedApi.MapGet("/reports/months", async (int? count, ISender sender) => Results.Ok(await sender.Send(new GetMonthsQuery(count ?? 12))));
+protectedApi.MapGet("/reports/months", async (int? count, ISender sender) => TypedResults.Ok(await sender.Send(new GetMonthsQuery(count ?? 12))));
 
 protectedApi.MapDelete("/transactions/{id:guid}", async (Guid id, ISender sender) =>
 {

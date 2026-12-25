@@ -12,7 +12,7 @@ import 'chores.dart';
 import 'device_lock.dart';
 import 'device_lock_view.dart';
 import 'household_actions.dart';
-import 'main.dart' show showAdaptiveSheetOrDialog;
+import 'common_widgets.dart';
 import 'providers.dart';
 import 'storage.dart';
 import 'theme.dart';

@@ -1,5 +1,5 @@
 import 'package:cash_app/household_actions.dart';
-import 'package:cash_app/main.dart' show showAdaptiveSheetOrDialog;
+import 'package:cash_app/common_widgets.dart' show showAdaptiveSheetOrDialog;
 import 'package:cash_app/models.dart';
 import 'package:cash_app/providers.dart';
 import 'package:cash_app/household_cards.dart';

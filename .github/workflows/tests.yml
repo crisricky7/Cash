@@ -17,7 +17,12 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       # The tests start a temporary PostgreSQL with the runner's Docker.
-      - run: dotnet test backend/tests/Cash.Api.Tests
+      - run: dotnet test backend/tests/Cash.Api.Tests --settings backend/tests/coverage.runsettings --collect:"XPlat Code Coverage" --results-directory coverage
+      - run: python3 .github/scripts/coverage_summary.py "API tests" coverage/*/coverage.cobertura.xml >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-coverage
+          path: coverage/*/coverage.cobertura.xml
 
   app:
     runs-on: ubuntu-latest
@@ -31,7 +36,13 @@ jobs:
           channel: 'stable'
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: flutter test
+      - run: flutter test --coverage
+      # The tests against a real API run in the next job, so their lines are not counted.
+      - run: python3 ../../.github/scripts/coverage_summary.py "App tests" coverage/lcov.info >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-coverage
+          path: mobile/cash_app/coverage/lcov.info
 
   # Two people share a household: the app's code against the API image that gets deployed.
   shared-household:

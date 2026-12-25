@@ -1,6 +1,6 @@
 import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/loans.dart';
-import 'package:cash_app/main.dart' show TodayDashboardView;
+import 'package:cash_app/today_view.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/providers.dart';
 import 'package:cash_app/storage.dart';

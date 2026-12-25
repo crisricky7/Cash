@@ -85,6 +85,7 @@ In a shared household:
 | Import | `POST /api/import` | Copy the data of one device into an empty household |
 | Reports | `GET /api/reports/months?count=12`, `GET /api/reports/export-csv` | Income, expenses and spending by category for each month, or export recent transactions |
 | Health | `GET /health` | Tells the host that the API and its database respond |
+| Reference | `GET /openapi/v1.json` | Describes every endpoint in OpenAPI |
 
 ### Current limitations
 
@@ -99,7 +100,7 @@ In a shared household:
 | Android | CI runs the app on an emulator. It has not been tested on a real phone. |
 | Screen time lock on Android | Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |
 | Screen time lock on iPhone and iPad | Built and its rules tested, but never seen blocking: that needs a real device with a child's Apple account in Family Sharing. Apple must also approve the [Family Controls](https://developer.apple.com/documentation/familycontrols) distribution permission for the app and for its `.monitor` extension. Turning a timer on or off from another device takes effect when the child opens the app. `ios_lock/install.rb` adds the lock to the generated project, only on a Mac. |
-| Tests | CI runs the API and app tests on each pull request. There is no coverage report yet ([#2](https://github.com/crisricky7/Cash/issues/2)). |
+| Tests | CI runs the API and app tests on each pull request. Each run has a coverage report in its summary. |
 
 ## Screenshots
 
@@ -121,6 +122,8 @@ Reads and writes follow CQRS through MediatR, with one handler per request:
 - **Queries:** `GetDashboardQuery`, `GetCatalogsQuery`
 
 Both sides use the same database. The other endpoints, such as account and category management, still call `IUnitOfWork` directly from `Cash.Api`. Moving them behind handlers is planned.
+
+[docs/architecture.md](docs/architecture.md) follows a request step by step and shows the data model.
 
 ```mermaid
 flowchart TB
@@ -253,11 +256,15 @@ Cash/
 │   └── Cash.Infrastructure/   # EF Core, repositories, JWT
 ├── backend/tests/
 │   └── Cash.Api.Tests/        # API tests against a temporary PostgreSQL
-├── docs/screenshots/          # README screenshots
+├── docs/                      # Architecture notes and README screenshots
 ├── specs/                     # Feature and bug specifications
 ├── mobile/cash_app/
 │   ├── lib/
-│   │   ├── main.dart          # Screens
+│   │   ├── main.dart          # Starts the app
+│   │   ├── auth_screen.dart, home_shell.dart  # Login, and the tabs with the sync
+│   │   ├── today_view.dart, wallets_view.dart, copilot_view.dart, family_view.dart  # One file per tab
+│   │   ├── movement_form.dart, invoice_view.dart, payments.dart  # Recording and paying
+│   │   ├── common_widgets.dart
 │   │   ├── household_actions.dart  # What a person can do, local or shared
 │   │   ├── api_client.dart    # HTTP client and build configuration
 │   │   ├── offline.dart       # Last known data and movements waiting to be sent
@@ -289,13 +296,13 @@ Unchecked items are planned.
 
 ### Near-term
 
-- [ ] [#2](https://github.com/crisricky7/Cash/issues/2) Add backend tests and coverage, and run them in CI
-- [ ] [#3](https://github.com/crisricky7/Cash/issues/3) Add Flutter tests for `SmartInputParser` and `CashStorageEngine`
+- [x] [#2](https://github.com/crisricky7/Cash/issues/2) Add backend tests and coverage, and run them in CI
+- [x] [#3](https://github.com/crisricky7/Cash/issues/3) Add Flutter tests for `SmartInputParser` and `CashStorageEngine`
 - [x] [#4](https://github.com/crisricky7/Cash/issues/4) Harden authentication in the API and the app
 - [x] [#5](https://github.com/crisricky7/Cash/issues/5) Scope API data per user or household
 - [x] [#6](https://github.com/crisricky7/Cash/issues/6) Fix account transfers and CSV escaping
-- [ ] [#7](https://github.com/crisricky7/Cash/issues/7) Split `main.dart` into feature modules
-- [ ] [#8](https://github.com/crisricky7/Cash/issues/8) Document the API with OpenAPI and add architecture notes
+- [x] [#7](https://github.com/crisricky7/Cash/issues/7) Split `main.dart` into feature modules
+- [x] [#8](https://github.com/crisricky7/Cash/issues/8) Document the API with OpenAPI and add architecture notes
 
 ### Mid-term
 
