@@ -22,6 +22,7 @@ import 'money.dart';
 import 'month_report.dart';
 import 'planning.dart';
 import 'providers.dart';
+import 'reminders.dart';
 import 'shopping_view.dart';
 import 'storage.dart';
 import 'theme.dart';
@@ -201,6 +202,7 @@ class CashApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(reminderSyncProvider);
     final session = ref.watch(authSessionProvider);
     final childDevice = ref.watch(childDeviceProvider);
     final isDark = ref.watch(isDarkModeProvider);
@@ -1732,6 +1734,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 8),
+        const RemindersSwitch(),
         if (bills.isEmpty)
           Card(
             child: Padding(

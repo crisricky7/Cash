@@ -40,6 +40,7 @@ These features work in both modes:
 - Credit card installments, savings goals and recurring bills. Paying a bill or an installment records the expense and lowers the account balance.
 - Monthly totals, budgets and 50/30/20 breakdown for each of the last 12 months, compared with the month before
 - Reminders inside the app for bills and installments due within a week, and for budgets almost used or exceeded
+- Phone notifications the day before a bill or installment is due and on that day, in the Android and iOS apps. Each phone turns them on, and they carry no amounts.
 - Income that repeats every month, such as a salary. It does not count as available money until it is received.
 - Importing a bank statement from a CSV file or pasted rows. The columns are recognized by their titles, and movements already recorded are left unchecked. A row that looks like a recurring bill can mark it as paid.
 - Marking a bill as paid with a movement that is already recorded, without a second expense
@@ -260,6 +261,7 @@ Cash/
 │   │   ├── api_client.dart    # HTTP client and build configuration
 │   │   ├── offline.dart       # Last known data and movements waiting to be sent
 │   │   ├── account_dialogs.dart  # Recovery codes, members and data import
+│   │   ├── reminders.dart     # Phone notifications for due payments
 │   │   ├── loans.dart         # Money lent and borrowed
 │   │   ├── backup.dart        # Backup file of the data on a device
 │   │   ├── money.dart         # Amounts, movements, CSV, free text and SRI invoices
@@ -307,7 +309,7 @@ Unchecked items are planned.
 ### Ideas
 
 - [ ] Read invoices from photos with OCR
-- [ ] Reminders for recurring bills and installment due dates
+- [x] Reminders for recurring bills and installment due dates
 
 ## Contributing
 

@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- Phone notifications for bills and installments that are due. `android_reminders/` is added to the generated Android project.
 - Loans and debts with other people. A loan is an account of type `Préstamo` with that person's name.
 - Bills and incomes that repeat every 2, 3, 6 or 12 months.
 - A backup file of the data kept on a device, without the password.
