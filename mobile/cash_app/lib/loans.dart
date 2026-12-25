@@ -4,7 +4,7 @@ import 'package:intl/intl.dart';
 
 import 'account_dialogs.dart';
 import 'household_actions.dart';
-import 'main.dart' show showAdaptiveSheetOrDialog;
+import 'common_widgets.dart';
 import 'models.dart';
 import 'money.dart';
 import 'providers.dart';
