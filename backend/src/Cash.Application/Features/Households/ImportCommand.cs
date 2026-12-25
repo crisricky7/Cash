@@ -15,7 +15,8 @@ public record ImportedInstallment(string Id, string? CardName, string? Descripti
 public record ImportedChore(string Id, string? Title, int Minutes, ChoreRepeat Repeat, DateTimeOffset CreatedAt);
 public record ImportedCompletion(string ChoreId, string? Title, int Minutes, DateOnly Period, ChoreStatus Status, DateTimeOffset CreatedAt);
 public record ImportedScreenTime(int Minutes, string? Description, DateTimeOffset Date);
-public record ImportedChild(string? Name, DateTimeOffset? TimerStartedAt, IReadOnlyList<ImportedChore> Chores, IReadOnlyList<ImportedCompletion> Completions, IReadOnlyList<ImportedScreenTime> History);
+public record ImportedChild(string? Name, DateTimeOffset? TimerStartedAt, IReadOnlyList<ImportedChore> Chores, IReadOnlyList<ImportedCompletion> Completions, IReadOnlyList<ImportedScreenTime> History,
+    int? DailyLimitMinutes = null, int? AllowedFromMinute = null, int? AllowedToMinute = null, DateOnly? UsageDay = null, int UsageDayMinutes = 0);
 public record ImportedShoppingItem(string? Name, string? Quantity, decimal? Price, bool IsChecked, DateTimeOffset CreatedAt, DateTimeOffset? BoughtAt);
 public record ImportedGoal(string? Title, decimal TargetAmount, decimal CurrentAmount, DateTimeOffset TargetDate);
 
@@ -108,9 +109,12 @@ public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUs
     private async Task AddChildAsync(ImportedChild imported, CancellationToken ct)
     {
         if (imported is not { Chores: not null, Completions: not null, History: not null }) throw new InvalidRequestException("Faltan datos para completar la copia.");
+        Chores.ScreenTime.CheckLimits(imported.DailyLimitMinutes, imported.AllowedFromMinute, imported.AllowedToMinute);
         var child = new Child
         {
-            Name = Text(imported.Name, "Hijo/a"), BalanceMinutes = imported.History.Sum(h => h.Minutes), TimerStartedAt = imported.TimerStartedAt?.UtcDateTime
+            Name = Text(imported.Name, "Hijo/a"), BalanceMinutes = imported.History.Sum(h => h.Minutes), TimerStartedAt = imported.TimerStartedAt?.UtcDateTime,
+            DailyLimitMinutes = imported.DailyLimitMinutes, AllowedFromMinute = imported.AllowedFromMinute, AllowedToMinute = imported.AllowedToMinute,
+            UsageDay = imported.UsageDay, UsageDayMinutes = Math.Max(0, imported.UsageDayMinutes)
         };
         if (child.BalanceMinutes < 0) throw new InvalidRequestException($"Los minutos de {child.Name} no son válidos.");
         await unitOfWork.Children.AddAsync(child, ct);

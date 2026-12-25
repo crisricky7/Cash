@@ -43,6 +43,9 @@ public static class ChoresEndpoints
         children.MapPost("/{id:guid}/minutes", (Guid id, AdjustMinutesRequest req, ScreenTime screenTime, CancellationToken ct) =>
             NoContentAsync(screenTime.AdjustAsync(id, req.Minutes, req.Reason, ct)));
 
+        children.MapPut("/{id:guid}/limits", (Guid id, LimitsRequest req, ScreenTime screenTime, CancellationToken ct) =>
+            NoContentAsync(screenTime.SetLimitsAsync(id, req.DailyLimitMinutes, req.AllowedFromMinute, req.AllowedToMinute, ct)));
+
         children.MapPost("/{id:guid}/timer/start", (Guid id, ScreenTime screenTime, CancellationToken ct) => NoContentAsync(screenTime.StartAsync(id, ct)));
         children.MapPost("/{id:guid}/timer/stop", (Guid id, ScreenTime screenTime, CancellationToken ct) => NoContentAsync(screenTime.StopAsync(id, ct)));
 
@@ -117,5 +120,7 @@ public static class ChoresEndpoints
 
 public record ChildRequest(string? Name);
 public record AdjustMinutesRequest(int Minutes, string? Reason = null);
+/// <summary>Hours are minutes since midnight. A missing value removes that limit.</summary>
+public record LimitsRequest(int? DailyLimitMinutes = null, int? AllowedFromMinute = null, int? AllowedToMinute = null);
 public record CreateChoreRequest(IReadOnlyList<Guid>? ChildIds, string? Title, int Minutes, ChoreRepeat Repeat = ChoreRepeat.Once);
 public record EditChoreRequest(string? Title, int Minutes, ChoreRepeat Repeat);

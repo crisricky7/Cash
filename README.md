@@ -52,7 +52,7 @@ These features work in both modes:
 - Correcting movements, categories, bills and goals after saving them
 - Small-expense ("gastos hormiga") detection
 - Household members, an equal expense split and who should pay whom
-- Chores for children, once, daily or weekly. An adult approves them, they earn minutes of screen time, and a timer spends them.
+- Chores for children, once, daily or weekly. An adult approves them, they earn minutes of screen time, and a timer spends them. An adult can set a limit of minutes per day and the hours when they can be used; the minutes left stay for another day.
 - A child's screen with only their chores and minutes. In a shared household it opens on the child's own device, linked with a code; in local mode an adult hands over the device and needs the password to come back.
 - A lock that keeps other apps closed while no minutes are being used, on Android and, still untested on real devices, on iPhone and iPad
 - CSV export to the clipboard
@@ -80,7 +80,7 @@ In a shared household:
 | Shopping | `/api/shopping`, `POST /api/shopping/checkout` | The shared list. Checkout records one expense and removes what was bought. |
 | Household | `GET /api/family`, `POST` and `DELETE` under `/api/family/invitations` | Members and invitations. Only the owner can invite. |
 | Membership | `PUT /api/family/owner`, `DELETE /api/family/members/{id}`, `POST /api/family/members/{id}/recovery-code`, `POST /api/family/join` | Change the owner, remove a person or leave, help someone recover their password, and join with an existing account |
-| Chores | `/api/children`, `/api/chores`, `/api/chore-requests` | Children, their chores, approvals, minutes, timer and linked devices |
+| Chores | `/api/children`, `/api/chores`, `/api/chore-requests` | Children, their chores, approvals, minutes, limits, timer and linked devices |
 | Child's device | `POST /api/auth/child`, `/api/child` | Link a device with a code that works once for 15 minutes. Its session only reaches the child's own chores and timer. |
 | Import | `POST /api/import` | Copy the data of one device into an empty household |
 | Reports | `GET /api/reports/months?count=12`, `GET /api/reports/export-csv` | Income, expenses and spending by category for each month, or export recent transactions |

@@ -293,6 +293,9 @@ class _ChildCard extends ConsumerWidget {
       case 'minutes':
         await showAdaptiveSheetOrDialog(
             context: context, child: _MinutesForm(child: child));
+      case 'limits':
+        await showAdaptiveSheetOrDialog(
+            context: context, child: _LimitsForm(child: child));
       case 'history':
         await showAdaptiveSheetOrDialog(
             context: context, child: _History(child: child));
@@ -370,6 +373,11 @@ class _ChildCard extends ConsumerWidget {
                       Text(using
                           ? 'Usando su tiempo: quedan ${countdownLabel(left)}'
                           : '${minutesLabel(left.inMinutes)} disponibles'),
+                      if (!child.limits.isEmpty)
+                        Text(child.limits.label,
+                            style: TextStyle(
+                                fontSize: 13,
+                                color: context.scheme.onSurfaceVariant)),
                     ],
                   ),
                 ),
@@ -389,6 +397,8 @@ class _ChildCard extends ConsumerWidget {
                   itemBuilder: (_) => [
                     const PopupMenuItem(
                         value: 'minutes', child: Text('Dar o quitar minutos')),
+                    const PopupMenuItem(
+                        value: 'limits', child: Text('Límites de uso')),
                     const PopupMenuItem(
                         value: 'history', child: Text('Ver historial')),
                     if (AppConfig.isShared) ...[
@@ -694,6 +704,127 @@ class _MinutesFormState extends ConsumerState<_MinutesForm> {
       );
 }
 
+class _LimitsForm extends ConsumerStatefulWidget {
+  final ChildProfile child;
+  const _LimitsForm({required this.child});
+  @override
+  ConsumerState<_LimitsForm> createState() => _LimitsFormState();
+}
+
+class _LimitsFormState extends ConsumerState<_LimitsForm> {
+  late final _limits = widget.child.limits;
+  late final _minutesCtrl =
+      TextEditingController(text: '${_limits.dailyMinutes ?? 60}');
+  late bool _hasDaily = _limits.dailyMinutes != null;
+  late bool _hasHours = _limits.from != null;
+  late int _from = _limits.from ?? 15 * 60;
+  late int _to = _limits.to ?? 20 * 60;
+  String? _minutesError;
+  String? _hoursError;
+
+  @override
+  void dispose() {
+    _minutesCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<int> _pickHour(int minute) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: minute ~/ 60 % 24, minute: minute % 60),
+      builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child!),
+    );
+    return picked == null ? minute : picked.hour * 60 + picked.minute;
+  }
+
+  Future<void> _save() async {
+    final minutes = int.tryParse(_minutesCtrl.text.trim()) ?? 0;
+    setState(() {
+      _minutesError = _hasDaily && (minutes < 1 || minutes > maxAdjustmentMinutes)
+          ? 'Escribe un número entre 1 y $maxAdjustmentMinutes.'
+          : null;
+      _hoursError = _hasHours && _from >= _to
+          ? 'La hora final debe ser después de la inicial, el mismo día.'
+          : null;
+    });
+    if (_minutesError != null || _hoursError != null) return;
+    final saved = await runAction(
+        context,
+        () => ref.read(choreActionsProvider).setLimits(
+            widget.child,
+            UseLimits(
+                dailyMinutes: _hasDaily ? minutes : null,
+                from: _hasHours ? _from : null,
+                to: _hasHours ? _to : null)));
+    if (saved && mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Límites de ${widget.child.name}',
+              style:
+                  const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          const Text(
+              'Los minutos que no alcance a usar se quedan guardados para otro día.'),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Máximo por día'),
+            value: _hasDaily,
+            onChanged: (on) => setState(() => _hasDaily = on),
+          ),
+          if (_hasDaily)
+            TextField(
+              controller: _minutesCtrl,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                  labelText: 'Minutos por día', errorText: _minutesError),
+            ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Solo en un horario'),
+            value: _hasHours,
+            onChanged: (on) => setState(() => _hasHours = on),
+          ),
+          if (_hasHours)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: () async {
+                    final hour = await _pickHour(_from);
+                    if (mounted) setState(() => _from = hour);
+                  },
+                  child: Text('Desde ${hourLabel(_from)}'),
+                ),
+                OutlinedButton(
+                  onPressed: () async {
+                    final hour = await _pickHour(_to);
+                    if (mounted) setState(() => _to = hour);
+                  },
+                  child: Text('Hasta ${hourLabel(_to)}'),
+                ),
+              ],
+            ),
+          if (_hoursError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_hoursError!,
+                  style: TextStyle(color: context.scheme.error)),
+            ),
+          const SizedBox(height: 22),
+          SaveButton(onPressed: _save, label: 'Guardar límites'),
+        ],
+      );
+}
+
 class _History extends StatelessWidget {
   final ChildProfile child;
   const _History({required this.child});
@@ -966,6 +1097,12 @@ class _ChildHomeState extends ConsumerState<ChildHome>
     final using = child.isUsingTime(now);
     final left = child.available(now);
     final over = child.timerEndsAt != null && !using;
+    final reason = using || child.balanceMinutes == 0
+        ? null
+        : child.limits.whyNot(now, child.usedTodayMinutes);
+    final today = child.limits
+        .endFrom(now, child.balanceMinutes, child.usedTodayMinutes)
+        .difference(now);
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -1013,11 +1150,20 @@ class _ChildHomeState extends ConsumerState<ChildHome>
                     _ActionButton(
                         label: 'Parar y guardar lo que queda',
                         onPressed: () => _stop())
-                  else if (left > Duration.zero)
+                  else if (reason != null)
+                    Text('$reason Tus minutos se quedan guardados.',
+                        textAlign: TextAlign.center)
+                  else if (left > Duration.zero) ...[
+                    if (today < left) ...[
+                      Text(
+                          'Ahora puedes usar hasta ${minutesLabel((today.inSeconds / 60).ceil())}.',
+                          textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                    ],
                     _ActionButton(
                         label: 'Usar mi tiempo',
-                        onPressed: () => _start())
-                  else
+                        onPressed: () => _start()),
+                  ] else
                     const Text('Haz tus tareas para ganar más minutos.',
                         textAlign: TextAlign.center),
                 ],

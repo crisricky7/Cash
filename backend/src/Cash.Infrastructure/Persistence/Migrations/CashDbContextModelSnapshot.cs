@@ -132,11 +132,20 @@ namespace Cash.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("AllowedFromMinute")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AllowedToMinute")
+                        .HasColumnType("integer");
+
                     b.Property<int>("BalanceMinutes")
                         .HasColumnType("integer");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("DailyLimitMinutes")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("HasLinkedDevice")
                         .HasColumnType("boolean");
@@ -159,6 +168,12 @@ namespace Cash.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("TimerStartedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("UsageDay")
+                        .HasColumnType("date");
+
+                    b.Property<int>("UsageDayMinutes")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
