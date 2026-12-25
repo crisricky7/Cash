@@ -45,20 +45,20 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       children: [
         SegmentedButton<int>(
+          direction: segmentDirection(context),
+          // Three names and their icons do not fit on a phone.
+          showSelectedIcon: false,
           segments: const [
             ButtonSegment(
               value: 0,
-              icon: Icon(Icons.credit_score, size: 18),
-              label: Text('Tarjetas y Diferidos'),
+              label: Text('Tarjetas y Diferidos', textAlign: TextAlign.center),
             ),
             ButtonSegment(
               value: 1,
-              icon: Icon(Icons.savings_outlined, size: 18),
-              label: Text('Metas de Ahorro'),
+              label: Text('Metas de Ahorro', textAlign: TextAlign.center),
             ),
             ButtonSegment(
               value: 2,
-              icon: Icon(Icons.auto_graph, size: 18),
               label: Text('Meses'),
             ),
           ],
@@ -116,6 +116,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                                   fontWeight: FontWeight.bold, fontSize: 15)),
                         ),
                         IconButton(
+                          tooltip: 'Eliminar ${inst.description}',
                           icon: Icon(Icons.delete_outline,
                               size: 18, color: context.scheme.error),
                           onPressed: () => runAction(context, () => ref.read(householdActionsProvider).deleteInstallment(inst)),
@@ -357,47 +358,33 @@ class _AddInstallmentFormState extends ConsumerState<_AddInstallmentForm> {
           ],
         ),
         const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: SaveButton(
-                label: 'Guardar Diferido',
-                onPressed: () async {
-                  final total = parseAmount(_totalCtrl.text) ?? 0.0;
-                  final months = int.tryParse(_monthsCtrl.text) ?? 12;
-                  if (_cardCtrl.text.trim().isEmpty ||
-                      _descCtrl.text.trim().isEmpty ||
-                      total <= 0 ||
-                      months < 1 ||
-                      user == null) return;
-                  final saved = await runAction(
-                    context,
-                    () => ref.read(householdActionsProvider).addInstallment(CreditInstallmentModel(
-                          id: newLocalId(),
-                          cardName: _cardCtrl.text.trim(),
-                          description: _descCtrl.text.trim(),
-                          totalAmount: total,
-                          totalMonths: months,
-                          paidMonths: 0,
-                          cutOffDay: (int.tryParse(_cutOffCtrl.text) ?? 15).clamp(1, 31),
-                          paymentDueDay: (int.tryParse(_dueDayCtrl.text) ?? 2).clamp(1, 31),
-                        )),
-                  );
-                  if (saved && context.mounted) Navigator.pop(context);
-                },
-              ),
-            ),
-          ],
+        FormButtons(
+          save: SaveButton(
+            label: 'Guardar Diferido',
+            onPressed: () async {
+              final total = parseAmount(_totalCtrl.text) ?? 0.0;
+              final months = int.tryParse(_monthsCtrl.text) ?? 12;
+              if (_cardCtrl.text.trim().isEmpty ||
+                  _descCtrl.text.trim().isEmpty ||
+                  total <= 0 ||
+                  months < 1 ||
+                  user == null) return;
+              final saved = await runAction(
+                context,
+                () => ref.read(householdActionsProvider).addInstallment(CreditInstallmentModel(
+                      id: newLocalId(),
+                      cardName: _cardCtrl.text.trim(),
+                      description: _descCtrl.text.trim(),
+                      totalAmount: total,
+                      totalMonths: months,
+                      paidMonths: 0,
+                      cutOffDay: (int.tryParse(_cutOffCtrl.text) ?? 15).clamp(1, 31),
+                      paymentDueDay: (int.tryParse(_dueDayCtrl.text) ?? 2).clamp(1, 31),
+                    )),
+              );
+              if (saved && context.mounted) Navigator.pop(context);
+            },
+          ),
         ),
       ],
     );
@@ -474,53 +461,39 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
           label: Text('Fecha meta: ${DateFormat('dd/MM/yyyy').format(_deadline)}'),
         ),
         const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: SaveButton(
-                label: 'Guardar Meta',
-                onPressed: () async {
-                  final target = parseAmount(_targetCtrl.text) ?? 0.0;
-                  final title = _titleCtrl.text.trim();
-                  final current = parseAmount(_initialCtrl.text) ?? 0.0;
-                  if (title.isEmpty ||
-                      target <= 0 ||
-                      current < 0 ||
-                      user == null) return;
-                  final deadline = DateFormat('dd/MM/yyyy').format(_deadline);
-                  final actions = ref.read(householdActionsProvider);
-                  final saved = await runAction(
-                    context,
-                    () => _existing != null
-                        ? actions.updateGoal(
-                            _existing,
-                            title,
-                            target,
-                            deadline,
-                            _initialCtrl.text == _savedBefore ? null : current)
-                        : actions.addGoal(SavingsGoalModel(
-                            id: newLocalId(),
-                            title: title,
-                            targetAmount: target,
-                            currentAmount: current,
-                            deadline: deadline,
-                          )),
-                  );
-                  if (saved && context.mounted) Navigator.pop(context);
-                },
-              ),
-            ),
-          ],
+        FormButtons(
+          save: SaveButton(
+            label: 'Guardar Meta',
+            onPressed: () async {
+              final target = parseAmount(_targetCtrl.text) ?? 0.0;
+              final title = _titleCtrl.text.trim();
+              final current = parseAmount(_initialCtrl.text) ?? 0.0;
+              if (title.isEmpty ||
+                  target <= 0 ||
+                  current < 0 ||
+                  user == null) return;
+              final deadline = DateFormat('dd/MM/yyyy').format(_deadline);
+              final actions = ref.read(householdActionsProvider);
+              final saved = await runAction(
+                context,
+                () => _existing != null
+                    ? actions.updateGoal(
+                        _existing,
+                        title,
+                        target,
+                        deadline,
+                        _initialCtrl.text == _savedBefore ? null : current)
+                    : actions.addGoal(SavingsGoalModel(
+                        id: newLocalId(),
+                        title: title,
+                        targetAmount: target,
+                        currentAmount: current,
+                        deadline: deadline,
+                      )),
+              );
+              if (saved && context.mounted) Navigator.pop(context);
+            },
+          ),
         ),
       ],
     );

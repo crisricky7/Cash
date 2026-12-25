@@ -284,21 +284,23 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                       children: [
                         Icon(Icons.bolt, color: context.scheme.primary, size: 18),
                         SizedBox(width: 6),
-                        Text(
-                          'Registro Rápido en 1 Línea',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 14),
+                        Flexible(
+                          child: Text(
+                            'Registro Rápido en 1 Línea',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
                         ),
                       ],
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      spacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         if (!AppConfig.isShared && isFamily && members.isNotEmpty)
                           DropdownButton<String>(
                             value: _selectedAuthor,
                             underline: const SizedBox.shrink(),
-                            isDense: true,
                             items: members
                                 .map((m) => DropdownMenuItem(
                                       value: m.name,
@@ -309,10 +311,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                             onChanged: (v) =>
                                 setState(() => _selectedAuthor = v),
                           ),
-                        const SizedBox(width: 6),
                         TextButton.icon(
-                          style: TextButton.styleFrom(
-                              visualDensity: VisualDensity.compact),
                           onPressed: () => showAdaptiveSheetOrDialog(
                             context: context,
                             child: const RealInvoiceScannerModal(),
@@ -348,7 +347,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 14),
                       ),
-                      child: const Icon(Icons.send, size: 18),
+                      child: const Icon(Icons.send, size: 18, semanticLabel: 'Registrar'),
                     ),
                   ],
                 ),
@@ -447,7 +446,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
             clipBehavior: Clip.antiAlias,
-            child: ListTile(
+            child: ItemTile(
               onTap: () => showAdaptiveSheetOrDialog(
                   context: context, child: ManualTxFormModal(existing: t)),
               leading: CircleAvatar(
