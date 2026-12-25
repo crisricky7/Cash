@@ -30,7 +30,8 @@ void main() {
 
   test('each payment is announced the day before and on its day', () {
     expect(plan([_bill('Luz', 21), _bill('Agua', 21, paid: '2026-02'), _bill('Sueldo', 25, isIncome: true)]), [
-      // Hoy a las 9 ya pasó, así que falta el aviso de ayer.
+      // Son las 10, pero el teléfono puede no haber mostrado todavía el aviso de las 9.
+      ('2026-02-20 09:00', 'Mañana vence un pago', 'Luz'),
       ('2026-02-21 09:00', 'Hoy vence un pago', 'Luz'),
       ('2026-03-20 09:00', 'Mañana vencen 2 pagos', 'Luz, Agua'),
       ('2026-03-21 09:00', 'Hoy vencen 2 pagos', 'Luz, Agua'),

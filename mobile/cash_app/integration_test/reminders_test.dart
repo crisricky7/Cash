@@ -17,8 +17,9 @@ void main() {
 
     await device.replaceAll([inDays(1), inDays(2), inDays(3)]);
     expect(await device.scheduled, 3);
-    await device.replaceAll([inDays(5)]);
-    expect(await device.scheduled, 1);
+    // The third one stays, and one whose time has passed is not scheduled.
+    await device.replaceAll([inDays(-1), inDays(3), inDays(5)]);
+    expect(await device.scheduled, 2);
     await device.replaceAll(const []);
     expect(await device.scheduled, 0);
   });

@@ -18,6 +18,12 @@ fi
 grep -q android.permission.INTERNET "$manifest"
 python3 android_lock/install.py
 python3 android_reminders/install.py
+# Without this, an iPhone does not show a reminder while the app is open.
+delegate=ios/Runner/AppDelegate.swift
+if ! grep -q UNUserNotificationCenter "$delegate"; then
+  perl -pi -e 's|^(\s*)(return super\.application\(application, didFinishLaunching)|$1UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate\n$1$2|; s|^import UIKit$|import UIKit\nimport UserNotifications|' "$delegate"
+fi
+grep -q 'UNUserNotificationCenter.current().delegate' "$delegate"
 # Only a Mac can build for iPhone and iPad. This needs the xcodeproj gem.
 if [ "$(uname)" = Darwin ]; then ruby ios_lock/install.rb; fi
 python3 tool/set_name.py

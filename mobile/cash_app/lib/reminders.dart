@@ -23,6 +23,7 @@ const _monthsAhead = 3; // Alcanza aunque la app no se abra en semanas
 const _maxReminders = 50; // iPhone guarda hasta 64
 
 /// Un aviso el día antes y otro el mismo día, con todo lo que vence esa fecha.
+/// Incluye los de hoy aunque ya pasó la hora, porque el teléfono puede no haberlos mostrado todavía.
 List<Reminder> plannedReminders(
     List<RecurringBillModel> bills,
     List<CreditInstallmentModel> installments,
@@ -67,7 +68,9 @@ List<Reminder> plannedReminders(
           title: '${early ? 'Mañana' : 'Hoy'} ${names.length == 1 ? 'vence un pago' : 'vencen ${names.length} pagos'}',
           body: names.join(', '),
         )
-  ].where((r) => r.at.isAfter(now)).toList()
+  ]
+      .where((r) => !r.at.isBefore(DateTime(now.year, now.month, now.day)))
+      .toList()
     ..sort((a, b) => a.at.compareTo(b.at));
   return reminders.take(_maxReminders).toList();
 }
@@ -79,7 +82,7 @@ abstract class ReminderDevice {
   /// Si la persona permite que la app muestre avisos.
   Future<bool> askPermission();
 
-  /// Deja programados solo [reminders].
+  /// Deja programados solo [reminders]. Uno cuya hora ya pasó sigue si estaba pendiente, pero no se programa de nuevo.
   Future<void> replaceAll(List<Reminder> reminders);
 }
 
@@ -124,8 +127,12 @@ class PhoneReminders implements ReminderDevice {
   Future<void> replaceAll(List<Reminder> reminders) =>
       _last = _last.catchError((_) {}).then((_) async {
         await _start();
-        await _plugin.cancelAllPendingNotifications();
+        final wanted = {for (final r in reminders) r.id};
+        for (final old in await _plugin.pendingNotificationRequests()) {
+          if (!wanted.contains(old.id)) await _plugin.cancel(id: old.id);
+        }
         for (final r in reminders) {
+          if (!r.at.isAfter(DateTime.now())) continue;
           await _plugin.zonedSchedule(
             id: r.id,
             title: r.title,
