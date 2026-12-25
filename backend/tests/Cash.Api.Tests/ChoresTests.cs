@@ -80,6 +80,56 @@ public sealed class ChoresTests(CashApiFixture api)
     }
 
     [Fact]
+    public async Task A_daily_limit_and_allowed_hours_stop_the_timer_and_keep_the_other_minutes()
+    {
+        var parent = await api.RegisterAsync("Demo");
+        var id = await AddChildAsync(parent, "Emma");
+        var device = await LinkAsync(parent, id);
+        await OkAsync(parent.PostAsJsonAsync($"/api/children/{id}/minutes", new { minutes = 100 }));
+        Task<HttpResponseMessage> Limit(object limits) => parent.PutAsJsonAsync($"/api/children/{id}/limits", limits);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Limit(new { dailyLimitMinutes = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Limit(new { allowedFromMinute = 600 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Limit(new { allowedFromMinute = 600, allowedToMinute = 600 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await device.PutAsJsonAsync($"/api/children/{id}/limits", new { })).StatusCode);
+
+        // Ten minutes from now to the end of the day, or the day before when that is not possible, are never allowed.
+        var minute = (int)TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, "America/Guayaquil").TimeOfDay.TotalMinutes;
+        await OkAsync(Limit(minute < 720 ? new { allowedFromMinute = minute + 10, allowedToMinute = 1440 } : new { allowedFromMinute = 0, allowedToMinute = minute - 10 }));
+        Assert.Equal(HttpStatusCode.Conflict, (await device.PostAsync("/api/child/timer/start", null)).StatusCode);
+
+        await OkAsync(Limit(new { dailyLimitMinutes = 30, allowedFromMinute = 0, allowedToMinute = 1440 }));
+        await OkAsync(device.PostAsync("/api/child/timer/start", null));
+        Assert.InRange((await ChildAsync(parent, id)).GetProperty("secondsLeft").GetInt32(), 0, 1800);
+        // A lower limit also stops minutes that are being used, and what was used still counts.
+        await RewindTimerAsync(id, TimeSpan.FromSeconds(290));
+        await OkAsync(Limit(new { dailyLimitMinutes = 1 }));
+        Assert.Equal(95, (await ChildAsync(parent, id)).GetProperty("balanceMinutes").GetInt32());
+        Assert.Equal(HttpStatusCode.Conflict, (await device.PostAsync("/api/child/timer/start", null)).StatusCode);
+
+        // Five of the ten minutes are left today. The others stay for another day.
+        await OkAsync(Limit(new { dailyLimitMinutes = 10 }));
+        await OkAsync(device.PostAsync("/api/child/timer/start", null));
+        await RewindTimerAsync(id, TimeSpan.FromMinutes(6));
+        var child = await ChildAsync(parent, id);
+        Assert.Equal((90, 10), (child.GetProperty("balanceMinutes").GetInt32(), child.GetProperty("usedTodayMinutes").GetInt32()));
+        Assert.Equal(JsonValueKind.Null, child.GetProperty("secondsLeft").ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, (await device.PostAsync("/api/child/timer/start", null)).StatusCode);
+
+        await OkAsync(Limit(new { }));
+        await OkAsync(device.PostAsync("/api/child/timer/start", null));
+
+        // New hours that leave out the start of the timer but allow the present do not stop it.
+        await RewindTimerAsync(id, TimeSpan.FromSeconds(590));
+        await OkAsync(Limit(new { allowedFromMinute = Math.Max(0, minute - 2), allowedToMinute = 1440 }));
+        child = await ChildAsync(parent, id);
+        // Just after midnight there is no earlier time to leave out, so the timer goes on unchanged.
+        Assert.Equal(minute < 13 ? 90 : 80, child.GetProperty("balanceMinutes").GetInt32());
+        Assert.Equal(JsonValueKind.Number, child.GetProperty("secondsLeft").ValueKind);
+        Assert.Equal(-300, child.GetProperty("utcOffsetMinutes").GetInt32());
+    }
+
+    [Fact]
     public async Task A_childs_device_only_reaches_its_own_chores()
     {
         var parent = await api.RegisterAsync("Demo");

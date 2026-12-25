@@ -77,6 +77,7 @@ public static class ApiDocs
         ["PUT /api/children/{id}"] = "Change a child",
         ["DELETE /api/children/{id}"] = "Delete a child and their chores",
         ["POST /api/children/{id}/minutes"] = "Give or take minutes",
+        ["PUT /api/children/{id}/limits"] = "Set the minutes per day and the hours when they can be used",
         ["POST /api/children/{id}/timer/start"] = "Start using a child's minutes",
         ["POST /api/children/{id}/timer/stop"] = "Stop using a child's minutes",
         ["POST /api/children/{id}/link-code"] = "Create a code to link the child's device",
