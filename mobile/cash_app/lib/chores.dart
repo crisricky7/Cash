@@ -61,12 +61,17 @@ class UseLimits {
   /// El horario, en minutos desde la medianoche. Están los dos, o ninguno.
   final int? from;
   final int? to;
-  const UseLimits({this.dailyMinutes, this.from, this.to});
+
+  /// La hora del hogar según el servidor. Sin servidor vale la hora del dispositivo.
+  final int? utcOffsetMinutes;
+  const UseLimits(
+      {this.dailyMinutes, this.from, this.to, this.utcOffsetMinutes});
 
   factory UseLimits.fromJson(Map<String, dynamic> j) => UseLimits(
       dailyMinutes: j['dailyLimitMinutes'],
       from: j['allowedFromMinute'],
-      to: j['allowedToMinute']);
+      to: j['allowedToMinute'],
+      utcOffsetMinutes: j['utcOffsetMinutes']);
 
   Map<String, dynamic> toJson() => {
         'dailyLimitMinutes': dailyMinutes,
@@ -83,7 +88,16 @@ class UseLimits {
         daily == null ? balance : min(balance, max(0, daily - usedToday));
     final end = start.add(Duration(minutes: minutes));
     if (from == null || to == null) return end;
-    final time = start.difference(DateTime(start.year, start.month, start.day));
+    final offset = utcOffsetMinutes;
+    final local = offset == null
+        ? start
+        : start.toUtc().add(Duration(minutes: offset));
+    final time = Duration(
+        hours: local.hour,
+        minutes: local.minute,
+        seconds: local.second,
+        milliseconds: local.millisecond,
+        microseconds: local.microsecond);
     if (time < Duration(minutes: from!) || time >= Duration(minutes: to!)) {
       return start;
     }
@@ -651,7 +665,14 @@ class LocalChores {
         final used = _used(child, now);
         child.addAll(limits.toJson());
         final end = _endsAt(child);
-        if (end != null && !end.isAfter(now)) _closeTimer(child, used, now);
+        if (end == null || end.isAfter(now)) return;
+        _closeTimer(child, used, now);
+        // El horario nuevo puede dejar fuera el inicio, pero permitir el presente.
+        if (limits
+            .endFrom(now, _balance(child), _usedOn(child, now))
+            .isAfter(now)) {
+          child['timerStartedAt'] = now.toIso8601String();
+        }
       });
 
   List<ChildProfile> profiles() {

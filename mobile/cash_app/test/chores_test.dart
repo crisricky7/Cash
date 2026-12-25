@@ -140,6 +140,13 @@ void main() {
     expect((child().balanceMinutes, child().timerEndsAt), (70, null));
     await expectLater(store.startTimer(id), fails);
     expect(store.forServer().single['allowedToMinute'], 1200);
+
+    await store.setLimits(id, const UseLimits());
+    await store.startTimer(id);
+    now = now.add(const Duration(minutes: 40));
+    await store.setLimits(id, const UseLimits(from: 20 * 60 + 30, to: 21 * 60));
+    expect((child().balanceMinutes, child().available(now)), (30, const Duration(minutes: 20)),
+        reason: 'the present is inside the new hours');
   });
 
   testWidgets('an adult sets a daily limit, and the child sees when it is used', (tester) async {
@@ -179,6 +186,13 @@ void main() {
     expect(find.text('Usar mi tiempo'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  test('a shared household uses its own hours, not those of the device', () {
+    const limits = UseLimits(from: 15 * 60, to: 20 * 60, utcOffsetMinutes: -300);
+    expect(limits.whyNot(DateTime.utc(2026, 1, 7, 21), 0), isNull);
+    expect(limits.whyNot(DateTime.utc(2026, 1, 7, 16), 0), isNotNull);
+    expect(limits.endFrom(DateTime.utc(2026, 1, 8, 0, 30), 90, 0), DateTime.utc(2026, 1, 8, 1));
+  });
 
   test('labels', () {
     expect([0, 45, 60, 95].map(minutesLabel), ['0 min', '45 min', '1 h', '1 h 35 min']);

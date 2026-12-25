@@ -91,7 +91,11 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
         var child = await LockAsync(childId, ct);
         var used = UsedMinutes(child);
         (child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute) = (dailyMinutes, fromMinute, toMinute);
-        if (HasRunOut(child)) await CloseTimerAsync(child, used, Now, ct);
+        if (!HasRunOut(child)) return;
+        var now = Now;
+        await CloseTimerAsync(child, used, now, ct);
+        // The new hours may leave out the start of the timer but allow the present.
+        if (EndFrom(child, now) > now) child.TimerStartedAt = now;
     }, ct);
 
     public static void CheckLimits(int? dailyMinutes, int? fromMinute, int? toMinute)
@@ -129,7 +133,7 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
             child.Id, child.Name, child.BalanceMinutes,
             EndsAt(child) is { } end ? Math.Max(0, (int)(end - Now).TotalSeconds) : null,
             child.TimerStartedAt is { } start ? Math.Max(0, (int)(Now - start).TotalSeconds) : null,
-            child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute, UsedToday(child, Now),
+            child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute, UsedToday(child, Now), (int)(calendar.ToLocal(Now) - Now).TotalMinutes,
             child.HasLinkedDevice,
             chores[child.Id].OrderBy(c => c.CreatedAt).Select(c => (Chore: c, Last: LastOf(c, completions))).Where(c => !IsFinished(c.Chore, c.Last))
                 .Select(c => new ChoreDto(c.Chore.Id, c.Chore.Title, c.Chore.Minutes, c.Chore.Repeat, c.Last?.Status)).ToList(),
@@ -210,7 +214,7 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
 }
 
 public record ChildDto(Guid Id, string Name, int BalanceMinutes, int? SecondsLeft, int? SecondsUsed,
-    int? DailyLimitMinutes, int? AllowedFromMinute, int? AllowedToMinute, int UsedTodayMinutes, bool HasLinkedDevice, IReadOnlyList<ChoreDto> Chores, IReadOnlyList<ChoreRequestDto> Requests, IReadOnlyList<ScreenTimeEntryDto> History);
+    int? DailyLimitMinutes, int? AllowedFromMinute, int? AllowedToMinute, int UsedTodayMinutes, int UtcOffsetMinutes, bool HasLinkedDevice, IReadOnlyList<ChoreDto> Chores, IReadOnlyList<ChoreRequestDto> Requests, IReadOnlyList<ScreenTimeEntryDto> History);
 /// <summary>Status is null while the chore is still to be done today, this week or ever.</summary>
 public record ChoreDto(Guid Id, string Title, int Minutes, ChoreRepeat Repeat, ChoreStatus? Status);
 public record ChoreRequestDto(Guid Id, string Title, int Minutes, DateTime CreatedAt);

@@ -118,6 +118,15 @@ public sealed class ChoresTests(CashApiFixture api)
 
         await OkAsync(Limit(new { }));
         await OkAsync(device.PostAsync("/api/child/timer/start", null));
+
+        // New hours that leave out the start of the timer but allow the present do not stop it.
+        await RewindTimerAsync(id, TimeSpan.FromSeconds(590));
+        await OkAsync(Limit(new { allowedFromMinute = Math.Max(0, minute - 2), allowedToMinute = 1440 }));
+        child = await ChildAsync(parent, id);
+        // Just after midnight there is no earlier time to leave out, so the timer goes on unchanged.
+        Assert.Equal(minute < 13 ? 90 : 80, child.GetProperty("balanceMinutes").GetInt32());
+        Assert.Equal(JsonValueKind.Number, child.GetProperty("secondsLeft").ValueKind);
+        Assert.Equal(-300, child.GetProperty("utcOffsetMinutes").GetInt32());
     }
 
     [Fact]
