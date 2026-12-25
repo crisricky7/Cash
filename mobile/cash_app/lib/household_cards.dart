@@ -23,6 +23,8 @@ class AlertsCard extends ConsumerWidget {
       return switch (days) {
         0 => 'Llega hoy',
         1 => 'Llega mañana',
+        < 0 when p.loan != null =>
+          'Se esperaba el ${DateFormat('dd/MM').format(p.date)}',
         < 0 => 'Se esperaba el día ${p.date.day}',
         _ => 'Llega en $days días',
       };
@@ -44,14 +46,15 @@ class AlertsCard extends ConsumerWidget {
     final soon = due.where((p) => p.daysFrom(now) <= 7).toList();
     final budgets = budgetAlerts(
         ref.watch(categoriesProvider), ref.watch(monthsProvider).last);
-    final coming = comingPayments(ref.watch(recurringBillsProvider), now);
+    final coming = comingPayments(ref.watch(recurringBillsProvider), now,
+        loans: ref.watch(loansProvider));
     if (soon.isEmpty && budgets.isEmpty && coming.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final later =
         due.where((p) => !p.isIncome && p.daysFrom(now) > 7).length;
 
     bool isLate(DuePayment p) =>
-        p.daysFrom(now) < 0 && p.bill != null && !p.isIncome;
+        p.daysFrom(now) < 0 && p.installment == null && !p.isIncome;
 
     return Card(
       margin: const EdgeInsets.only(top: 16),

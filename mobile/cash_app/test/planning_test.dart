@@ -135,6 +135,23 @@ void main() {
     ]);
   });
 
+  test('loans with a date are due until they are paid', () {
+    AccountModel loan(String name, double balance, DateTime? date) =>
+        AccountModel(id: name, name: name, type: AccountModel.loanType, balance: balance, dueDate: date);
+    final loans = [
+      loan('Rosa', -300, DateTime(2026, 1, 10)),
+      loan('Juan', 40, DateTime(2026, 2, 28)),
+      loan('Eva', -5, DateTime(2026, 3, 1)),
+      loan('Leo', -5, DateTime(2026, 6, 1)),
+      loan('Pagado', 0, DateTime(2026, 2, 1)),
+      loan('Sin fecha', 9, null),
+    ];
+    expect(duePayments([], [], [], now, loans: loans).map((p) => (p.title, p.amount, p.isIncome)),
+        [('Deuda con Rosa', 300.0, false), ('Préstamo a Juan', 40.0, true)]);
+    expect(comingPayments([], now, loans: loans).map((p) => p.title), ['Deuda con Eva']);
+    expect(AccountModel.fromJson(loans.first.toJson()).dueDate, DateTime(2026, 1, 10));
+  });
+
   test('budgets warn from 85%, the most exceeded first', () {
     CategoryModel category(String name, double budget) => CategoryModel(
         id: name, name: name, type: 2, monthlyBudget: budget);

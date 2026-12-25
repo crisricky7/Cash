@@ -39,8 +39,9 @@ These features work in both modes:
 - Invoice entry, by hand or by pasting SRI XML. The VAT is the one in the invoice.
 - Credit card installments, savings goals and recurring bills. Paying a bill or an installment records the expense and lowers the account balance.
 - Monthly totals, budgets and 50/30/20 breakdown for each of the last 12 months, compared with the month before
-- Reminders inside the app for bills and installments due within a week, and for budgets almost used or exceeded
-- Phone notifications the day before a bill or installment is due and on that day, in the Android and iOS apps. Each phone turns them on, and they carry no amounts.
+- Money lent to or borrowed from other people, with partial payments and an optional payment date
+- Reminders inside the app for bills, installments and loans due within a week, and for budgets almost used or exceeded
+- Phone notifications the day before a bill, installment or loan is due and on that day, in the Android and iOS apps. Each phone turns them on, and they carry no amounts.
 - Income that repeats every month, such as a salary. It does not count as available money until it is received.
 - Importing a bank statement from a CSV file or pasted rows. The columns are recognized by their titles, and movements already recorded are left unchecked. A row that looks like a recurring bill can mark it as paid.
 - Marking a bill as paid with a movement that is already recorded, without a second expense

@@ -53,6 +53,15 @@ void main() {
     expect(plan(const [], [card(12)]), isEmpty);
   });
 
+  test('loans are announced on their date', () {
+    final loans = [
+      AccountModel(id: 'r', name: 'Rosa', type: AccountModel.loanType, balance: -300, dueDate: DateTime(2026, 4, 2)),
+      AccountModel(id: 'j', name: 'Juan', type: AccountModel.loanType, balance: 0, dueDate: DateTime(2026, 4, 2)),
+    ];
+    expect(plannedReminders(const [], const [], const [], now, loans: loans).map((r) => ('${r.at}'.substring(0, 16), r.body)),
+        [('2026-04-01 09:00', 'Deuda con Rosa'), ('2026-04-02 09:00', 'Deuda con Rosa')]);
+  });
+
   test('a phone never gets more reminders than it can keep', () {
     final all = plannedReminders([for (var d = 1; d <= 28; d++) _bill('Pago $d', d)], const [], const [], now);
     expect(all, hasLength(50));

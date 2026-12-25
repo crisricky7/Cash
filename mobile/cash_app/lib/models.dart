@@ -112,6 +112,7 @@ class AccountModel {
   final String name;
   final String type; // Banco, Billetera Digital, Efectivo, Tarjeta de Crédito, Ahorro, Cooperativa
   final double balance;
+  final DateTime? dueDate; // Cuándo se debe pagar un préstamo
 
   /// Lo que otra persona debe al hogar (saldo positivo) o lo que el hogar le debe (negativo). Lleva el nombre de
   /// esa persona. Así prestar y abonar son transferencias, y no cuentan como gasto ni como ingreso.
@@ -123,6 +124,7 @@ class AccountModel {
     required this.name,
     required this.type,
     required this.balance,
+    this.dueDate,
   });
 
   AccountModel copyWith({String? name, String? type, double? balance}) => AccountModel(
@@ -130,13 +132,23 @@ class AccountModel {
         name: name ?? this.name,
         type: type ?? this.type,
         balance: balance ?? this.balance,
+        dueDate: dueDate,
       );
+
+  AccountModel withDueDate(DateTime? date) =>
+      AccountModel(id: id, name: name, type: type, balance: balance, dueDate: date);
+
+  /// Como "2026-12-25", sin hora ni zona.
+  static String? dateText(DateTime? date) => date == null
+      ? null
+      : '${'${date.year}'.padLeft(4, '0')}-${'${date.month}'.padLeft(2, '0')}-${'${date.day}'.padLeft(2, '0')}';
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
         'type': type,
         'balance': balance,
+        if (dueDate != null) 'dueDate': dateText(dueDate),
       };
 
   factory AccountModel.fromJson(Map<String, dynamic> j) => AccountModel(
@@ -144,6 +156,7 @@ class AccountModel {
         name: j['name'] ?? '',
         type: j['type'] ?? 'Banco',
         balance: (j['balance'] as num?)?.toDouble() ?? 0.0,
+        dueDate: DateTime.tryParse(j['dueDate'] ?? ''),
       );
 }
 

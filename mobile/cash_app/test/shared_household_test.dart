@@ -158,6 +158,16 @@ void main() {
     expect((movement.memberName, movement.accountName, movement.description),
         ('Luis Demo', 'Banco Familiar', 'Compras'));
 
+    // A debt with a date, changed by the other person.
+    await owner.actions.addAccount('Rosa', AccountModel.loanType, -30, dueDate: DateTime(2027, 1, 15));
+    await member.refresh();
+    AccountModel debt(_Person person) => person.read(loansProvider).single;
+    expect(debt(member).dueDate, DateTime(2027, 1, 15));
+    await member.actions.setLoanDate(debt(member), DateTime(2027, 2, 28));
+    await owner.actions.updateAccount(debt(owner), 'Rosa', AccountModel.loanType, 0);
+    expect((debt(owner).balance, debt(owner).dueDate), (0, DateTime(2027, 2, 28)));
+    await owner.actions.deleteAccount(debt(owner));
+
     // Transfer, and undo it from the other device.
     await owner.actions.addMovement(TxItem(
         id: newLocalId(),

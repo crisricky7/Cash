@@ -105,17 +105,18 @@ DateTime dueDateIn(DateTime month, int day) {
   return DateTime(month.year, month.month, day < lastDay ? day : lastDay);
 }
 
-/// Un pago fijo o una cuota que falta pagar este mes, o un ingreso fijo que falta recibir.
+/// Un pago fijo, una cuota o una deuda que falta pagar este mes, o un ingreso fijo o un préstamo que falta recibir.
 class DuePayment {
   final String title;
   final double amount;
   final DateTime date;
   final RecurringBillModel? bill;
   final CreditInstallmentModel? installment;
+  final AccountModel? loan;
   const DuePayment(this.title, this.amount, this.date,
-      {this.bill, this.installment});
+      {this.bill, this.installment, this.loan});
 
-  bool get isIncome => bill?.isIncome ?? false;
+  bool get isIncome => bill?.isIncome ?? (loan != null && loan!.balance > 0);
 
   /// Negativo si ya venció.
   int daysFrom(DateTime now) => DateTime.utc(date.year, date.month, date.day)
@@ -123,11 +124,22 @@ class DuePayment {
       .inDays;
 }
 
+/// Los préstamos y las deudas que tienen fecha y no están saldados.
+List<DuePayment> loanPayments(List<AccountModel> loans) => [
+      for (final l in loans)
+        if (l.balance != 0 && l.dueDate != null)
+          DuePayment(l.balance > 0 ? 'Préstamo a ${l.name}' : 'Deuda con ${l.name}',
+              l.balance.abs(), l.dueDate!,
+              loan: l)
+    ];
+
+/// Una deuda con fecha de un mes anterior sigue aquí hasta que se pague.
 List<DuePayment> duePayments(
     List<RecurringBillModel> bills,
     List<CreditInstallmentModel> installments,
     List<TxItem> movements,
-    DateTime now) {
+    DateTime now,
+    {List<AccountModel> loans = const []}) {
   final paidInstallments = transactionsInMonth(movements, now)
       .map((t) => t.installmentId)
       .whereType<String>()
@@ -143,6 +155,8 @@ List<DuePayment> duePayments(
             i.nextQuota,
             dueDateIn(now, i.paymentDueDay),
             installment: i),
+    ...loanPayments(loans)
+        .where((p) => p.date.isBefore(DateTime(now.year, now.month + 1))),
   ]..sort((a, b) => a.date.compareTo(b.date));
 }
 
@@ -156,13 +170,16 @@ DateTime nextDueDate(RecurringBillModel bill, DateTime now) {
   }
 }
 
-/// Lo que no es de cada mes y toca dentro de 30 días, pero no este mes, para juntar el dinero a tiempo.
+/// Lo que no es de cada mes, o un préstamo, que toca dentro de 30 días, pero no este mes, para juntar el dinero a tiempo.
 List<DuePayment> comingPayments(
-        List<RecurringBillModel> bills, DateTime now) =>
+        List<RecurringBillModel> bills, DateTime now,
+        {List<AccountModel> loans = const []}) =>
     [
       for (final b in bills)
         if (b.everyMonths > 1 && !b.isDueIn(now))
-          DuePayment(b.title, b.amount, nextDueDate(b, now), bill: b)
+          DuePayment(b.title, b.amount, nextDueDate(b, now), bill: b),
+      ...loanPayments(loans)
+          .where((p) => !p.date.isBefore(DateTime(now.year, now.month + 1))),
     ].where((p) => p.daysFrom(now) <= 30).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
 

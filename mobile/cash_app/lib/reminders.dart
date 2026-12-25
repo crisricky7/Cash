@@ -28,7 +28,8 @@ List<Reminder> plannedReminders(
     List<RecurringBillModel> bills,
     List<CreditInstallmentModel> installments,
     List<TxItem> movements,
-    DateTime now) {
+    DateTime now,
+    {List<AccountModel> loans = const []}) {
   final titles = <DateTime, List<String>>{};
   void add(DateTime day, String title) =>
       titles.putIfAbsent(day, () => []).add(title);
@@ -38,6 +39,9 @@ List<Reminder> plannedReminders(
       .toList();
   for (final p in thisMonth) {
     add(p.date, p.bill?.title ?? p.installment!.description);
+  }
+  for (final p in loanPayments(loans)) {
+    add(p.date, p.title);
   }
   final pending =
       thisMonth.map((p) => p.installment?.id).whereType<String>().toSet();
@@ -192,7 +196,8 @@ final reminderSyncProvider = Provider<void>((ref) {
       ref.watch(recurringBillsProvider),
       ref.watch(installmentsProvider),
       ref.watch(transactionsListProvider),
-      ref.read(clockProvider)());
+      ref.read(clockProvider)(),
+      loans: ref.watch(loansProvider));
   // Una actualización cambia varias listas seguidas.
   final timer = Timer(const Duration(seconds: 1),
       () => unawaited(device.replaceAll(reminders)));
@@ -231,7 +236,7 @@ class RemindersSwitch extends ConsumerWidget {
         title: const Text('Avisos en este teléfono',
             style: TextStyle(fontWeight: FontWeight.bold)),
         subtitle: const Text(
-            'Cerca de las 9 de la mañana, el día antes y el día en que vence un pago o una cuota.'),
+            'Cerca de las 9 de la mañana, el día antes y el día en que vence un pago, una cuota o un préstamo.'),
         value: ref.watch(remindersOnProvider),
         onChanged: (v) => _change(context, ref, v),
       ),

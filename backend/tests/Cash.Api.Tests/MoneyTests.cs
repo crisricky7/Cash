@@ -155,6 +155,24 @@ public class MoneyTests(CashApiFixture api)
     }
 
     [Fact]
+    public async Task A_loan_date_can_be_set_kept_and_removed()
+    {
+        var name = $"Rosa {Guid.NewGuid():N}";
+        var created = await api.Authenticated.PostAsJsonAsync("/api/catalogs/accounts", new { name, accountType = "Préstamo", initialBalance = -30m, dueDate = "2027-01-15" });
+        var url = $"/api/catalogs/accounts/{(await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid()}";
+        async Task<string?> DueDateAsync() =>
+            (await api.Authenticated.GetFromJsonAsync<JsonElement>("/api/catalogs")).GetProperty("accounts").EnumerateArray()
+                .Single(a => a.GetProperty("name").GetString() == name).GetProperty("dueDate").GetString();
+
+        Assert.Equal("2027-01-15", await DueDateAsync());
+        (await api.Authenticated.PutAsJsonAsync($"{url}/due-date", new { dueDate = "2027-02-28" })).EnsureSuccessStatusCode();
+        (await api.Authenticated.PutAsJsonAsync(url, new { name, accountType = "Préstamo", balance = -20m })).EnsureSuccessStatusCode();
+        Assert.Equal("2027-02-28", await DueDateAsync());
+        (await api.Authenticated.PutAsJsonAsync($"{url}/due-date", new { dueDate = (string?)null })).EnsureSuccessStatusCode();
+        Assert.Null(await DueDateAsync());
+    }
+
+    [Fact]
     public async Task Goal_contributions_do_not_change_balances()
     {
         var goal = await CreateAsync("/api/goals", new { title = "Trip", targetAmount = 500m, targetDate = "2030-01-01T00:00:00-05:00", currentAmount = 10m });

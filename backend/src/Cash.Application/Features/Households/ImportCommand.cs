@@ -7,7 +7,7 @@ using MediatR;
 
 namespace Cash.Application.Features.Households;
 
-public record ImportedAccount(string? Name, string? Type, decimal Balance);
+public record ImportedAccount(string? Name, string? Type, decimal Balance, DateOnly? DueDate = null);
 public record ImportedCategory(string? Name, TransactionType Type, decimal MonthlyBudget, string? Bucket503020);
 public record ImportedMovement(string? Description, decimal Amount, TransactionType Type, string? Category, string? Account, string? DestinationAccount, string? MemberName, DateTimeOffset Date, string? BillId, string? InstallmentId);
 public record ImportedBill(string Id, string? Name, string? Category, decimal Amount, int DueDay, int EveryMonths = 1, int DueMonth = 1);
@@ -141,7 +141,7 @@ public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUs
         {
             // Older versions of the app allowed two accounts with the same name, and movements only know the name.
             if (result.TryGetValue(Key(a.Name), out var same)) same.Balance += Round(a.Balance);
-            else result[Key(a.Name)] = new Account { Name = Text(a.Name, "Cuenta"), AccountType = Text(a.Type, "Banco"), Balance = Round(a.Balance) };
+            else result[Key(a.Name)] = new Account { Name = Text(a.Name, "Cuenta"), AccountType = Text(a.Type, "Banco"), Balance = Round(a.Balance), DueDate = a.DueDate };
         }
         // An account deleted on the device can still have movements.
         foreach (var name in request.Movements.SelectMany(m => new[] { m.Account, m.Type == TransactionType.Transfer ? m.DestinationAccount ?? m.Account : m.Account }))
