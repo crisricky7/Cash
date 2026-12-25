@@ -111,6 +111,21 @@ void main() {
       }
     }
 
+    Future<void> checkForm() async {
+      final sheet = find.byWidgetPredicate((w) => w is BottomSheet || w is Dialog);
+      if (sheet.evaluate().isEmpty) {
+        problems.add('$place does not open');
+        return;
+      }
+      if (find.descendant(of: sheet, matching: find.byType(SingleChildScrollView)).evaluate().isNotEmpty) {
+        await goDown(sheet);
+      } else {
+        await check();
+      }
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+    }
+
     try {
     for (final (tab, part, text, forms) in [
       (0, 0, 'Movimientos', ['Factura XML', 'Registrar', 'Compra de la semana en el supermercado']),
@@ -148,19 +163,27 @@ void main() {
         place = 'Form "$form"';
         await tester.tap(find.textContaining(form).hitTestable().first);
         await tester.pumpAndSettle();
-        final sheet = find.byWidgetPredicate((w) => w is BottomSheet || w is Dialog);
-        if (sheet.evaluate().isEmpty) {
-          problems.add('$place does not open');
-          continue;
-        }
-        if (find.descendant(of: sheet, matching: find.byType(SingleChildScrollView)).evaluate().isNotEmpty) {
-          await goDown(sheet);
-        } else {
-          await check();
-        }
-        tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-        await tester.pumpAndSettle();
+        await checkForm();
       }
+    }
+    for (final option in ['Dar o quitar minutos', 'Límites de uso', 'Ver historial']) {
+      place = 'Form "$option"';
+      final list = find.byType(ListView).first;
+      await goDown(list, find.byTooltip('Opciones de Sofía'));
+      await tester.tap(find.byTooltip('Opciones de Sofía'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option));
+      await tester.pumpAndSettle();
+      if (option == 'Límites de uso') {
+        // Each limit shows its fields once it is on.
+        for (final (limit, field) in [('Máximo por día', 'Minutos por día'), ('Solo en un horario', 'Desde')]) {
+          await tester.ensureVisible(find.text(limit));
+          await tester.tap(find.text(limit));
+          await tester.pumpAndSettle();
+          if (find.textContaining(field).evaluate().isEmpty) problems.add('$place does not show "$field"');
+        }
+      }
+      await checkForm();
     }
     } catch (error) {
       problems.add('$place: $error');
