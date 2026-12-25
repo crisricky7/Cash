@@ -152,6 +152,13 @@ public sealed class ChoresTests(CashApiFixture api)
         Assert.Equal(15, Sum("earnedMinutes", 1));
         // Forty minutes ago can be last week, just after midnight on a Monday.
         Assert.Equal(40, Sum("usedMinutes", 0, 1));
+
+        await OkAsync(parent.PostAsJsonAsync($"/api/children/{id}/minutes", new { minutes = 60 }));
+        await OkAsync(parent.PostAsync($"/api/children/{id}/timer/start", null));
+        await RewindTimerAsync(id, TimeSpan.FromSeconds(1190));
+        weeks = await parent.GetFromJsonAsync<JsonElement>($"/api/children/{id}/weeks");
+        Assert.Equal(60, Sum("usedMinutes", 0, 1));
+        Assert.Equal(JsonValueKind.Number, (await ChildAsync(parent, id)).GetProperty("secondsLeft").ValueKind);
         var stranger = await api.RegisterAsync("Other");
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync($"/api/children/{id}/weeks")).StatusCode);
     }

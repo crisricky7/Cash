@@ -167,6 +167,12 @@ void main() {
     expect((monday.choresDone, monday.earned, monday.used, monday.removed), (1, 30, 40, 5));
     expect(weeks.first.days.skip(1).every((d) => d.isEmpty), isTrue);
     expect((weeks[1].total.earned, weeks[1].days.last.earned), (15, 15));
+
+    await store.adjust(id, 60, '');
+    await store.startTimer(id);
+    now = now.add(const Duration(minutes: 20));
+    expect(store.weeks(id).first.days.last.used, 20, reason: 'the timer is still running');
+    expect(child().isUsingTime(now), isTrue);
   });
 
   testWidgets('an adult reads the weeks of a child', (tester) async {

@@ -756,6 +756,8 @@ class LocalChores {
     final child = _find(load(), childId);
     _closeIfOver(child, now);
     final monday = now.day - (now.weekday - 1);
+    // El tiempo que está usando cuenta hasta ahora.
+    final inUse = _used(child, now);
     ChildDay day(DateTime date) {
       final day = _day(date);
       final minutes = [
@@ -773,7 +775,7 @@ class LocalChores {
                 _day(DateTime.parse(c['createdAt'])) == day)
             .length,
         sum((m, _) => m > 0),
-        sum((m, isUse) => m < 0 && isUse),
+        sum((m, isUse) => m < 0 && isUse) + (day == _day(now) ? inUse : 0),
         sum((m, isUse) => m < 0 && !isUse),
       );
     }

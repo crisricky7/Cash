@@ -150,8 +150,9 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
     /// <summary>The last four weeks, newest first. Weeks start on Monday.</summary>
     public async Task<IReadOnlyList<ChildWeekDto>> GetWeeksAsync(Guid childId, CancellationToken ct)
     {
-        // Closes a timer that ran out, so its minutes are counted.
-        await ChangeAsync(() => LockAsync(childId, ct), ct);
+        // Closes a timer that ran out. One that is still running counts until now.
+        var (inUse, today) = (0, PeriodOf(ChoreRepeat.Daily));
+        await ChangeAsync(async () => inUse = UsedMinutes(await LockAsync(childId, ct)), ct);
         var thisWeek = PeriodOf(ChoreRepeat.Weekly);
         // One day more than needed, because these dates are in UTC.
         var since = Now.AddDays(-7 * Weeks - 1);
@@ -163,8 +164,9 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
             {
                 var ofDay = entries.Where(e => DayOf(e.Date) == start.AddDays(d)).ToList();
                 var used = -ofDay.Where(e => e is { Minutes: < 0, Description: UsedDescription }).Sum(e => e.Minutes);
+                var removed = -ofDay.Where(e => e.Minutes < 0).Sum(e => e.Minutes) - used;
                 return new ChildDayDto(done.Count(c => DayOf(c.CreatedAt) == start.AddDays(d)),
-                    ofDay.Where(e => e.Minutes > 0).Sum(e => e.Minutes), used, -ofDay.Where(e => e.Minutes < 0).Sum(e => e.Minutes) - used);
+                    ofDay.Where(e => e.Minutes > 0).Sum(e => e.Minutes), used + (start.AddDays(d) == today ? inUse : 0), removed);
             }).ToList())).ToList();
     }
 
