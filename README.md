@@ -239,6 +239,23 @@ The API runs from `backend/Dockerfile` on any host that takes containers. `rende
 3. In GitHub, open **Settings > Secrets and variables > Actions > Variables** and create `CASH_API_URL` with the address that Render gives the API, without a trailing slash.
 4. Run the **Build APK & Deploy Flutter Web** workflow. The web app and the APK now use the API.
 
+### Sign the Android app
+
+Android only installs a new version over the old one when both have the same signature. Without a fixed key, every APK has a different one, and uninstalling the old version deletes the data kept on the phone.
+
+1. Create the key in a folder outside the repository. It needs OpenSSL, which comes with Git for Windows:
+
+   ```bash
+   mobile/cash_app/tool/create_signing_key.sh ~/casmy-key
+   ```
+
+2. In GitHub, open **Settings > Secrets and variables > Actions > Secrets** and create `ANDROID_KEYSTORE_BASE64` with the text in `keystore-base64.txt`, and `ANDROID_KEYSTORE_PASSWORD` with the text in `password.txt`.
+3. Keep a copy of the folder somewhere safe and private. Nobody can recover the key from GitHub.
+
+The first APK signed with this key still needs the old app uninstalled, so save a backup from the app first.
+
+### Limits of the free plan
+
 The API creates its tables on the first start. On the free plan it sleeps after 15 minutes without use, and the next visit waits about a minute.
 
 ## Project structure
