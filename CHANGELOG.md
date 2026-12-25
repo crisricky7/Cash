@@ -42,6 +42,7 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Changed
 
+- The app is now called Casmy. Saved data and earlier backup files keep working.
 - The money available each day also leaves out this month's unpaid installments.
 - Dates and system dialogs in the app are in Spanish.
 - Changing the password, leaving a household or being removed closes the sessions that were open. Everyone must sign in again after this update.

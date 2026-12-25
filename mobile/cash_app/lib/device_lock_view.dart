@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_name.dart';
 import 'device_lock.dart';
 import 'household_actions.dart';
 import 'theme.dart';
@@ -60,7 +61,7 @@ class _PinDialogState extends State<_PinDialog> {
             children: [
               if (widget.isNew) ...[
                 Text(DeviceLock.isApple
-                    ? 'Solo tú debes conocerlo. Sirve para cambiar o quitar el bloqueo en Cash.'
+                    ? 'Solo tú debes conocerlo. Sirve para cambiar o quitar el bloqueo en $appName.'
                     : 'Solo tú debes conocerlo. Sirve para abrir los ajustes de este dispositivo y para quitar el bloqueo.'),
                 const SizedBox(height: 14),
               ],
@@ -204,11 +205,11 @@ class _DeviceLockSettingsState extends State<DeviceLockSettings>
                 ),
                 const SizedBox(height: 16),
                 if (!status.isConfigured) ...[
-                  Text('Qué hace Cash con el permiso', style: bold),
+                  Text('Qué hace $appName con el permiso', style: bold),
                   const SizedBox(height: 6),
                   Text(DeviceLock.isApple
-                      ? 'Para bloquear, Cash usa Tiempo en Pantalla de Apple. iOS cierra las demás apps y no le dice a Cash cuáles son ni cuáles se usan. También impide borrar apps y cambiar la hora de este dispositivo mientras el bloqueo esté activo.'
-                      : 'Para bloquear, Cash usa el servicio de accesibilidad de Android. Con él sabe qué app está abierta y muestra su pantalla de bloqueo encima. No lee lo que hay en la pantalla ni lo que se escribe, y no guarda ni envía a nadie qué apps se usan.'),
+                      ? 'Para bloquear, $appName usa Tiempo en Pantalla de Apple. iOS cierra las demás apps y no le dice a $appName cuáles son ni cuáles se usan. También impide borrar apps y cambiar la hora de este dispositivo mientras el bloqueo esté activo.'
+                      : 'Para bloquear, $appName usa el servicio de accesibilidad de Android. Con él sabe qué app está abierta y muestra su pantalla de bloqueo encima. No lee lo que hay en la pantalla ni lo que se escribe, y no guarda ni envía a nadie qué apps se usan.'),
                   const SizedBox(height: 16),
                   FilledButton(
                       onPressed: _turnOn,
@@ -232,7 +233,7 @@ class _DeviceLockSettingsState extends State<DeviceLockSettings>
           Text('Activa el permiso', style: bold),
           const SizedBox(height: 6),
           const Text(
-              '1. Toca "Abrir accesibilidad", elige "Cash: bloqueo por tiempo de uso" y actívalo.\n2. Si Android dice que el ajuste está restringido, toca "Información de la app", abre el menú de arriba, elige "Permitir ajustes restringidos" y repite el paso 1.'),
+              '1. Toca "Abrir accesibilidad", elige "$appName: bloqueo por tiempo de uso" y actívalo.\n2. Si Android dice que el ajuste está restringido, toca "Información de la app", abre el menú de arriba, elige "Permitir ajustes restringidos" y repite el paso 1.'),
           const SizedBox(height: 10),
           const FilledButton(
               onPressed: DeviceLock.openPermission,

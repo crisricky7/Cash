@@ -1,4 +1,4 @@
-# Cash
+# Casmy
 
 Track personal and household expenses, budgets, card installments and savings goals.
 
@@ -12,9 +12,9 @@ Track personal and household expenses, budgets, card installments and savings go
 > [!WARNING]
 > Until an API is deployed and `CASH_API_URL` is set, the published app keeps everything in your browser. The password is hashed, but the financial data is not encrypted, and clearing the browser data deletes it.
 
-## What is Cash?
+## What is Casmy?
 
-Cash helps a household run its money, built around Ecuadorian everyday finances: amounts in USD, SRI electronic invoices and local digital wallets. It has a Flutter app and a .NET 10 API backed by PostgreSQL. The interface is in Spanish.
+Casmy helps a household run its money, built around Ecuadorian everyday finances: amounts in USD, SRI electronic invoices and local digital wallets. It has a Flutter app and a .NET 10 API backed by PostgreSQL. The interface is in Spanish.
 
 The app works in two modes, chosen when it is built:
 
@@ -23,7 +23,7 @@ The app works in two modes, chosen when it is built:
 | Shared household | Build with `--dart-define=CASH_API_URL=https://your-api` | In the API. Everyone in the household sees the same accounts, movements and plans from their own phone. |
 | Local | Build without `CASH_API_URL` | Only on the device |
 
-Cash is a personal project under active development. No API is hosted yet: see [Deployment](#deployment).
+Casmy is a personal project under active development. It used to be called Cash, and the repository, the web address and the code still use that name. The visible name is in `mobile/cash_app/lib/app_name.dart`. No API is hosted yet: see [Deployment](#deployment).
 
 ## Features
 
@@ -55,7 +55,7 @@ These features work in both modes:
 - CSV export to the clipboard
 - Dark mode and a responsive layout for mobile and web
 
-- A recovery code to set a new password. Cash sends no emails, so the code is shown once, when the account is created.
+- A recovery code to set a new password. Casmy sends no emails, so the code is shown once, when the account is created.
 
 In a shared household:
 
@@ -90,12 +90,12 @@ In a shared household:
 | Hosting | There is no public API yet. |
 | Connection | Only income, expenses and transfers can be recorded without a connection. Other changes need it. |
 | Invoice reading | XML is parsed from pasted text. There is no OCR or camera capture. |
-| Invitations | The owner sends the link themselves. Cash sends no emails. Invitations expire after 7 days and only work for the invited email. |
+| Invitations | The owner sends the link themselves. Casmy sends no emails. Invitations expire after 7 days and only work for the invited email. |
 | Members | Up to 7 people per household. The household cannot change owner. A person with data in their own household cannot join another one. |
 | Authentication | Without the recovery code, and without a household owner who can create another, a forgotten password cannot be changed. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
 | Android | CI runs the app on an emulator. It has not been tested on a real phone. |
 | Screen time lock on Android | Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |
-| Screen time lock on iPhone and iPad | Built and its rules tested, but never seen blocking: that needs a real device with a child's Apple account in Family Sharing. Apple must also approve the [Family Controls](https://developer.apple.com/documentation/familycontrols) distribution permission for the app and for its `.monitor` extension. Turning a timer on or off from another device takes effect when the child opens Cash. `ios_lock/install.rb` adds the lock to the generated project, only on a Mac. |
+| Screen time lock on iPhone and iPad | Built and its rules tested, but never seen blocking: that needs a real device with a child's Apple account in Family Sharing. Apple must also approve the [Family Controls](https://developer.apple.com/documentation/familycontrols) distribution permission for the app and for its `.monitor` extension. Turning a timer on or off from another device takes effect when the child opens the app. `ios_lock/install.rb` adds the lock to the generated project, only on a Mac. |
 | Tests | CI runs the API and app tests on each pull request. There is no coverage report yet ([#2](https://github.com/crisricky7/Cash/issues/2)). |
 
 ## Screenshots

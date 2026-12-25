@@ -1,6 +1,6 @@
 # Contributing
 
-Cash is a personal project owned and maintained by Ricardo Muñoz. Bug reports and suggestions are welcome through [GitHub issues](https://github.com/crisricky7/Cash/issues).
+Casmy is a personal project owned and maintained by Ricardo Muñoz. Bug reports and suggestions are welcome through [GitHub issues](https://github.com/crisricky7/Cash/issues).
 
 ## Workflow
 

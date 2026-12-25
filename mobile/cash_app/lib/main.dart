@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_dialogs.dart';
+import 'app_name.dart';
 import 'backup.dart';
 import 'api_client.dart';
 import 'bank_import.dart';
@@ -205,7 +206,7 @@ class CashApp extends ConsumerWidget {
     final theme = childDevice != null ? kidsTheme : adultTheme;
 
     return MaterialApp(
-      title: 'Cash · Control de Gastos Personal y Familiar',
+      title: '$appName · Control de Gastos Personal y Familiar',
       debugShowCheckedModeBanner: false,
       locale: const Locale('es'),
       supportedLocales: const [Locale('es')],
@@ -404,7 +405,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                 children: [
                   const CashLogo(size: 64),
                   const SizedBox(height: 12),
-                  const Text('Cash',
+                  const Text(appName,
                       style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
                   Text(
                     'Control financiero personal y familiar',
@@ -693,7 +694,7 @@ class CompleteHomeShell extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Cash',
+                        const Text(appName,
                             style: TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 18)),
                         Text(

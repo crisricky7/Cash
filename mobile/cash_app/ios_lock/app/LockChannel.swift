@@ -40,7 +40,7 @@ class LockChannel: NSObject, FlutterPlugin {
       }
     case "openPermission": askPermission(result)
     case "chooseAllowed": chooseAllowed(result)
-    // The PIN does not open anything outside Cash on iOS.
+    // The PIN does not open anything outside the app on iOS.
     case "lockNow": result(nil)
     case "turnOff":
       lock.turnOff()
@@ -86,7 +86,7 @@ class LockChannel: NSObject, FlutterPlugin {
       root.dismiss(animated: true) { result(nil) }
     }
     let controller = UIHostingController(rootView: picker)
-    // Only the buttons close it, so Cash always gets an answer.
+    // Only the buttons close it, so the app always gets an answer.
     controller.isModalInPresentation = true
     root.present(controller, animated: true)
   }

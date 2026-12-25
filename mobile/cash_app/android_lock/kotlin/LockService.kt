@@ -90,7 +90,7 @@ class LockService : AccessibilityService() {
             handler.post {
                 isAsking = false
                 askServerLater()
-                // Without an answer the known time still applies, and so does what Cash saved in the meantime.
+                // Without an answer the known time still applies, and so does what the app saved in the meantime.
                 if (answer.isFailure || store.endsAt != endsAt) return@post
                 val newEnd = answer.getOrNull()?.takeIf { it > 0 }?.let { System.currentTimeMillis() + it * 1000 } ?: 0
                 // The answer has whole seconds and takes a moment to arrive.

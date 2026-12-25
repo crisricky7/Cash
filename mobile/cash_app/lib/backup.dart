@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'account_dialogs.dart';
 import 'api_client.dart';
+import 'app_name.dart';
 import 'chores.dart';
 import 'household_actions.dart';
 import 'models.dart';
@@ -21,6 +22,7 @@ import 'storage.dart';
 // ============================================================================
 /// Todo lo que una persona anotó, en un archivo de texto. No lleva la contraseña ni el código de recuperación.
 class Backup {
+  /// No cambia con el nombre de la app: así se abren las copias anteriores.
   static const _app = 'cash';
   static const _version = 1;
   static const _parts = [
@@ -41,13 +43,13 @@ class Backup {
             part: jsonDecode(raw)
       });
 
-  /// Lanza [CashActionException] si el texto no es una copia de Cash.
+  /// Lanza [CashActionException] si el texto no es una copia de esta app.
   factory Backup.parse(String text) {
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;
       if (json['app'] == _app && json['version'] > _version) {
         throw const CashActionException(
-            'La copia es de una versión más nueva de Cash. Actualiza la app y vuelve a intentarlo.');
+            'La copia es de una versión más nueva de $appName. Actualiza la app y vuelve a intentarlo.');
       }
       if (json['app'] == _app) {
         final data = json['data'] as Map<String, dynamic>;
@@ -62,7 +64,7 @@ class Backup {
       // No es JSON, o le faltan partes.
     }
     throw const CashActionException(
-        'Ese archivo no es una copia de seguridad de Cash.');
+        'Ese archivo no es una copia de seguridad de $appName.');
   }
 
   String get text => jsonEncode({
@@ -155,7 +157,7 @@ class BackupCard extends ConsumerWidget {
     // Un iPad muestra las opciones junto al botón.
     final box = context.findRenderObject() as RenderBox?;
     final now = ref.read(clockProvider)();
-    final name = 'cash-${DateFormat('yyyy-MM-dd').format(now)}.json';
+    final name = '${appName.toLowerCase()}-${DateFormat('yyyy-MM-dd').format(now)}.json';
     final file = XFile.fromData(
         utf8.encode(Backup.of(user.email, now).text),
         name: name,
@@ -180,7 +182,7 @@ class BackupCard extends ConsumerWidget {
   Future<void> _restore(BuildContext context, WidgetRef ref) async {
     final file = await openFile(acceptedTypeGroups: const [
       XTypeGroup(
-        label: 'Copia de Cash',
+        label: 'Copia de $appName',
         extensions: ['json'],
         // Algunos teléfonos no reconocen el tipo de un archivo descargado.
         mimeTypes: ['application/json', 'text/plain', 'application/octet-stream'],

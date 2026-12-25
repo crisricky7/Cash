@@ -14,11 +14,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Covers an app that cannot be used now. It is plain Android, so it opens at once even if Cash is closed. */
+/** Covers an app that cannot be used now. It is plain Android, so it opens at once even if the app is closed. */
 class BlockActivity : Activity() {
     private lateinit var title: TextView
     private lateinit var message: TextView
     private lateinit var store: LockStore
+    private val appName by lazy { applicationInfo.loadLabel(packageManager).toString() }
 
     // An adult can start the timer from another device while this is on the screen.
     private val onStoreChange = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> closeIfOpen() }
@@ -61,7 +62,7 @@ class BlockActivity : Activity() {
             setPadding(padding, padding * 2, padding, padding * 2)
             addView(title)
             addView(message)
-            addView(button("Abrir Cash") {
+            addView(button("Abrir $appName") {
                 packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
                 finish()
             })
@@ -110,7 +111,7 @@ class BlockActivity : Activity() {
         val isSettings = intent.getBooleanExtra(IS_SETTINGS, false)
         title.text = if (isSettings) "Ajustes protegidos" else "Ahora no puedes usar esta app"
         message.text = if (isSettings) "Pide a una persona adulta que escriba su PIN."
-        else "Abre Cash para usar tus minutos o para ganar más con tus tareas."
+        else "Abre $appName para usar tus minutos o para ganar más con tus tareas."
     }
 
     private fun goHome() {

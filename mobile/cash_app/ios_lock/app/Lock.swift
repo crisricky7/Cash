@@ -4,7 +4,7 @@ import Foundation
 import ManagedSettings
 
 /// The lock's state and what it does to the device. The app and its monitor extension share this file and, through the app group, the state.
-/// iOS keeps the lock in place while Cash is closed or without a connection.
+/// iOS keeps the lock in place while the app is closed or without a connection.
 struct Lock {
   static let activity = DeviceActivityName("minutes")
 

@@ -8,7 +8,7 @@ data class LockRules(
     /** Until when an adult, who typed the PIN, can use everything. */
     val adultUntil: Long,
     val allowedApps: Set<String>,
-    /** Calls, the home screen, the keyboard and Cash itself. */
+    /** Calls, the home screen, the keyboard and this app. */
     val essentialApps: Set<String>,
     /** The places where the lock could be turned off. They need the PIN even while there are minutes left. */
     val settingsApps: Set<String>,

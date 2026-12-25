@@ -34,7 +34,7 @@ void main() {
     say('using-minutes');
     await Future<void>.delayed(const Duration(seconds: 70));
 
-    // An adult stops the timer from another device while Cash is in the background.
+    // An adult stops the timer from another device while the app is in the background.
     var isRunning = true;
     String? authorization;
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

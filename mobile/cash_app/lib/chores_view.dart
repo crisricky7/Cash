@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import 'account_dialogs.dart';
 import 'api_client.dart';
+import 'app_name.dart';
 import 'chores.dart';
 import 'device_lock.dart';
 import 'device_lock_view.dart';
@@ -308,7 +309,7 @@ class _ChildCard extends ConsumerWidget {
         if (await confirmAction(context,
                 title: 'Desvincular dispositivos',
                 message:
-                    'Los dispositivos de ${child.name} dejarán de mostrar sus tareas. Si tenían el bloqueo activo, se quita cuando abran Cash con conexión.',
+                    'Los dispositivos de ${child.name} dejarán de mostrar sus tareas. Si tenían el bloqueo activo, se quita cuando abran $appName con conexión.',
                 action: 'Desvincular') &&
             context.mounted) {
           await runAction(context, () => actions.unlinkDevices(child));
@@ -478,7 +479,7 @@ Future<void> _showLinkCode(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-                'En su dispositivo, abre Cash y toca "Es el dispositivo de un hijo o hija". Escribe este código, que vence en 15 minutos y sirve una vez:'),
+                'En su dispositivo, abre $appName y toca "Es el dispositivo de un hijo o hija". Escribe este código, que vence en 15 minutos y sirve una vez:'),
             const SizedBox(height: 16),
             Center(
               child: SelectableText(code,
@@ -736,7 +737,7 @@ class LinkChildDeviceButton extends ConsumerWidget {
           builder: (_) => _TextDialog(
             title: 'Vincular este dispositivo',
             message:
-                'Tu mamá, papá o quien te cuida ve el código en Cash: Tareas, el menú junto a tu nombre, "Vincular su dispositivo".',
+                'Tu mamá, papá o quien te cuida ve el código en $appName: Tareas, el menú junto a tu nombre, "Vincular su dispositivo".',
             label: 'Código',
             button: 'Vincular',
             capitalization: TextCapitalization.characters,

@@ -13,7 +13,7 @@ class LockStatus {
   /// Hay un PIN: una persona adulta activó el bloqueo.
   final bool isConfigured;
 
-  /// Android o iOS permiten que Cash bloquee. Sin esto, el bloqueo no funciona.
+  /// Android o iOS permiten que la app bloquee. Sin esto, el bloqueo no funciona.
   final bool hasPermission;
   final Set<String> allowedApps;
 
@@ -65,8 +65,8 @@ class DeviceLock {
   static Future<void> lockNow() => _channel.invokeMethod('lockNow');
   static Future<void> turnOff() => _channel.invokeMethod('turnOff');
 
-  /// Hasta cuándo se pueden usar las demás apps. El bloqueo llega a esa hora aunque Cash esté cerrada o sin conexión.
-  /// Con [url] y [token], Android pregunta además al servidor si una persona adulta paró el tiempo. iOS no deja preguntar con Cash cerrada.
+  /// Hasta cuándo se pueden usar las demás apps. El bloqueo llega a esa hora aunque la app esté cerrada o sin conexión.
+  /// Con [url] y [token], Android pregunta además al servidor si una persona adulta paró el tiempo. iOS no deja preguntar con la app cerrada.
   static Future<void> sync(ChildProfile child, {String? url, String? token}) async {
     if (!isSupported) return;
     await _channel.invokeMethod('setEndsAt', {
