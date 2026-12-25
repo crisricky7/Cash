@@ -124,6 +124,8 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
 
         var (day, week) = (PeriodOf(ChoreRepeat.Daily), PeriodOf(ChoreRepeat.Weekly));
         var historyStart = Now.AddDays(-30);
+        var now = Now;
+        var utcOffset = (int)(calendar.ToLocal(now) - now).TotalMinutes;
         var chores = (await unitOfWork.Chores.FindAsync(c => childId == null || c.ChildId == childId, ct)).ToLookup(c => c.ChildId);
         var completions = await unitOfWork.ChoreCompletions.FindAsync(c => (childId == null || c.ChildId == childId)
             && (c.Status == ChoreStatus.Pending || c.Period == day || c.Period == week || c.Period == OnlyPeriod), ct);
@@ -133,7 +135,7 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
             child.Id, child.Name, child.BalanceMinutes,
             EndsAt(child) is { } end ? Math.Max(0, (int)(end - Now).TotalSeconds) : null,
             child.TimerStartedAt is { } start ? Math.Max(0, (int)(Now - start).TotalSeconds) : null,
-            child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute, UsedToday(child, Now), (int)(calendar.ToLocal(Now) - Now).TotalMinutes,
+            child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute, UsedToday(child, Now), utcOffset,
             child.HasLinkedDevice,
             chores[child.Id].OrderBy(c => c.CreatedAt).Select(c => (Chore: c, Last: LastOf(c, completions))).Where(c => !IsFinished(c.Chore, c.Last))
                 .Select(c => new ChoreDto(c.Chore.Id, c.Chore.Title, c.Chore.Minutes, c.Chore.Repeat, c.Last?.Status)).ToList(),
