@@ -16,6 +16,7 @@ import 'chores.dart';
 import 'chores_view.dart';
 import 'household_actions.dart';
 import 'household_cards.dart';
+import 'loans.dart';
 import 'models.dart';
 import 'money.dart';
 import 'month_report.dart';
@@ -887,7 +888,7 @@ class _RealInvoiceScannerModalState
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authSessionProvider);
-    final accounts = ref.watch(accountsProvider);
+    final accounts = ref.watch(moneyAccountsProvider);
     final categories =
         ref.watch(categoriesProvider).where((c) => c.type == 2).toList();
 
@@ -1065,7 +1066,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
   Future<void> _executeMagicInput(String rawInput) async {
     final user = ref.read(authSessionProvider);
     if (user == null) return;
-    final accounts = ref.read(accountsProvider);
+    final accounts = ref.read(moneyAccountsProvider);
     final categories = ref.read(categoriesProvider);
     final parsed = SmartInputParser.parse(rawInput, accounts, categories);
 
@@ -1111,7 +1112,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
 
   @override
   Widget build(BuildContext context) {
-    final accounts = ref.watch(accountsProvider);
+    final accounts = ref.watch(moneyAccountsProvider);
     final allTx = ref.watch(transactionsListProvider);
     final bills = ref.watch(recurringBillsProvider);
     final installments = ref.watch(installmentsProvider);
@@ -1128,6 +1129,8 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     }
 
     final totalBalance = accounts.fold(0.0, (s, a) => s + a.balance);
+    final loans = ref.watch(loansProvider);
+    final netWorth = totalBalance + loans.fold(0.0, (s, a) => s + a.balance);
     final bankBalance = accounts
         .where((a) =>
             a.type == 'Banco' || a.type == 'Ahorro' || a.type == 'Cooperativa')
@@ -1244,13 +1247,16 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                           const Text('Patrimonio Total',
                               style: TextStyle(
                                   fontSize: 11, fontWeight: FontWeight.bold)),
-                          Text(currency.format(totalBalance),
+                          Text(currency.format(netWorth),
                               style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
                                   color: context.scheme.primary)),
                           Text('Tasa Ahorro: ${savingsRate.toStringAsFixed(0)}%',
                               style: const TextStyle(fontSize: 11)),
+                          if (loans.any((l) => l.balance != 0))
+                            Text(loanSummary(loans),
+                                style: const TextStyle(fontSize: 11)),
                         ],
                       ),
                     ),
@@ -1606,7 +1612,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authSessionProvider);
-    final accounts = ref.watch(accountsProvider);
+    final accounts = ref.watch(moneyAccountsProvider);
     final categories = ref.watch(categoriesProvider);
     final bills = ref.watch(recurringBillsProvider);
     final allTx = ref.watch(transactionsListProvider);
@@ -1693,6 +1699,8 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 22),
+        const LoansSection(),
+        const SizedBox(height: 22),
 
         // 2. PAGOS FIJOS DEL MES (CREAR, MARCAR PAGADO Y BORRAR)
         Wrap(
@@ -1701,7 +1709,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text('2. Pagos e Ingresos Fijos',
+            const Text('3. Pagos e Ingresos Fijos',
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
             Wrap(
               spacing: 8,
@@ -1771,7 +1779,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text('3. Tipos de Gastos y Presupuestos Mensuales',
+            const Text('4. Tipos de Gastos y Presupuestos Mensuales',
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
             FilledButton.tonalIcon(
               onPressed: () => _openAddCategoryModal(context, defaultType: 2),
@@ -1838,7 +1846,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text('4. Tipos de Ingresos',
+            const Text('5. Tipos de Ingresos',
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
             FilledButton.tonalIcon(
               onPressed: () => _openAddCategoryModal(context, defaultType: 1),
@@ -2880,7 +2888,7 @@ class _PayFromAccountFormState extends ConsumerState<PayFromAccountForm> {
 
   @override
   Widget build(BuildContext context) {
-    final accounts = ref.watch(accountsProvider);
+    final accounts = ref.watch(moneyAccountsProvider);
     final categories =
         ref
         .watch(categoriesProvider)
@@ -3293,7 +3301,7 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
   Widget build(BuildContext context) {
     final user = ref.watch(authSessionProvider);
     final members = ref.watch(householdMembersProvider);
-    final accounts = ref.watch(accountsProvider);
+    final accounts = ref.watch(moneyAccountsProvider);
     // Un movimiento viejo puede nombrar una cuenta, categoría o persona que ya se quitó.
     List<String> withOld(Iterable<String> names, String? old) =>
         {...names, if (old != null && old.isNotEmpty) old}.toList();

@@ -113,6 +113,11 @@ class AccountModel {
   final String type; // Banco, Billetera Digital, Efectivo, Tarjeta de Crédito, Ahorro, Cooperativa
   final double balance;
 
+  /// Lo que otra persona debe al hogar (saldo positivo) o lo que el hogar le debe (negativo). Lleva el nombre de
+  /// esa persona. Así prestar y abonar son transferencias, y no cuentan como gasto ni como ingreso.
+  static const loanType = 'Préstamo';
+  bool get isLoan => type == loanType;
+
   AccountModel({
     required this.id,
     required this.name,

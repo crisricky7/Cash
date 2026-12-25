@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:cash_app/api_client.dart';
 import 'package:cash_app/chores.dart';
 import 'package:cash_app/household_actions.dart';
+import 'package:cash_app/loans.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/offline.dart';
 import 'package:cash_app/planning.dart';
@@ -290,6 +291,22 @@ void main() {
     await member.refresh();
     expect((named('Luz').everyMonths, named('Luz').dueMonth), (12, 3));
     expect((named('Agua').everyMonths, named('Agua').dueMonth), (1, 1));
+
+    // A loan is an account of the household, so everyone sees what is left after each payment.
+    TxItem move(String from, String to, String description, double amount) => TxItem(
+        id: '', description: description, amount: amount, type: 3, categoryName: 'Transferencia',
+        accountName: from, destinationAccountName: to, memberName: '');
+    await member.refresh();
+    final beforeLoan = member.balance('Bolsillo');
+    Future<void> lend(String person, double amount) => recordLoan(member.actions, member.read(loansProvider), move,
+        person: person, isDebt: false, amount: amount, account: 'Bolsillo');
+    await lend('Vecino', 30);
+    await lend('vecino', 5);
+    await member.actions.addMovement(move('Vecino', 'Bolsillo', 'Abono de Vecino', 10));
+    await owner.refresh();
+    expect(owner.read(loansProvider).map((l) => (l.name, l.balance)), [('Vecino', 25.0)]);
+    expect(owner.read(moneyAccountsProvider).any((a) => a.isLoan), isFalse);
+    expect(owner.balance('Bolsillo'), closeTo(beforeLoan - 25, 0.001));
 
     // The shopping list is shared, and becomes one expense.
     SharedShoppingActions shopping(_Person p) => SharedShoppingActions(
