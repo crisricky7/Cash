@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- A limit of minutes per day and allowed hours for a child's screen time, `PUT /api/children/{id}/limits`. Adds the `ScreenTimeLimits` migration.
 - The owner of a shared household can make someone else the owner, `PUT /api/family/owner`.
 - Phone notifications for bills and installments that are due. `android_reminders/` is added to the generated Android project.
 - Loans and debts with other people. A loan is an account of type `Préstamo` with that person's name.

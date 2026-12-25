@@ -12,6 +12,7 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
 {
     public const int MaxChoreMinutes = 600;
     public const int MaxAdjustmentMinutes = 1440;
+    private const int MinutesPerDay = 1440;
     private static readonly DateOnly OnlyPeriod = new(2000, 1, 1);
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -75,8 +76,30 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
         var child = await LockAsync(childId, ct);
         if (child.TimerStartedAt is not null) return;
         if (child.BalanceMinutes <= 0) throw new ConflictException("No quedan minutos disponibles.");
-        child.TimerStartedAt = Now;
+        var now = Now;
+        if (EndFrom(child, now) <= now)
+            throw new ConflictException(UsedToday(child, now) >= child.DailyLimitMinutes
+                ? $"El límite de hoy es de {child.DailyLimitMinutes} minutos y ya se usó."
+                : $"El horario para usar el tiempo es de {HourLabel(child.AllowedFromMinute)} a {HourLabel(child.AllowedToMinute)}.");
+        child.TimerStartedAt = now;
     }, ct);
+
+    /// <summary>Limits also apply to minutes that are being used now.</summary>
+    public Task SetLimitsAsync(Guid childId, int? dailyMinutes, int? fromMinute, int? toMinute, CancellationToken ct) => ChangeAsync(async () =>
+    {
+        CheckLimits(dailyMinutes, fromMinute, toMinute);
+        var child = await LockAsync(childId, ct);
+        var used = UsedMinutes(child);
+        (child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute) = (dailyMinutes, fromMinute, toMinute);
+        if (HasRunOut(child)) await CloseTimerAsync(child, used, Now, ct);
+    }, ct);
+
+    public static void CheckLimits(int? dailyMinutes, int? fromMinute, int? toMinute)
+    {
+        if (dailyMinutes is < 1 or > MinutesPerDay) throw new InvalidRequestException($"El límite por día debe estar entre 1 y {MinutesPerDay} minutos.");
+        if (fromMinute is null != toMinute is null || fromMinute is < 0 || toMinute > MinutesPerDay || fromMinute >= toMinute)
+            throw new InvalidRequestException("El horario debe terminar después de empezar, el mismo día.");
+    }
 
     public Task StopAsync(Guid childId, CancellationToken ct) => ChangeAsync(async () =>
     {
@@ -104,7 +127,9 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
 
         return children.OrderBy(c => c.CreatedAt).Select(child => new ChildDto(
             child.Id, child.Name, child.BalanceMinutes,
-            child.TimerStartedAt is { } start ? Math.Max(0, (int)(start.AddMinutes(child.BalanceMinutes) - Now).TotalSeconds) : null,
+            EndsAt(child) is { } end ? Math.Max(0, (int)(end - Now).TotalSeconds) : null,
+            child.TimerStartedAt is { } start ? Math.Max(0, (int)(Now - start).TotalSeconds) : null,
+            child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute, UsedToday(child, Now),
             child.HasLinkedDevice,
             chores[child.Id].OrderBy(c => c.CreatedAt).Select(c => (Chore: c, Last: LastOf(c, completions))).Where(c => !IsFinished(c.Chore, c.Last))
                 .Select(c => new ChoreDto(c.Chore.Id, c.Chore.Title, c.Chore.Minutes, c.Chore.Repeat, c.Last?.Status)).ToList(),
@@ -135,17 +160,44 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
     private async Task<Child> LockAsync(Guid id, CancellationToken ct)
     {
         var child = await unitOfWork.Children.LockAsync(id, ct) ?? throw new KeyNotFoundException("Ese perfil ya no existe.");
-        if (HasRunOut(child)) await CloseTimerAsync(child, child.BalanceMinutes, child.TimerStartedAt!.Value.AddMinutes(child.BalanceMinutes), ct);
+        if (HasRunOut(child)) await CloseTimerAsync(child, UsedMinutes(child), EndsAt(child)!.Value, ct);
         return child;
     }
 
-    private bool HasRunOut(Child child) => child.TimerStartedAt is { } start && start.AddMinutes(child.BalanceMinutes) <= Now;
+    private bool HasRunOut(Child child) => EndsAt(child) <= Now;
+
+    private DateTime? EndsAt(Child child) => child.TimerStartedAt is { } start ? EndFrom(child, start) : null;
+
+    /// <summary>When a timer started at that time ends: no minutes left, the daily limit, or the end of the allowed hours.</summary>
+    private DateTime EndFrom(Child child, DateTime start)
+    {
+        var minutes = child.DailyLimitMinutes is { } limit ? Math.Min(child.BalanceMinutes, Math.Max(0, limit - UsedToday(child, start))) : child.BalanceMinutes;
+        var end = start.AddMinutes(minutes);
+        if (child is not { AllowedFromMinute: { } from, AllowedToMinute: { } to }) return end;
+        var time = calendar.ToLocal(start).TimeOfDay;
+        if (time < TimeSpan.FromMinutes(from) || time >= TimeSpan.FromMinutes(to)) return start;
+        var closes = start + (TimeSpan.FromMinutes(to) - time);
+        return closes < end ? closes : end;
+    }
+
+    private DateOnly DayOf(DateTime date) => DateOnly.FromDateTime(calendar.ToLocal(date));
+
+    private int UsedToday(Child child, DateTime date) => child.UsageDay == DayOf(date) ? child.UsageDayMinutes : 0;
+
+    private static string HourLabel(int? minute) => $"{minute / 60:00}:{minute % 60:00}";
 
     // A started minute counts, so stopping and starting again never gives free time.
-    private int UsedMinutes(Child child) => child.TimerStartedAt is { } start ? Math.Clamp((int)Math.Ceiling((Now - start).TotalMinutes), 0, child.BalanceMinutes) : 0;
+    private int UsedMinutes(Child child)
+    {
+        if (child.TimerStartedAt is not { } start) return 0;
+        var (now, end) = (Now, EndFrom(child, start));
+        return Math.Clamp((int)Math.Ceiling(((now < end ? now : end) - start).TotalMinutes), 0, child.BalanceMinutes);
+    }
 
     private async Task CloseTimerAsync(Child child, int minutes, DateTime date, CancellationToken ct)
     {
+        var start = child.TimerStartedAt!.Value;
+        (child.UsageDayMinutes, child.UsageDay) = (UsedToday(child, start) + minutes, DayOf(start));
         child.TimerStartedAt = null;
         if (minutes > 0) await RecordAsync(child, -minutes, "Tiempo de uso", date, ct);
     }
@@ -157,7 +209,8 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
     }
 }
 
-public record ChildDto(Guid Id, string Name, int BalanceMinutes, int? SecondsLeft, bool HasLinkedDevice, IReadOnlyList<ChoreDto> Chores, IReadOnlyList<ChoreRequestDto> Requests, IReadOnlyList<ScreenTimeEntryDto> History);
+public record ChildDto(Guid Id, string Name, int BalanceMinutes, int? SecondsLeft, int? SecondsUsed,
+    int? DailyLimitMinutes, int? AllowedFromMinute, int? AllowedToMinute, int UsedTodayMinutes, bool HasLinkedDevice, IReadOnlyList<ChoreDto> Chores, IReadOnlyList<ChoreRequestDto> Requests, IReadOnlyList<ScreenTimeEntryDto> History);
 /// <summary>Status is null while the chore is still to be done today, this week or ever.</summary>
 public record ChoreDto(Guid Id, string Title, int Minutes, ChoreRepeat Repeat, ChoreStatus? Status);
 public record ChoreRequestDto(Guid Id, string Title, int Minutes, DateTime CreatedAt);

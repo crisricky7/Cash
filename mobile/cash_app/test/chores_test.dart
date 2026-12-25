@@ -104,6 +104,82 @@ void main() {
     expect((child().balanceMinutes, child().timerEndsAt), (5, null));
   });
 
+  test('a daily limit keeps the other minutes for another day', () async {
+    final id = child().id;
+    await store.adjust(id, 100, '');
+    await store.setLimits(id, const UseLimits(dailyMinutes: 30));
+    await store.startTimer(id);
+    now = now.add(const Duration(minutes: 9, seconds: 30));
+    expect(child().stopped(now).balanceMinutes, 90);
+    await store.stopTimer(id);
+    await store.startTimer(id);
+    expect(child().available(now), const Duration(minutes: 20));
+    now = now.add(const Duration(hours: 1));
+    expect((child().balanceMinutes, child().usedTodayMinutes, child().isUsingTime(now)), (70, 30, false));
+    await expectLater(store.startTimer(id), fails);
+
+    now = now.add(const Duration(days: 1));
+    await store.startTimer(id);
+    now = now.add(const Duration(minutes: 5));
+    await store.setLimits(id, const UseLimits(dailyMinutes: 2));
+    expect((child().balanceMinutes, child().timerEndsAt), (65, null), reason: 'a lower limit also stops the timer');
+    await store.setLimits(id, const UseLimits());
+    await store.startTimer(id);
+    expect(child().available(now), const Duration(minutes: 65));
+  });
+
+  test('minutes are only used in the allowed hours', () async {
+    final id = child().id;
+    await store.adjust(id, 100, '');
+    await store.setLimits(id, const UseLimits(from: 16 * 60, to: 20 * 60));
+    await expectLater(store.startTimer(id), fails);
+    now = DateTime(2026, 1, 7, 19, 30, 30);
+    await store.startTimer(id);
+    expect(child().available(now), const Duration(minutes: 29, seconds: 30));
+    now = DateTime(2026, 1, 7, 20);
+    expect((child().balanceMinutes, child().timerEndsAt), (70, null));
+    await expectLater(store.startTimer(id), fails);
+    expect(store.forServer().single['allowedToMinute'], 1200);
+  });
+
+  testWidgets('an adult sets a daily limit, and the child sees when it is used', (tester) async {
+    final real = LocalChores(_email);
+    final id = real.profiles().single.id;
+    await real.adjust(id, 90, '');
+    await tester.pumpWidget(ProviderScope(overrides: [
+      authSessionProvider.overrideWith((ref) => RegisteredUser(id: '1', fullName: 'Alex', email: _email, role: 'Titular', passwordHash: '')),
+    ], child: const MaterialApp(home: Scaffold(body: ChoresView()))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Opciones de Emma'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Límites de uso'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Máximo por día'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Minutos por día'), '20');
+    await tester.tap(find.text('Guardar límites'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hasta 20 min por día'), findsOneWidget);
+
+    final device = ChildDevice(id, 'Emma', email: _email);
+    Future<void> open() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(ProviderScope(child: MaterialApp(home: ChildHome(device: device))));
+      await tester.pump();
+    }
+
+    await open();
+    expect(find.text('Ahora puedes usar hasta 20 min.'), findsOneWidget);
+    final past = LocalChores(_email, clock: () => DateTime.now().subtract(const Duration(seconds: 1)));
+    await past.startTimer(id);
+    await real.stopTimer(id);
+    await real.setLimits(id, const UseLimits(dailyMinutes: 1));
+    await open();
+    expect(find.textContaining('El límite de hoy es de 1 min y ya se usó.'), findsOneWidget);
+    expect(find.text('Usar mi tiempo'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
   test('labels', () {
     expect([0, 45, 60, 95].map(minutesLabel), ['0 min', '45 min', '1 h', '1 h 35 min']);
     expect(countdownLabel(const Duration(seconds: 65)), '01:05');

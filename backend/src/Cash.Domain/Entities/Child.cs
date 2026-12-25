@@ -12,6 +12,14 @@ public class Child : IHouseholdOwned
     public int BalanceMinutes { get; set; }
     // Set while the child is using screen time.
     public DateTime? TimerStartedAt { get; set; }
+    // Limits an adult can set. Null means no limit.
+    public int? DailyLimitMinutes { get; set; }
+    // The hours when minutes can be used, in minutes since local midnight. Both are set, or neither.
+    public int? AllowedFromMinute { get; set; }
+    public int? AllowedToMinute { get; set; }
+    // Minutes used on UsageDay, for the daily limit. A timer counts for the day it started.
+    public DateOnly? UsageDay { get; set; }
+    public int UsageDayMinutes { get; set; }
     // Hash of the code that links a device. It works once.
     public string? LinkCodeHash { get; set; }
     public DateTime? LinkCodeExpiresAt { get; set; }

@@ -54,6 +54,66 @@ class ScreenTimeEntry {
   const ScreenTimeEntry(this.minutes, this.description, this.date);
 }
 
+/// Cuánto y cuándo se pueden usar los minutos. Son las mismas reglas de la API (ScreenTime.cs).
+class UseLimits {
+  final int? dailyMinutes;
+
+  /// El horario, en minutos desde la medianoche. Están los dos, o ninguno.
+  final int? from;
+  final int? to;
+  const UseLimits({this.dailyMinutes, this.from, this.to});
+
+  factory UseLimits.fromJson(Map<String, dynamic> j) => UseLimits(
+      dailyMinutes: j['dailyLimitMinutes'],
+      from: j['allowedFromMinute'],
+      to: j['allowedToMinute']);
+
+  Map<String, dynamic> toJson() => {
+        'dailyLimitMinutes': dailyMinutes,
+        'allowedFromMinute': from,
+        'allowedToMinute': to,
+      };
+
+  bool get isEmpty => dailyMinutes == null && from == null;
+
+  /// Hasta cuándo se pueden usar los minutos si se empieza en [start]. Es [start] cuando no se puede.
+  DateTime endFrom(DateTime start, int balance, int usedToday) {
+    final daily = dailyMinutes;
+    final minutes =
+        daily == null ? balance : min(balance, max(0, daily - usedToday));
+    final end = start.add(Duration(minutes: minutes));
+    if (from == null || to == null) return end;
+    final time = start.difference(DateTime(start.year, start.month, start.day));
+    if (time < Duration(minutes: from!) || time >= Duration(minutes: to!)) {
+      return start;
+    }
+    final closes = start.add(Duration(minutes: to!) - time);
+    return closes.isBefore(end) ? closes : end;
+  }
+
+  /// Por qué no se pueden usar minutos ahora, o null si se puede.
+  String? whyNot(DateTime now, int usedToday) {
+    if (usedToday >= (dailyMinutes ?? usedToday + 1)) {
+      return 'El límite de hoy es de ${minutesLabel(dailyMinutes!)} y ya se usó.';
+    }
+    return endFrom(now, 1, 0).isAfter(now)
+        ? null
+        : 'El horario para usar el tiempo es de ${hourLabel(from!)} a ${hourLabel(to!)}.';
+  }
+
+  String get label => [
+        if (dailyMinutes != null) 'Hasta ${minutesLabel(dailyMinutes!)} por día',
+        if (from != null) 'De ${hourLabel(from!)} a ${hourLabel(to!)}',
+      ].join(' • ');
+}
+
+String hourLabel(int minute) =>
+    '${'${minute ~/ 60}'.padLeft(2, '0')}:${'${minute % 60}'.padLeft(2, '0')}';
+
+/// Un minuto empezado cuenta, así parar y seguir nunca da tiempo gratis.
+int _minutesUsed(DateTime start, DateTime end, int balance) =>
+    (end.difference(start).inMilliseconds / 60000).ceil().clamp(0, balance);
+
 /// Lo que se muestra de un hijo o hija, venga del dispositivo o del servidor.
 class ChildProfile {
   final String id;
@@ -62,6 +122,9 @@ class ChildProfile {
 
   /// Cuándo se acaban los minutos, si los está usando.
   final DateTime? timerEndsAt;
+  final DateTime? timerStartedAt;
+  final UseLimits limits;
+  final int usedTodayMinutes;
   final bool hasLinkedDevice;
   final List<Chore> chores;
   final List<ChoreRequest> requests;
@@ -72,6 +135,9 @@ class ChildProfile {
     required this.name,
     this.balanceMinutes = 0,
     this.timerEndsAt,
+    this.timerStartedAt,
+    this.limits = const UseLimits(),
+    this.usedTodayMinutes = 0,
     this.hasLinkedDevice = false,
     this.chores = const [],
     this.requests = const [],
@@ -79,29 +145,38 @@ class ChildProfile {
   });
 
   /// Como queda al parar, hasta que se sepa el saldo final.
-  ChildProfile stopped(DateTime now) => ChildProfile(
+  ChildProfile stopped(DateTime now) {
+    final start = timerStartedAt;
+    if (start == null) {
+      // Lo guardado por una versión anterior no dice cuándo empezó.
+      return _withTimer(null, null, available(now).inMinutes, usedTodayMinutes);
+    }
+    final end = isUsingTime(now) ? now : timerEndsAt!;
+    final used = _minutesUsed(start, end, balanceMinutes);
+    return _withTimer(null, null, balanceMinutes - used, usedTodayMinutes + used);
+  }
+
+  /// Como queda al empezar a usar los minutos, hasta que el servidor lo confirme.
+  ChildProfile started(DateTime now) => isUsingTime(now)
+      ? this
+      : _withTimer(now, limits.endFrom(now, balanceMinutes, usedTodayMinutes),
+          balanceMinutes, usedTodayMinutes);
+
+  ChildProfile _withTimer(
+          DateTime? start, DateTime? end, int balance, int usedToday) =>
+      ChildProfile(
         id: id,
         name: name,
-        balanceMinutes: available(now).inMinutes,
+        balanceMinutes: balance,
+        timerStartedAt: start,
+        timerEndsAt: end,
+        limits: limits,
+        usedTodayMinutes: usedToday,
         hasLinkedDevice: hasLinkedDevice,
         chores: chores,
         requests: requests,
         history: history,
       );
-
-  /// Como queda al empezar a usar los minutos, hasta que el servidor lo confirme.
-  ChildProfile started(DateTime now) => isUsingTime(now)
-      ? this
-      : ChildProfile(
-          id: id,
-          name: name,
-          balanceMinutes: balanceMinutes,
-          timerEndsAt: now.add(Duration(minutes: balanceMinutes)),
-          hasLinkedDevice: hasLinkedDevice,
-          chores: chores,
-          requests: requests,
-          history: history,
-        );
 
   bool isUsingTime(DateTime now) => timerEndsAt?.isAfter(now) ?? false;
 
@@ -120,6 +195,12 @@ class ChildProfile {
         timerEndsAt: j['secondsLeft'] == null
             ? null
             : receivedAt.add(Duration(seconds: j['secondsLeft'])),
+        timerStartedAt: j['secondsUsed'] == null
+            ? null
+            : receivedAt.subtract(Duration(seconds: j['secondsUsed'])),
+        limits: UseLimits.fromJson(j),
+        // Lo guardado por una versión anterior no lo tiene.
+        usedTodayMinutes: j['usedTodayMinutes'] ?? 0,
         hasLinkedDevice: j['hasLinkedDevice'],
         chores: [
           for (final c in j['chores'])
@@ -178,6 +259,7 @@ abstract class ChoreActions {
   Future<void> completeChore(Chore chore);
   Future<void> review(ChoreRequest request, {required bool approve});
   Future<void> adjustMinutes(ChildProfile child, int minutes, String reason);
+  Future<void> setLimits(ChildProfile child, UseLimits limits);
   Future<void> startTimer(ChildProfile child);
   Future<void> stopTimer(ChildProfile child);
 
@@ -249,6 +331,9 @@ class SharedChoreActions implements ChoreActions {
       _change(() => _api.post('/api/children/${child.id}/minutes',
           {'minutes': minutes, 'reason': reason}));
   @override
+  Future<void> setLimits(ChildProfile child, UseLimits limits) => _change(
+      () => _api.put('/api/children/${child.id}/limits', limits.toJson()));
+  @override
   Future<void> startTimer(ChildProfile child) =>
       _change(() => _api.post('/api/children/${child.id}/timer/start', {}));
   @override
@@ -307,6 +392,9 @@ class LocalChoreActions implements ChoreActions {
   Future<void> adjustMinutes(ChildProfile child, int minutes, String reason) =>
       _change((s) => s.adjust(child.id, minutes, reason));
   @override
+  Future<void> setLimits(ChildProfile child, UseLimits limits) =>
+      _change((s) => s.setLimits(child.id, limits));
+  @override
   Future<void> startTimer(ChildProfile child) =>
       _change((s) => s.startTimer(child.id));
   @override
@@ -346,8 +434,18 @@ class LocalChores {
   static DateTime? _startedAt(Map<String, dynamic> child) =>
       DateTime.tryParse(child['timerStartedAt'] ?? '');
 
-  static DateTime? _endsAt(Map<String, dynamic> child) =>
-      _startedAt(child)?.add(Duration(minutes: _balance(child)));
+  static DateTime? _endsAt(Map<String, dynamic> child) {
+    final start = _startedAt(child);
+    return start == null
+        ? null
+        : UseLimits.fromJson(child)
+            .endFrom(start, _balance(child), _usedOn(child, start));
+  }
+
+  static String _day(DateTime date) => date.toIso8601String().substring(0, 10);
+
+  static int _usedOn(Map<String, dynamic> child, DateTime date) =>
+      child['usageDay'] == _day(date) ? child['usageDayMinutes'] : 0;
 
   /// El día, o el lunes de la semana, para el que cuenta. Una tarea cuenta una vez por periodo.
   static String periodOf(ChoreRepeat repeat, DateTime now) {
@@ -357,7 +455,7 @@ class LocalChores {
       ChoreRepeat.weekly =>
         DateTime(now.year, now.month, now.day - (now.weekday - 1)),
     };
-    return day.toIso8601String().substring(0, 10);
+    return _day(day);
   }
 
   static void _record(
@@ -372,17 +470,23 @@ class LocalChores {
   static void _closeIfOver(Map<String, dynamic> child, DateTime now) {
     final end = _endsAt(child);
     if (end == null || end.isAfter(now)) return;
-    final minutes = _balance(child);
-    child['timerStartedAt'] = null;
-    if (minutes > 0) _record(child, -minutes, 'Tiempo de uso', end);
+    _closeTimer(child, _used(child, now), end);
   }
 
-  /// Un minuto empezado cuenta, así parar y seguir nunca da tiempo gratis.
+  /// Los minutos cuentan para el día en que se empezaron.
+  static void _closeTimer(Map<String, dynamic> child, int minutes, DateTime at) {
+    final start = _startedAt(child)!;
+    child['usageDayMinutes'] = _usedOn(child, start) + minutes;
+    child['usageDay'] = _day(start);
+    child['timerStartedAt'] = null;
+    if (minutes > 0) _record(child, -minutes, 'Tiempo de uso', at);
+  }
+
   static int _used(Map<String, dynamic> child, DateTime now) {
     final start = _startedAt(child);
     if (start == null) return 0;
-    final minutes = (now.difference(start).inMilliseconds / 60000).ceil();
-    return minutes.clamp(0, _balance(child));
+    final end = _endsAt(child)!;
+    return _minutesUsed(start, now.isBefore(end) ? now : end, _balance(child));
   }
 
   Future<void> _change(
@@ -528,15 +632,26 @@ class LocalChores {
         if (_balance(child) <= 0) {
           throw const CashActionException('No quedan minutos disponibles.');
         }
+        final reason =
+            UseLimits.fromJson(child).whyNot(now, _usedOn(child, now));
+        if (reason != null) throw CashActionException(reason);
         child['timerStartedAt'] = now.toIso8601String();
       });
 
   Future<void> stopTimer(String childId) => _change((children, now) {
         final child = _find(children, childId);
         if (child['timerStartedAt'] == null) return;
+        _closeTimer(child, _used(child, now), now);
+      });
+
+  /// Los límites también valen para los minutos que se están usando.
+  Future<void> setLimits(String childId, UseLimits limits) =>
+      _change((children, now) {
+        final child = _find(children, childId);
         final used = _used(child, now);
-        child['timerStartedAt'] = null;
-        if (used > 0) _record(child, -used, 'Tiempo de uso', now);
+        child.addAll(limits.toJson());
+        final end = _endsAt(child);
+        if (end != null && !end.isAfter(now)) _closeTimer(child, used, now);
       });
 
   List<ChildProfile> profiles() {
@@ -548,6 +663,9 @@ class LocalChores {
           name: child['name'],
           balanceMinutes: _balance(child),
           timerEndsAt: _endsAt(child),
+          timerStartedAt: _startedAt(child),
+          limits: UseLimits.fromJson(child),
+          usedTodayMinutes: _usedOn(child, now),
           chores: [
             for (final c in _list(child, 'chores'))
               if (_shown(c, _lastCompletion(child, c, now), now)
@@ -593,6 +711,9 @@ class LocalChores {
           'timerStartedAt': child['timerStartedAt'] == null
               ? null
               : utc(child['timerStartedAt']),
+          ...UseLimits.fromJson(child).toJson(),
+          'usageDay': child['usageDay'],
+          'usageDayMinutes': child['usageDayMinutes'] ?? 0,
           'chores': [
             for (final c in _list(child, 'chores'))
               {...c, 'createdAt': utc(c['createdAt'])}
