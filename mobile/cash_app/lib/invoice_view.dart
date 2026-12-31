@@ -93,9 +93,9 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
 
   Future<void> _takePhoto(ImageSource source) async {
     try {
-      // De este tamaño se lee bien hasta un recibo largo, y no llena la memoria del teléfono.
+      // Cambiarle el tamaño dejaría otra copia en Android, y los demás datos piden acceso a todas las fotos del iPhone.
       final photo = await ImagePicker()
-          .pickImage(source: source, maxWidth: 3000, maxHeight: 3000);
+          .pickImage(source: source, requestFullMetadata: false);
       if (photo != null && mounted) await _readPhoto(photo);
     } on PlatformException {
       if (!mounted) return;

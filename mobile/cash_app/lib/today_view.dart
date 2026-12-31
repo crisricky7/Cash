@@ -146,9 +146,8 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          isFamily
-                              ? 'Disponible para gastar hoy en familia ($remainingDays días restantes):'
-                              : 'Disponible para gastar hoy ($remainingDays días restantes):',
+                          'Disponible para gastar hoy${isFamily ? ' en familia' : ''} '
+                          '(${remainingDays == 1 ? 'último día del mes' : 'quedan $remainingDays días'}):',
                           style: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w600),
                         ),

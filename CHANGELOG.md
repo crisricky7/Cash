@@ -6,6 +6,8 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Added
 
+- An invoice can be read from a photo in the Android and iOS apps. `packages/text_reader` reads it on the phone, with ML Kit or Vision.
+- An SRI invoice can be opened as an XML file, and its date is used.
 - The Android app says when there is a newer version, and the web app has a card to download it.
 - Every movement of the household in one list, with search, filters and their totals, and a CSV file of what it shows. `GET /api/transactions/search` finds them in pages.
 - An icon for the app on Android, iPhone and the web: a white house with a heart, on oak. `app_icon/` puts it in the generated folders.
