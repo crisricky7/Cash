@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Added
 
+- An icon for the app on Android, iPhone and the web: a white house with a heart, on oak. `app_icon/` puts it in the generated folders.
 - Direct downloads of the Android app in GitHub Releases. `casmy.apk` is for adults and has no sensitive permissions. `casmy-ninos.apk` adds the lock for a child's device.
 - The next 60 days in Copiloto: each known payment and income with the balance after it, and a warning in Hoy when the money does not reach.
 - A summary of each child's last four weeks, `GET /api/children/{id}/weeks`.

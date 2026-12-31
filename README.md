@@ -309,7 +309,8 @@ Cash/
 │   │   ├── models.dart, providers.dart, storage.dart
 │   ├── test/                  # Flutter tests
 │   ├── integration_test/      # A full session on a device
-│   ├── tool/                  # Platform folders and Android test scripts
+│   ├── app_icon/, android_lock/, android_reminders/, android_signing/, ios_lock/  # What tool/create_platforms.sh adds to the generated folders
+│   ├── tool/                  # Platform folders, APKs and Android test scripts
 │   ├── web_offline/           # Service worker that opens the web app without a connection
 │   └── pubspec.yaml
 ├── .env.example               # Environment variable template
