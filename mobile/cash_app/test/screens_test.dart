@@ -51,7 +51,8 @@ void main() {
     await CashStorageEngine.saveGoals(email,
         [SavingsGoalModel(id: 'g', title: 'Viaje', targetAmount: 5000, currentAmount: 1500, deadline: '15/07/2030')]);
     await CashStorageEngine.saveBills(email,
-        [RecurringBillModel(id: 'b', title: 'Seguro', category: category, amount: 90, dueDay: 5, everyMonths: 12, dueMonth: 6)]);
+        [RecurringBillModel(id: 'b', title: 'Seguro', category: category, amount: 90, dueDay: 5, everyMonths: 12, dueMonth: 6),
+        RecurringBillModel(id: 's', title: 'Sueldo', category: 'Sueldo', amount: 50, dueDay: 28, isIncome: true)]);
 
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
@@ -135,6 +136,7 @@ void main() {
       ]),
       (2, 0, 'Refrigeradora', ['+ Nuevo Diferido']),
       (2, 1, 'Viaje', ['+ Nueva Meta', 'Abonar']),
+      (2, 2, 'Próximos 60 días', <String>[]),
       (2, 2, 'Regla 50% Necesidades', <String>[]),
       (3, 0, 'Para quedar a mano', <String>[]),
       (4, 0, 'Tareas que dan tiempo de uso', ['Agregar hijo/a']),

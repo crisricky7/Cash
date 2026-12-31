@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- The next 60 days in Copiloto: each known payment and income with the balance after it, and a warning in Hoy when the money does not reach.
 - A summary of each child's last four weeks, `GET /api/children/{id}/weeks`.
 - Every tab and form can be read with the phone's letters at twice the size, and every button there has a name for screen readers.
 - A limit of minutes per day and allowed hours for a child's screen time, `PUT /api/children/{id}/limits`. Adds the `ScreenTimeLimits` migration.

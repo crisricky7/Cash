@@ -41,6 +41,7 @@ These features work in both modes:
 - Monthly totals, budgets and 50/30/20 breakdown for each of the last 12 months, compared with the month before
 - Money lent to or borrowed from other people, with partial payments and an optional payment date
 - Reminders inside the app for bills, installments and loans due within a week, and for budgets almost used or exceeded
+- The next 60 days: each known payment and income, what is left after it, and a warning when the money does not reach
 - Phone notifications the day before a bill, installment or loan is due and on that day, in the Android and iOS apps. Each phone turns them on, and they carry no amounts.
 - Income that repeats every month, such as a salary. It does not count as available money until it is received.
 - Importing a bank statement from a CSV file or pasted rows. The columns are recognized by their titles, and movements already recorded are left unchecked. A row that looks like a recurring bill can mark it as paid.
@@ -287,6 +288,7 @@ Cash/
 │   │   ├── offline.dart       # Last known data and movements waiting to be sent
 │   │   ├── account_dialogs.dart  # Recovery codes, members and data import
 │   │   ├── reminders.dart     # Phone notifications for due payments
+│   │   ├── forecast.dart      # The next 60 days of payments and the money left
 │   │   ├── loans.dart         # Money lent and borrowed
 │   │   ├── backup.dart        # Backup file of the data on a device
 │   │   ├── money.dart         # Amounts, movements, CSV, free text and SRI invoices
