@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Cash.Infrastructure.Persistence;
 using Npgsql;
 
@@ -77,4 +78,38 @@ public class HostingTests(CashApiFixture api)
 
         Assert.Equal(["gzip"], response.Content.Headers.ContentEncoding);
     }
+
+    [Fact]
+    public async Task The_version_only_changes_when_someone_changes_something()
+    {
+        var client = await api.RegisterAsync("Version Demo");
+        var before = await VersionAsync(client);
+        await client.GetStringAsync("/api/catalogs");
+        Assert.Equal(before, await VersionAsync(client));
+
+        await api.CreateAccountAsync(10m, client);
+        var after = await VersionAsync(client);
+
+        Assert.NotEqual(before, after);
+        // Joining a household is a request without a session, and its members must see it.
+        await api.RegisterAsync("Someone Else");
+        Assert.NotEqual(after, await VersionAsync(client));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.Anonymous.GetAsync("/api/version")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_light_health_check_says_how_long_the_api_has_been_ready()
+    {
+        var first = await UptimeAsync();
+        await Task.Delay(20);
+
+        Assert.InRange(first, 0, 3_600_000);
+        Assert.True(await UptimeAsync() > first);
+
+        async Task<long> UptimeAsync() =>
+            (await api.Anonymous.GetFromJsonAsync<JsonElement>("/health/live")).GetProperty("uptimeMs").GetInt64();
+    }
+
+    private static async Task<string> VersionAsync(HttpClient client) =>
+        (await client.GetFromJsonAsync<JsonElement>("/api/version")).GetProperty("version").GetString()!;
 }

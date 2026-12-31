@@ -84,7 +84,7 @@ In a shared household:
 | Child's device | `POST /api/auth/child`, `/api/child` | Link a device with a code that works once for 15 minutes. Its session only reaches the child's own chores and timer. |
 | Import | `POST /api/import` | Copy the data of one device into an empty household |
 | Reports | `GET /api/reports/months?count=12`, `GET /api/reports/export-csv` | Income, expenses and spending by category for each month, or export recent transactions |
-| Health | `GET /health`, `GET /health/live` | Tell whether the API responds, with or without its database |
+| Health | `GET /health`, `GET /health/live`, `GET /api/version` | Tell whether the API responds, with or without its database, and whether there may be something new to load |
 | Reference | `GET /openapi/v1.json` | Describes every endpoint in OpenAPI |
 
 ### Current limitations
@@ -259,7 +259,8 @@ The first APK signed with this key still needs the old app uninstalled, so save 
 
 The API creates its tables on the first start. On the free plans:
 
-- Render stops the API after 15 minutes without use, and the next visit waits about a minute.
+- Render stops the API after 15 minutes without use, and the next visit waits about a minute. The app says so while it waits.
+- Render and Neon each include 5 GB of traffic a month. An open app asks every minute whether something changed, and only then downloads the data again.
 - Neon stops the database after 5 minutes without use and gives it about 400 hours a month. Render checks `/health/live`, which does not use the database, so it can stop.
 - Render only builds the API again when `backend/` changes, because it includes 500 build minutes a month.
 

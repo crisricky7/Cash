@@ -882,7 +882,10 @@ final childDeviceActionsProvider =
             api: device.token == null
                 ? null
                 : ApiClient(
-                    baseUrl: AppConfig.apiUrl, token: () => device.token)));
+                    baseUrl: AppConfig.apiUrl,
+                    token: () => device.token,
+                    onSlow: (isSlow) =>
+                        ref.read(slowServerProvider.notifier).state = isSlow)));
 
 /// Lo que puede hacer un hijo o hija: ver sus tareas, marcarlas y usar sus minutos.
 class ChildDeviceActions {

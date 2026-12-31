@@ -272,6 +272,7 @@ class _TextDialogState extends State<_TextDialog> {
                     errorText: _error,
                     errorMaxLines: 3),
               ),
+              const SlowServerNote(),
             ],
           ),
         ),
@@ -1091,9 +1092,16 @@ class _ChildHomeState extends ConsumerState<ChildHome>
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
-            child: child == null
-                ? Center(child: Text(_error ?? 'Cargando tus tareas...'))
-                : _content(context, child),
+            child: Column(
+              children: [
+                const SlowServerNote(),
+                Expanded(
+                  child: child == null
+                      ? Center(child: Text(_error ?? 'Cargando tus tareas...'))
+                      : _content(context, child),
+                ),
+              ],
+            ),
           ),
         ),
       ),

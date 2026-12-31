@@ -14,8 +14,9 @@ import 'providers.dart';
 import 'shopping.dart';
 import 'storage.dart';
 
-final apiClientProvider =
-    Provider<ApiClient>((ref) => ApiClient(baseUrl: AppConfig.apiUrl));
+final apiClientProvider = Provider<ApiClient>((ref) => ApiClient(
+    baseUrl: AppConfig.apiUrl,
+    onSlow: (isSlow) => ref.read(slowServerProvider.notifier).state = isSlow));
 
 final householdActionsProvider = Provider<HouseholdActions>((ref) =>
     AppConfig.isShared
@@ -588,6 +589,9 @@ class SharedHouseholdActions implements HouseholdActions {
   int _refreshNumber = 0;
   String? _snapshotUser;
   HouseholdSnapshot? _snapshot;
+  // La versión de los datos que muestra [_snapshot]. No se guarda: al abrir la app siempre se carga todo.
+  String? _version;
+  DateTime? _checkedAt;
   Future<void>? _sending;
   String? _sendingUser;
   String? _sendingId; // El movimiento cuya respuesta se espera
@@ -615,12 +619,21 @@ class SharedHouseholdActions implements HouseholdActions {
     if (_snapshotUser != user.id) {
       _snapshotUser = user.id;
       _snapshot = HouseholdSnapshot.load(user.id);
+      _version = null;
+      _checkedAt = _snapshot?.savedAt;
     }
     _render(user.id, loading: true);
     try {
       await _send(user.id);
       await PendingChecks.send(
           _api, user.id, () => _ref.read(authSessionProvider)?.id == user.id);
+      // Se pregunta antes de cargar, así un cambio que llegue mientras tanto se nota la próxima vez.
+      final version = (await _api.get('/api/version'))['version'];
+      if (!isCurrent()) return;
+      if (version == _version && !_isTimerRunning) {
+        _checkedAt = DateTime.now();
+        return _render(user.id);
+      }
       final sent = PendingQueue.load(user.id).where((p) => p.isSent).toList();
       final sentChecks = PendingChecks.sent(user.id);
       final names = [
@@ -641,6 +654,8 @@ class SharedHouseholdActions implements HouseholdActions {
       final snapshot =
           HouseholdSnapshot(DateTime.now(), Map.fromIterables(names, answers));
       _snapshot = snapshot;
+      _version = version;
+      _checkedAt = snapshot.savedAt;
       await PendingChecks.confirm(user.id, sentChecks);
       for (final id in [
         ...sent.map((p) => p.id),
@@ -660,11 +675,15 @@ class SharedHouseholdActions implements HouseholdActions {
     }
   }
 
+  /// Los minutos de un hijo o hija se gastan sin que nadie cambie nada.
+  bool get _isTimerRunning => (_snapshot?.data['children'] as List? ?? [])
+      .any((c) => c['secondsLeft'] != null);
+
   String _offlineMessage() {
-    final savedAt = _snapshot?.savedAt;
-    return savedAt == null
+    final checkedAt = _checkedAt;
+    return checkedAt == null
         ? 'No hay conexión con el servidor.'
-        : 'Sin conexión. Ves los datos del ${DateFormat('dd/MM, HH:mm').format(savedAt)}.';
+        : 'Sin conexión. Ves los datos del ${DateFormat('dd/MM, HH:mm').format(checkedAt)}.';
   }
 
   /// Muestra lo último que se sabe del servidor más lo que falta por enviar.
@@ -772,6 +791,8 @@ class SharedHouseholdActions implements HouseholdActions {
     final userId = _snapshotUser;
     _snapshotUser = null;
     _snapshot = null;
+    _version = null;
+    _checkedAt = null;
     _refreshNumber++;
     if (userId != null) await HouseholdSnapshot.clear(userId);
   }

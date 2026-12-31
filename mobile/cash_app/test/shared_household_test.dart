@@ -26,6 +26,7 @@ enum _Network { on, off, losesAnswers, onlySends }
 class _TestApi extends ApiClient {
   _Network network = _Network.on;
   Completer<void>? hold; // While set, requests wait for it
+  final List<String> loaded = [];
   _TestApi({required super.token}) : super(baseUrl: _url!);
 
   Future<dynamic> _through(Future<dynamic> Function() send) async {
@@ -38,9 +39,12 @@ class _TestApi extends ApiClient {
   }
 
   @override
-  Future<dynamic> get(String path) => network == _Network.onlySends
-      ? throw const CashActionException('No connection', noConnection: true)
-      : _through(() => super.get(path));
+  Future<dynamic> get(String path) {
+    loaded.add(path);
+    return network == _Network.onlySends
+        ? throw const CashActionException('No connection', noConnection: true)
+        : _through(() => super.get(path));
+  }
   @override
   Future<dynamic> post(String path, Map<String, dynamic> body) =>
       _through(() => super.post(path, body));
@@ -128,6 +132,35 @@ void main() {
     await chores.unlinkDevices(child());
     await expectLater(emma.load(),
         throwsA(isA<CashActionException>().having((e) => e.sessionExpired, 'closed', isTrue)));
+  }, skip: _url == null ? 'Set CASH_TEST_API' : false);
+
+  test('everything is downloaded again only when it may have changed', () async {
+    final run = DateTime.now().microsecondsSinceEpoch;
+    final person = await _Person.enter(await anonymous.register(
+        'Ana Demo', 'version$run@example.com', 'demo-password'));
+    final chores = SharedChoreActions(person.container.read(_refProvider), person.api,
+        refresh: person.actions.refresh);
+    Future<bool> downloads() async {
+      person.api.loaded.clear();
+      await person.refresh();
+      return person.api.loaded.contains('/api/children');
+    }
+
+    expect(await downloads(), isFalse);
+    await person.api.post('/api/catalogs/accounts', {'name': 'Banco', 'accountType': 'Banco', 'initialBalance': 5});
+    expect(await downloads(), isTrue);
+    expect(person.balance('Banco'), 5);
+    expect(await downloads(), isFalse);
+    expect(person.balance('Banco'), 5);
+
+    // A child's minutes go down by themselves.
+    await chores.addChild('Emma');
+    final child = person.read(childrenProvider).single;
+    await chores.adjustMinutes(child, 10, '');
+    await chores.startTimer(child);
+    expect(await downloads(), isTrue);
+    await chores.stopTimer(child);
+    expect(await downloads(), isFalse);
   }, skip: _url == null ? 'Set CASH_TEST_API' : false);
 
   test('two people share accounts, payments and plans', () async {

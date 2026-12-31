@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- The app waits for a free server that was asleep and says so, instead of showing an error.
 - The API accepts the `postgresql://` address that Neon gives, and has a health check that does not use the database, `GET /health/live`.
 - A summary of each child's last four weeks, `GET /api/children/{id}/weeks`.
 - Every tab and form can be read with the phone's letters at twice the size, and every button there has a name for screen readers.
@@ -53,6 +54,7 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Changed
 
+- An open app only downloads the household again when something may have changed, `GET /api/version`.
 - The API starts faster on a small server, compresses its answers, and closes idle database connections after a minute.
 - On Render, login attempts are limited per person instead of for everyone together.
 - The app is now called Casmy. Saved data and earlier backup files keep working.

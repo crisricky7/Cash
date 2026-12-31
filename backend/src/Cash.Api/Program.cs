@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -29,6 +30,7 @@ builder.Services.AddApplication(builder.Configuration["Household:TimeZone"] ?? "
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+builder.Services.AddSingleton<DataVersion>();
 builder.Services.AddProblemDetails();
 builder.Services.AddApiDocs();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -56,6 +58,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         {
             OnTokenValidated = async context =>
             {
+                // Open apps ask for it every minute. Without this query, the database can sleep meanwhile.
+                if (context.Request.Path == DataVersion.Path) return;
                 var db = context.HttpContext.RequestServices.GetRequiredService<CashDbContext>();
                 if (Guid.TryParse(context.Principal?.FindFirstValue(ICurrentUser.ChildIdClaim), out var childId))
                 {
@@ -96,6 +100,7 @@ app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.Use(app.Services.GetRequiredService<DataVersion>().CountAsync);
 
 using (var scope = app.Services.CreateScope())
 {
@@ -110,7 +115,10 @@ var api = app.MapGroup("/api");
 app.MapGet("/health", async (CashDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503));
 // For a host that asks every few seconds: a database that sleeps when idle would never sleep.
-app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
+// The app compares the uptime with the moment a request failed, to know if it can repeat it.
+var readyAt = 0L;
+app.Lifetime.ApplicationStarted.Register(() => readyAt = Stopwatch.GetTimestamp());
+app.MapGet("/health/live", () => Results.Ok(new { status = "ok", uptimeMs = (long)Stopwatch.GetElapsedTime(readyAt).TotalMilliseconds }));
 
 api.MapPost("/auth/login", async (LoginCommand cmd, ISender sender) => TypedResults.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
@@ -121,6 +129,8 @@ api.MapPost("/auth/child", async (LinkDeviceCommand cmd, ISender sender) => Type
 api.MapPost("/auth/reset-password", async (ResetPasswordCommand cmd, ISender sender) => TypedResults.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
 var protectedApi = api.MapGroup("").RequireAuthorization();
+
+app.MapGet(DataVersion.Path, (DataVersion data) => Results.Ok(new { version = data.Current })).RequireAuthorization();
 
 protectedApi.MapPost("/account/recovery-code", async (NewRecoveryCodeCommand cmd, ISender sender) =>
     Results.Ok(new { recoveryCode = await sender.Send(cmd) })).RequireRateLimiting(AuthLimit);

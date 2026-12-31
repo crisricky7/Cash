@@ -67,6 +67,9 @@ final householdMembersProvider = StateProvider<List<HouseholdMember>>((ref) {
   return CashStorageEngine.getMembers(user.email);
 });
 
+/// El servidor tarda más de lo normal en responder.
+final slowServerProvider = StateProvider<bool>((ref) => false);
+
 // Los totales por mes que calculó el servidor. Sin servidor salen de los movimientos.
 final serverMonthsProvider = StateProvider<List<MonthSummary>>((ref) {
   ref.watch(authSessionProvider);
