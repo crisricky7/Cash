@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cryptography/dart.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,6 +48,15 @@ class Backup {
           if (globalPrefs.getString(_key(email, part)) case final raw?)
             part: jsonDecode(raw)
       });
+
+  /// Una huella de lo que guarda este dispositivo. Cambia cuando cambia algo.
+  static String fingerprint(String email) {
+    final contents = [
+      for (final part in _parts) globalPrefs.getString(_key(email, part)) ?? ''
+    ].join('\n');
+    return base64Encode(
+        const DartSha256().hashSync(utf8.encode(contents)).bytes);
+  }
 
   /// Con lo que respondió el servidor.
   factory Backup.shared(Map<String, dynamic> household, DateTime now) =>
@@ -179,53 +189,70 @@ class Backup {
 
 final _day = DateFormat('dd/MM/yyyy');
 
-/// Cuándo se guardó la última copia desde este dispositivo, y cuándo se dejó para después.
-class BackupDates {
+/// La última copia que se guardó desde este dispositivo, y cuándo se dejó la siguiente para después.
+class LastBackup {
   final DateTime? saved, postponed;
-  const BackupDates(this.saved, this.postponed);
+
+  /// [Backup.fingerprint] de ese momento.
+  final String? fingerprint;
+  const LastBackup({this.saved, this.fingerprint, this.postponed});
 }
 
-final backupDatesProvider =
-    NotifierProvider<BackupDatesNotifier, BackupDates>(BackupDatesNotifier.new);
+final lastBackupProvider =
+    NotifierProvider<LastBackupNotifier, LastBackup>(LastBackupNotifier.new);
 
-class BackupDatesNotifier extends Notifier<BackupDates> {
-  static const _saved = 'backup_saved', _postponed = 'backup_postponed';
+class LastBackupNotifier extends Notifier<LastBackup> {
+  static const _saved = 'backup_saved',
+      _fingerprint = 'backup_fingerprint',
+      _postponed = 'backup_postponed';
 
   @override
-  BackupDates build() {
+  LastBackup build() {
     final email = ref.watch(authSessionProvider)?.email;
-    if (email == null) return const BackupDates(null, null);
-    DateTime? read(String part) =>
-        DateTime.tryParse(globalPrefs.getString(Backup._key(email, part)) ?? '');
-    return BackupDates(read(_saved), read(_postponed));
+    if (email == null) return const LastBackup();
+    String? read(String part) => globalPrefs.getString(Backup._key(email, part));
+    return LastBackup(
+        saved: DateTime.tryParse(read(_saved) ?? ''),
+        fingerprint: read(_fingerprint),
+        postponed: DateTime.tryParse(read(_postponed) ?? ''));
   }
 
-  Future<void> save(DateTime when) => _write(_saved, when);
+  /// Lo que hay ahora está en una copia de [when].
+  Future<void> save(DateTime when) => _write((email) => {
+        _saved: when.toIso8601String(),
+        _fingerprint: Backup.fingerprint(email)
+      });
 
-  Future<void> postpone() => _write(_postponed, ref.read(clockProvider)());
+  Future<void> postpone() => _write(
+      (_) => {_postponed: ref.read(clockProvider)().toIso8601String()});
 
-  Future<void> _write(String part, DateTime when) async {
+  Future<void> _write(Map<String, String> Function(String email) values) async {
     final email = ref.read(authSessionProvider)?.email;
     if (email == null) return;
-    await globalPrefs.setString(
-        Backup._key(email, part), when.toIso8601String());
+    for (final MapEntry(:key, :value) in values(email).entries) {
+      await globalPrefs.setString(Backup._key(email, key), value);
+    }
     ref.invalidateSelf();
   }
 }
 
-/// Si toca recordar la copia: algo anotado hace 30 días o más no está en ninguna.
-bool needsBackup(
-    Iterable<TxItem> movements, BackupDates dates, DateTime today) {
+/// Si toca recordar la copia: la última es de hace 30 días o más y algo cambió desde entonces, o no hay ninguna y lo
+/// anotado ya tiene ese tiempo.
+bool needsBackup(LastBackup last, DateTime today, List<TxItem> movements,
+    String Function() fingerprint) {
   final monthAgo = DateTime(today.year, today.month, today.day - 30);
-  if (dates.postponed?.isAfter(monthAgo) ?? false) return false;
-  return movements.any((m) =>
-      !m.date.isAfter(monthAgo) &&
-      (dates.saved == null || m.date.isAfter(dates.saved!)));
+  bool isRecent(DateTime? date) => date != null && date.isAfter(monthAgo);
+  if (movements.isEmpty || isRecent(last.postponed) || isRecent(last.saved)) {
+    return false;
+  }
+  return last.saved == null
+      ? movements.any((m) => !isRecent(m.date))
+      : last.fingerprint != fingerprint();
 }
 
 /// [button] es el que se tocó.
 Future<void> saveBackup(BuildContext button, WidgetRef ref) {
-  final dates = ref.read(backupDatesProvider.notifier);
+  final last = ref.read(lastBackupProvider.notifier);
   final saveFile = ref.read(saveTextFileProvider);
   return runAction(button, () async {
     final copy = await ref.read(householdActionsProvider).backup();
@@ -233,7 +260,7 @@ Future<void> saveBackup(BuildContext button, WidgetRef ref) {
     final day = DateFormat('yyyy-MM-dd').format(copy.savedAt);
     final saved = await saveFile(button, '${appName.toLowerCase()}-$day.json',
         copy.text, 'application/json');
-    if (saved) await dates.save(copy.savedAt);
+    if (saved) await last.save(copy.savedAt);
   });
 }
 
@@ -243,10 +270,14 @@ class BackupReminder extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (AppConfig.isShared) return const SizedBox.shrink();
-    final dates = ref.watch(backupDatesProvider);
-    if (!needsBackup(ref.watch(transactionsListProvider), dates,
-        ref.watch(todayProvider))) {
+    final user = ref.watch(authSessionProvider);
+    if (AppConfig.isShared || user == null) return const SizedBox.shrink();
+    final last = ref.watch(lastBackupProvider);
+    if (!needsBackup(
+        last,
+        ref.watch(todayProvider),
+        ref.watch(transactionsListProvider),
+        () => Backup.fingerprint(user.email))) {
       return const SizedBox.shrink();
     }
     return Card(
@@ -259,9 +290,9 @@ class BackupReminder extends ConsumerWidget {
             Text(tr('Guarda una copia de tus datos'),
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
-            Text(dates.saved == null
+            Text(last.saved == null
                 ? tr('Están solo en este dispositivo, y todavía no has guardado ninguna copia.')
-                : tr('Están solo en este dispositivo. Tu última copia es del {}.', [_day.format(dates.saved!)])),
+                : tr('Están solo en este dispositivo. Tu última copia es del {}.', [_day.format(last.saved!)])),
             const SizedBox(height: 12),
             Builder(
               builder: (button) => SaveButton(
@@ -270,7 +301,7 @@ class BackupReminder extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
             TextButton(
-                onPressed: ref.read(backupDatesProvider.notifier).postpone,
+                onPressed: ref.read(lastBackupProvider.notifier).postpone,
                 child: Text(tr('Ahora no'))),
           ],
         ),
@@ -306,7 +337,7 @@ class BackupCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final canRestore = !AppConfig.isShared ||
         ref.watch(canInviteProvider) && ref.watch(isHouseholdEmptyProvider);
-    final lastSaved = ref.watch(backupDatesProvider).saved;
+    final lastSaved = ref.watch(lastBackupProvider).saved;
     return Card(
       margin: const EdgeInsets.only(top: 16),
       child: Padding(
@@ -372,7 +403,7 @@ Future<void> restoreBackup(
   final restored = await runAction(
       context, () => ref.read(householdActionsProvider).restore(backup));
   if (!restored || !context.mounted) return;
-  await ref.read(backupDatesProvider.notifier).save(backup.savedAt);
+  await ref.read(lastBackupProvider.notifier).save(backup.savedAt);
   if (!context.mounted) return;
   ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(tr('Copia restaurada.'))));

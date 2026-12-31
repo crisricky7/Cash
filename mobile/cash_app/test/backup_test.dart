@@ -133,21 +133,21 @@ void main() {
     container.dispose();
   });
 
-  test('a backup is due when something from a month ago is in none', () {
+  test('a backup is due a month after the last one, when something changed', () {
     TxItem on(DateTime day) => TxItem(
         id: '$day', description: 'Mercado', amount: 1, type: 2, categoryName: '', accountName: '', memberName: '', date: day);
     final movements = [on(DateTime(2026, 11, 2, 9)), on(DateTime(2026, 12, 1, 18))];
-    bool due(DateTime today, {DateTime? saved, DateTime? postponed}) =>
-        needsBackup(movements, BackupDates(saved, postponed), today);
+    bool due(DateTime today, {DateTime? saved, DateTime? postponed, String now = 'changed'}) => needsBackup(
+        LastBackup(saved: saved, fingerprint: 'copied', postponed: postponed), today, movements, () => now);
 
-    expect(needsBackup(const [], const BackupDates(null, null), DateTime(2026, 12, 31)), isFalse);
+    expect(needsBackup(const LastBackup(), DateTime(2026, 12, 31), const [], () => 'changed'), isFalse);
+    // Without any, something has to be a month old.
     expect(due(DateTime(2026, 12, 2)), isFalse);
     expect(due(DateTime(2026, 12, 3)), isTrue);
-    // What was recorded after the backup waits a month too.
     final saved = DateTime(2026, 12, 1, 12);
     expect(due(DateTime(2026, 12, 31), saved: saved), isFalse);
     expect(due(DateTime(2027, 1, 1), saved: saved), isTrue);
-    expect(due(DateTime(2027, 3, 1), saved: DateTime(2026, 12, 2)), isFalse);
+    expect(due(DateTime(2027, 3, 1), saved: saved, now: 'copied'), isFalse);
     // "Not now" is for a month.
     final postponed = DateTime(2026, 12, 5, 12);
     expect(due(DateTime(2027, 1, 4), postponed: postponed), isFalse);
@@ -172,9 +172,9 @@ void main() {
     addTearDown(container.dispose);
     container.read(authSessionProvider.notifier).state = ana;
     final account = container.read(accountsProvider).first.name;
-    Future<void> spend(String id) => container.read(householdActionsProvider).addMovement(TxItem(
+    Future<void> spend(String id, DateTime date) => container.read(householdActionsProvider).addMovement(TxItem(
         id: id, description: 'Mercado', amount: 12.5, type: 2,
-        categoryName: 'Transporte y Combustible', accountName: account, memberName: 'Ana Demo', date: now));
+        categoryName: 'Transporte y Combustible', accountName: account, memberName: 'Ana Demo', date: date));
     Future<void> pass(int days) async {
       now = DateTime(now.year, now.month, now.day + days, 12);
       container.invalidate(todayProvider);
@@ -186,7 +186,7 @@ void main() {
         child: MaterialApp(home: Scaffold(body: ListView(children: const [BackupReminder(), BackupCard()])))));
     addTearDown(() => tester.pumpWidget(const SizedBox()));
     final reminder = find.text('Guarda una copia de tus datos');
-    await tester.runAsync(() => spend('t1'));
+    await tester.runAsync(() => spend('t1', now));
     await pass(10);
     expect(reminder, findsNothing);
     await pass(21);
@@ -214,8 +214,9 @@ void main() {
 
     await pass(60);
     expect(reminder, findsNothing);
-    await tester.runAsync(() => spend('t2'));
-    await pass(31);
+    // An invoice from before the backup is not in it.
+    await tester.runAsync(() => spend('t2', DateTime(2026, 12, 20)));
+    await tester.pumpAndSettle();
     expect(reminder, findsOneWidget);
     expect(find.textContaining('Tu última copia es del 01/02/2027'), findsOneWidget);
   });

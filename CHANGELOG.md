@@ -6,7 +6,7 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Added
 
-- A reminder in Hoy to save a backup when something from a month ago is in none, while the data is only on the device. The card in Familia shows the date of the last one.
+- A reminder in Hoy to save a backup, once a month and only when something changed, while the data is only on the device. The card in Familia shows the date of the last one.
 - The app in English. It starts in the language of the device, except for whoever already used it, and can be changed in Familia or before signing in. `lib/english.dart` has the English of each text, and a test finds the missing ones.
 - The import of bank statements and the free-text entry understand English words too.
 - An invoice can be read from a photo in the Android and iOS apps. `packages/text_reader` reads it on the phone, with ML Kit or Vision.

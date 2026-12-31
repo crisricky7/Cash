@@ -307,41 +307,49 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
             _FilterChip<(DateTime, DateTime)>(
               name: tr('Fechas'),
               value: _daysText,
-              options: {
-                for (final MapEntry(:key, :value) in options.entries)
-                  key: (value.from!, value.to!),
-                tr('Este año'): (DateTime(year), DateTime(year, 12, 31)),
+              chosen: switch ((_filter.from, _filter.to)) {
+                (final from?, final to?) => (from, to),
+                _ => null
               },
+              options: [
+                for (final MapEntry(:key, :value) in options.entries)
+                  (key, (value.from!, value.to!)),
+                (tr('Este año'), (DateTime(year), DateTime(year, 12, 31))),
+              ],
               other: (tr('Elegir fechas'), _pickDays),
               onChanged: (days) => _use(_filter.copyWith(days: () => days)),
             ),
             _FilterChip<int>(
               name: tr('Tipo'),
               value: _typeNames[_filter.type],
-              options: {
+              chosen: _filter.type,
+              options: [
                 for (final MapEntry(:key, :value) in _typeNames.entries)
-                  value: key
-              },
+                  (value, key)
+              ],
               onChanged: (type) => _use(_filter.copyWith(type: () => type)),
             ),
             _FilterChip<String>(
               name: tr('Categoría'),
               value: _shown(_filter.category),
-              options: {for (final c in categories) trFilled(c.name): c.name},
+              chosen: _filter.category,
+              options: [for (final c in categories) (trFilled(c.name), c.name)],
               onChanged: (name) =>
                   _use(_filter.copyWith(category: () => name)),
             ),
             _FilterChip<String>(
               name: tr('Cuenta'),
               value: _shown(_filter.account),
-              options: {for (final a in accounts) trFilled(a.name): a.name},
+              chosen: _filter.account,
+              options: [for (final a in accounts) (trFilled(a.name), a.name)],
               onChanged: (name) => _use(_filter.copyWith(account: () => name)),
             ),
             if (members.length > 1 || _filter.member != null)
               _FilterChip<String>(
                 name: tr('Persona'),
                 value: _filter.member,
-                options: {for (final m in members) m.name: m.name},
+                chosen: _filter.member,
+                options: [for (final m in members) (m.name, m.name)],
                 onChanged: (name) =>
                     _use(_filter.copyWith(member: () => name)),
               ),
@@ -471,8 +479,13 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
 /// Un filtro con sus opciones. Muestra la elegida, con un botón para quitarla.
 class _FilterChip<T> extends StatelessWidget {
   final String name;
+
+  /// Lo elegido, como se lee y como se guarda.
   final String? value;
-  final Map<String, T> options;
+  final T? chosen;
+
+  /// Cada una con lo que se lee, que en inglés puede ser igual en dos.
+  final List<(String, T)> options;
 
   /// Una opción más, que pide el valor de otra forma.
   final (String, Future<T?> Function())? other;
@@ -481,6 +494,7 @@ class _FilterChip<T> extends StatelessWidget {
   const _FilterChip(
       {required this.name,
       required this.value,
+      required this.chosen,
       required this.options,
       this.other,
       required this.onChanged});
@@ -496,13 +510,12 @@ class _FilterChip<T> extends StatelessWidget {
                   style: const TextStyle(
                       fontSize: 20, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              for (final MapEntry(key: label, value: option)
-                  in options.entries)
+              for (final (label, option) in options)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(label),
-                  selected: label == value,
-                  trailing: label == value ? const Icon(Icons.check) : null,
+                  selected: option == chosen,
+                  trailing: option == chosen ? const Icon(Icons.check) : null,
                   onTap: () {
                     Navigator.pop(sheet);
                     onChanged(option);

@@ -1,4 +1,5 @@
 import 'package:cash_app/household_actions.dart';
+import 'package:cash_app/language.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/movements.dart';
 import 'package:cash_app/movements_view.dart';
@@ -85,5 +86,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('11 movimientos'), findsOneWidget);
     expect(find.text('Compra 555'), findsOneWidget);
+  });
+
+  testWidgets('two accounts with the same name in English are both in the filter', (tester) async {
+    SharedPreferences.setMockInitialValues({'cash_language': 'en'});
+    globalPrefs = await SharedPreferences.getInstance();
+    final user = RegisteredUser(id: '1', fullName: 'Ana', email: 'ana@example.com', passwordHash: '', role: 'Usuario');
+    await CashStorageEngine.initializeCleanWorkspaceForNewUser(user);
+    await CashStorageEngine.saveAccounts(user.email, [
+      for (final name in ['Ahorro', 'Savings']) AccountModel(id: name, name: name, type: 'Ahorro', balance: 0),
+    ]);
+    await CashStorageEngine.saveTransactions(user.email, [
+      _tx('1', 10, description: 'Rent', account: 'Ahorro'),
+      _tx('2', 20, description: 'Bus', account: 'Savings'),
+    ]);
+    final container = ProviderContainer();
+    container.read(authSessionProvider.notifier).state = user;
+    addTearDown(container.dispose);
+    container.read(languageProvider);
+    addTearDown(() => container.read(languageProvider.notifier).choose(Language.spanish));
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: adultTheme(Brightness.light), home: const MovementsView())));
+    await tester.pumpAndSettle();
+
+    final options = find.widgetWithText(ListTile, 'Savings');
+    for (final (index, visible, hidden) in [(0, 'Rent', 'Bus'), (1, 'Bus', 'Rent')]) {
+      await tester.tap(find.byWidgetPredicate((w) => w is InputChip && (w.tooltip ?? '').toLowerCase().contains('account')));
+      await tester.pumpAndSettle();
+      expect(options, findsNWidgets(2));
+      expect(find.byIcon(Icons.check), findsNWidgets(index));
+      await tester.tap(options.at(index));
+      await tester.pumpAndSettle();
+      expect(find.text(visible), findsOneWidget);
+      expect(find.text(hidden), findsNothing);
+    }
   });
 }
