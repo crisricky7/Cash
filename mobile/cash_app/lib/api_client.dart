@@ -31,6 +31,7 @@ class CashActionException implements Exception {
 
 class ApiSession {
   static const _key = 'cash_api_session_v1';
+  static const _usedKey = 'cash_api_session_used_v1';
   final String token;
   final RegisteredUser user;
 
@@ -45,8 +46,14 @@ class ApiSession {
     return ApiSession(json['token'], RegisteredUser.fromJson(json['user']));
   }
 
-  Future<void> save() => globalPrefs.setString(
-      _key, jsonEncode({'token': token, 'user': user.toJson()}));
+  /// Si en este dispositivo ya se entró alguna vez con una cuenta del servidor.
+  static bool get wasUsed => globalPrefs.getBool(_usedKey) ?? false;
+
+  Future<void> save() async {
+    await globalPrefs.setString(
+        _key, jsonEncode({'token': token, 'user': user.toJson()}));
+    await globalPrefs.setBool(_usedKey, true);
+  }
 
   static Future<void> clear() => globalPrefs.remove(_key);
 }

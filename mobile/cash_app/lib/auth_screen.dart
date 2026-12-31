@@ -36,14 +36,21 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
   bool _submitting = false;
   String? _errorMsg;
 
+  /// Quien usaba la app sin servidor no puede entrar con esa cuenta, y creería que perdió sus datos.
+  late final bool _comesFromDevice = AppConfig.isShared &&
+      !ApiSession.wasUsed &&
+      CashStorageEngine.usersWithData().isNotEmpty;
+
   @override
   void initState() {
     super.initState();
     if (AppConfig.isShared) {
       final link = Uri.base.queryParameters;
       _inviteCtrl.text = link['invite'] ?? '';
-      _emailCtrl.text = link['email'] ?? '';
-      _isRegisterMode = _inviteCtrl.text.isNotEmpty;
+      _emailCtrl.text = link['email'] ??
+          (_comesFromDevice ? CashStorageEngine.getLastEmail() : null) ??
+          '';
+      _isRegisterMode = _inviteCtrl.text.isNotEmpty || _comesFromDevice;
       return;
     }
     final users = CashStorageEngine.getRegisteredUsers();
@@ -232,6 +239,15 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                     }),
                   ),
                   const SizedBox(height: 16),
+                  if (_comesFromDevice)
+                    const Card(
+                      margin: EdgeInsets.fromLTRB(4, 0, 4, 16),
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text(
+                            'Lo que anotaste sigue guardado en este dispositivo. Ahora $appName usa un servidor para compartir el hogar: crea una cuenta, puede ser con el mismo correo, y al entrar podrás pasar esos datos.'),
+                      ),
+                    ),
 
                   // Formulario Real de Registro o Login
                   Card(
