@@ -233,7 +233,8 @@ class SriInvoice {
   final String? merchant;
   final double? total;
   final double? iva;
-  const SriInvoice({this.merchant, this.total, this.iva});
+  final DateTime? date;
+  const SriInvoice({this.merchant, this.total, this.iva, this.date});
 
   static SriInvoice parse(String xml) {
     // El XML autorizado puede traer la factura con los signos < y > escapados.
@@ -255,6 +256,8 @@ class SriInvoice {
       final value = double.tryParse(tag('valor', tax.group(1)!) ?? '');
       if (value != null) iva = (iva ?? 0) + value;
     }
+    final day = RegExp(r'^(\d{2})/(\d{2})/(\d{4})$')
+        .firstMatch(tag('fechaEmision', text) ?? '');
     return SriInvoice(
       merchant: tag('razonSocial', text)
           ?.replaceAll('&quot;', '"')
@@ -262,6 +265,9 @@ class SriInvoice {
           .replaceAll('&amp;', '&'),
       total: double.tryParse(tag('importeTotal', text) ?? ''),
       iva: iva,
+      date: day == null
+          ? null
+          : DateTime(int.parse(day[3]!), int.parse(day[2]!), int.parse(day[1]!)),
     );
   }
 }

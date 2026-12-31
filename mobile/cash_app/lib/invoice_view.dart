@@ -1,44 +1,147 @@
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:text_reader/text_reader.dart';
 
+import 'bank_statement.dart';
 import 'common_widgets.dart';
 import 'household_actions.dart';
 import 'models.dart';
 import 'money.dart';
 import 'providers.dart';
+import 'receipt.dart';
 import 'theme.dart';
 
 // ============================================================================
-// LECTOR DE FACTURAS ELECTRÓNICAS XML (SRI ECUADOR) Y FACTURA MANUAL
+// FACTURAS: DESDE UNA FOTO, DESDE EL XML DEL SRI O A MANO
 // ============================================================================
-class RealInvoiceScannerModal extends ConsumerStatefulWidget {
-  const RealInvoiceScannerModal({super.key});
-  @override
-  ConsumerState<RealInvoiceScannerModal> createState() =>
-      _RealInvoiceScannerModalState();
+Future<void> openInvoice(BuildContext context, {XFile? photo}) =>
+    showAdaptiveSheetOrDialog(
+        context: context, child: InvoiceForm(photo: photo));
+
+/// Android puede cerrar la app para darle memoria a la cámara. Esta es la foto que se tomó mientras tanto.
+Future<XFile?> photoTakenWhileClosed() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+  try {
+    return (await ImagePicker().retrieveLostData()).file;
+  } on Exception {
+    return null;
+  }
 }
 
-class _RealInvoiceScannerModalState
-    extends ConsumerState<RealInvoiceScannerModal> {
-  final _xmlPasteCtrl = TextEditingController();
+class InvoiceForm extends ConsumerStatefulWidget {
+  /// Una foto ya tomada, para leerla al abrir.
+  final XFile? photo;
+  const InvoiceForm({super.key, this.photo});
+  @override
+  ConsumerState<InvoiceForm> createState() => _InvoiceFormState();
+}
+
+class _InvoiceFormState extends ConsumerState<InvoiceForm> {
+  final _xmlCtrl = TextEditingController();
   final _merchantCtrl = TextEditingController();
   final _totalCtrl = TextEditingController();
-  String? _selectedAccount;
-  String? _selectedCategory;
+  DateTime _date = DateTime.now();
+  String? _account;
+  String? _category;
   double? _iva;
+  bool _isReading = false;
+  String? _message;
 
-  void _parseSriXml(String xmlContent) {
-    final invoice = SriInvoice.parse(xmlContent);
-        setState(() {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.photo case final photo?) _readPhoto(photo);
+  }
+
+  @override
+  void dispose() {
+    _xmlCtrl.dispose();
+    _merchantCtrl.dispose();
+    _totalCtrl.dispose();
+    super.dispose();
+  }
+
+  /// Pone en el formulario lo que se leyó. Lo que falta se queda como estaba.
+  void _fill(SriInvoice invoice, String nothingFound) {
+    final now = DateTime.now();
+    setState(() {
+      _message = invoice.total == null
+          ? nothingFound
+          : 'Compara estos datos con la factura antes de guardar.';
       _iva = invoice.iva;
-      if (invoice.merchant != null) _merchantCtrl.text = invoice.merchant!;
       if (invoice.total != null) {
         _totalCtrl.text = invoice.total!.toStringAsFixed(2);
       }
+      if (invoice.date case final day?) {
+        _date = DateTime(day.year, day.month, day.day, now.hour, now.minute);
+      }
+      if (invoice.merchant case final merchant?) {
+        _merchantCtrl.text = merchant;
+        _category = categoryFor(StatementRow(_date, merchant, -1),
+                ref.read(transactionsListProvider), ref.read(categoriesProvider)) ??
+            _category;
+      }
     });
   }
+
+  Future<void> _takePhoto(ImageSource source) async {
+    try {
+      // De este tamaño se lee bien hasta un recibo largo, y no llena la memoria del teléfono.
+      final photo = await ImagePicker()
+          .pickImage(source: source, maxWidth: 3000, maxHeight: 3000);
+      if (photo != null && mounted) await _readPhoto(photo);
+    } on PlatformException {
+      if (!mounted) return;
+      setState(() => _message = source == ImageSource.camera
+          ? 'No se pudo abrir la cámara. Revisa que tenga permiso, o elige una foto.'
+          : 'No se pudieron abrir tus fotos.');
+    }
+  }
+
+  Future<void> _readPhoto(XFile photo) async {
+    setState(() {
+      _isReading = true;
+      _message = null;
+    });
+    var lines = const <ReadLine>[];
+    try {
+      lines = await readText(photo.path);
+    } on PlatformException {
+      // Se dice abajo: no se encontró nada.
+    } finally {
+      // Es una copia. La foto original sigue en la galería.
+      File(photo.path).delete().ignore();
+    }
+    if (!mounted) return;
+    setState(() => _isReading = false);
+    _fill(readReceipt(lines, DateTime.now()),
+        'No encontramos el total en la foto. Escríbelo tú, o prueba con otra más de cerca y con buena luz.');
+  }
+
+  Future<void> _openXml() async {
+    final file = await openFile(acceptedTypeGroups: const [
+      XTypeGroup(
+        label: 'Factura XML',
+        extensions: ['xml'],
+        // Algunos teléfonos no reconocen el tipo de un archivo descargado.
+        mimeTypes: ['text/xml', 'application/xml', 'text/plain', 'application/octet-stream'],
+        uniformTypeIdentifiers: ['public.xml', 'public.plain-text'],
+      )
+    ]);
+    if (file == null) return;
+    final xml = utf8.decode(await file.readAsBytes(), allowMalformed: true);
+    if (mounted) _readXml(xml);
+  }
+
+  void _readXml(String xml) => _fill(
+      SriInvoice.parse(xml), 'Ese no es el XML de una factura electrónica del SRI.');
 
   @override
   Widget build(BuildContext context) {
@@ -46,139 +149,169 @@ class _RealInvoiceScannerModalState
     final accounts = ref.watch(moneyAccountsProvider);
     final categories =
         ref.watch(categoriesProvider).where((c) => c.type == 2).toList();
-
     final total = parseAmount(_totalCtrl.text) ?? 0.0;
+    final small =
+        TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant);
 
-    if (_selectedAccount == null ||
-        !accounts.any((a) => a.name == _selectedAccount)) {
-      _selectedAccount = accounts.isNotEmpty ? accounts.first.name : null;
+    if (!accounts.any((a) => a.name == _account)) {
+      _account = accounts.firstOrNull?.name;
     }
-    if (_selectedCategory == null ||
-        !categories.any((c) => c.name == _selectedCategory)) {
-      _selectedCategory = categories.isNotEmpty ? categories.first.name : null;
+    if (!categories.any((c) => c.name == _category)) {
+      _category = categories.firstOrNull?.name;
     }
+    final repeated = ref
+        .watch(transactionsListProvider)
+        .where((t) =>
+            t.type == 2 &&
+            (t.amount - total).abs() < 0.005 &&
+            DateUtils.isSameDay(t.date, _date))
+        .firstOrNull;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        const Text('Anotar una factura',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Icon(Icons.receipt_long, color: context.scheme.primary),
-            SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Lector Real de Facturas (XML SRI / Manual)',
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  Text(
-                      'Pega el XML de tu factura electrónica o ingresa el comercio y total',
-                      style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
-                ],
+            if (canReadText) ...[
+              FilledButton.icon(
+                onPressed:
+                    _isReading ? null : () => _takePhoto(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                label: const Text('Tomar foto'),
               ),
+              FilledButton.tonalIcon(
+                onPressed:
+                    _isReading ? null : () => _takePhoto(ImageSource.gallery),
+                icon: const Icon(Icons.photo_library_outlined, size: 18),
+                label: const Text('Elegir foto'),
+              ),
+            ],
+            FilledButton.tonalIcon(
+              onPressed: _isReading ? null : _openXml,
+              icon: const Icon(Icons.file_open_outlined, size: 18),
+              label: const Text('Abrir XML'),
             ),
           ],
         ),
-        const Divider(height: 22),
-        TextField(
-          controller: _xmlPasteCtrl,
-          maxLines: 2,
-          onChanged: _parseSriXml,
-          decoration: const InputDecoration(
-            labelText: 'Opcional: Pega aquí el contenido XML de la factura SRI',
-            hintText: '<factura>...<razonSocial>Comercio</razonSocial><importeTotal>45.00</importeTotal>...',
-            prefixIcon: Icon(Icons.code),
+        const SizedBox(height: 8),
+        if (canReadText)
+          Text(
+              'La foto se lee en este dispositivo. No se guarda ni se envía a nadie.${defaultTargetPlatform == TargetPlatform.android ? ' Google, que hizo el lector, recibe datos técnicos de su uso, nunca la foto ni lo que dice.' : ''}',
+              style: small)
+        else
+          Text('Las fotos se leen en la app para teléfonos.', style: small),
+        if (_isReading || _message != null)
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Card(
+              margin: const EdgeInsets.only(top: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(_isReading ? 'Leyendo la foto...' : _message!),
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         TextField(
           controller: _merchantCtrl,
-          onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
-            labelText: 'Comercio / Emisor de la Factura',
-            prefixIcon: Icon(Icons.storefront),
-          ),
+              labelText: 'Comercio', prefixIcon: Icon(Icons.storefront)),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _totalCtrl,
           onChanged: (_) => setState(() {}),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Valor Total Factura (USD)',
-            prefixIcon: Icon(Icons.attach_money),
+          decoration: InputDecoration(
+            labelText: 'Total (USD)',
+            helperText: _iva == null
+                ? null
+                : 'Incluye \$${_iva!.toStringAsFixed(2)} de IVA.',
+            prefixIcon: const Icon(Icons.attach_money),
           ),
         ),
         const SizedBox(height: 12),
+        DateButton(date: _date, onChanged: (d) => setState(() => _date = d)),
+        if (repeated != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+                'Ya anotaste un gasto de ese monto ese día: ${repeated.description}.',
+                style: TextStyle(color: context.scheme.error)),
+          ),
+        const SizedBox(height: 12),
         if (accounts.isNotEmpty)
           DropdownButtonFormField<String>(
-            value: _selectedAccount,
+            initialValue: _account,
             isExpanded: true,
-            decoration:
-                const InputDecoration(labelText: 'Cuenta o Billetera de Pago'),
-            items: accounts
-                .map((a) => DropdownMenuItem(
-                      value: a.name,
-                      child: Text('${a.name} (${a.type})',
-                          overflow: TextOverflow.ellipsis),
-                    ))
-                .toList(),
-            onChanged: (v) => setState(() => _selectedAccount = v),
+            decoration: const InputDecoration(labelText: 'Pagada con'),
+            items: [
+              for (final a in accounts)
+                DropdownMenuItem(
+                    value: a.name,
+                    child: Text('${a.name} (${a.type})',
+                        overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) => setState(() => _account = v),
           ),
         const SizedBox(height: 12),
         if (categories.isNotEmpty)
           DropdownButtonFormField<String>(
-            value: _selectedCategory,
+            // La lectura puede cambiarla, y este campo solo mira su valor al crearse.
+            key: ValueKey(_category),
+            initialValue: _category,
             isExpanded: true,
-            decoration: const InputDecoration(
-                labelText: 'Rubro de Gasto / Deducible'),
-            items: categories
-                .map((c) => DropdownMenuItem(
-                      value: c.name,
-                      child: Text(c.name, overflow: TextOverflow.ellipsis),
-                    ))
-                .toList(),
-            onChanged: (v) => setState(() => _selectedCategory = v),
+            decoration: const InputDecoration(labelText: 'Categoría'),
+            items: [
+              for (final c in categories)
+                DropdownMenuItem(
+                    value: c.name,
+                    child: Text(c.name, overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) => setState(() => _category = v),
           ),
-        const SizedBox(height: 14),
-        if (_iva != null)
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: context.scheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            'IVA según el XML: \$${_iva!.toStringAsFixed(2)} USD',
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-          ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _xmlCtrl,
+          onChanged: _readXml,
+          decoration: const InputDecoration(
+              labelText: 'También puedes pegar el XML aquí',
+              prefixIcon: Icon(Icons.code)),
         ),
         const SizedBox(height: 20),
         FormButtons(
           save: SaveButton(
             label: 'Guardar factura',
             onPressed: () async {
-              if (total <= 0 ||
-                  _selectedAccount == null ||
-                  _selectedCategory == null ||
-                  user == null) return;
-              final merchant = _merchantCtrl.text.trim().isEmpty
-                  ? 'Factura Electrónica'
-                  : _merchantCtrl.text.trim();
+              final total = parseAmount(_totalCtrl.text) ?? 0;
+              if (total <= 0) {
+                setState(() => _message = 'Escribe el total de la factura.');
+                return;
+              }
+              final account = _account, category = _category;
+              if (account == null || category == null || user == null) return;
+              final merchant = _merchantCtrl.text.trim();
+              final name = merchant.isEmpty ? 'Factura' : merchant;
               final saved = await runAction(
                 context,
                 () => ref.read(householdActionsProvider).addMovement(TxItem(
                       id: newLocalId(),
                       description: _iva == null
-                          ? merchant
-                          : '$merchant (IVA: \$${_iva!.toStringAsFixed(2)})',
+                          ? name
+                          : '$name (IVA: \$${_iva!.toStringAsFixed(2)})',
                       amount: total,
                       type: 2,
-                      categoryName: _selectedCategory!,
-                      accountName: _selectedAccount!,
+                      categoryName: category,
+                      accountName: account,
                       memberName: user.fullName,
+                      date: _date,
                     )),
               );
               if (saved && context.mounted) Navigator.pop(context);

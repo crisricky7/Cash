@@ -166,3 +166,5 @@ jobs:
           flutter build ios --simulator --debug
           device=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r in json.load(sys.stdin)['devices'].values() for d in r if d['name'].startswith('iPhone')))")
           xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -destination "id=$device" -only-testing:RunnerTests/LockTests
+          xcrun simctl bootstatus "$device" -b
+          flutter test integration_test/receipt_test.dart -d "$device"

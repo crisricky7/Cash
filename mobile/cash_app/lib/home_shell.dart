@@ -47,10 +47,16 @@ class _HouseholdSyncState extends ConsumerState<HouseholdSync>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _readLostPhoto();
     if (!AppConfig.isShared) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _start();
     });
+  }
+
+  Future<void> _readLostPhoto() async {
+    final photo = await photoTakenWhileClosed();
+    if (photo != null && mounted) await openInvoice(context, photo: photo);
   }
 
   @override
@@ -79,13 +85,6 @@ class _HouseholdSyncState extends ConsumerState<HouseholdSync>
 
 class CompleteHomeShell extends ConsumerWidget {
   const CompleteHomeShell({super.key});
-
-  void _openInvoiceScanner(BuildContext context) {
-    showAdaptiveSheetOrDialog(
-      context: context,
-      child: const RealInvoiceScannerModal(),
-    );
-  }
 
   void _openManualForm(BuildContext context, {int initialType = 2}) {
     showAdaptiveSheetOrDialog(
@@ -153,9 +152,9 @@ class CompleteHomeShell extends ConsumerWidget {
                       : ref.read(householdActionsProvider).refresh,
                 ),
               IconButton(
-                tooltip: 'Lector de Facturas XML (SRI)',
+                tooltip: 'Anotar una factura',
                 icon: const Icon(Icons.document_scanner_outlined),
-                onPressed: () => _openInvoiceScanner(context),
+                onPressed: () => openInvoice(context),
               ),
               IconButton(
                 tooltip: isDark ? 'Modo Claro' : 'Modo Oscuro',
@@ -193,7 +192,7 @@ class CompleteHomeShell extends ConsumerWidget {
                     const NavigationRailDestination(
                       icon: Icon(Icons.wb_sunny_outlined),
                       selectedIcon: Icon(Icons.wb_sunny),
-                      label: Text('Hoy & Facturas XML'),
+                      label: Text('Hoy'),
                     ),
                     const NavigationRailDestination(
                       icon: Icon(Icons.account_balance_wallet_outlined),

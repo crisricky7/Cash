@@ -72,7 +72,7 @@ void main() {
     await screens.show(const CompleteHomeShell(), container: container);
 
     for (final (tab, part, text, forms) in [
-      (0, 0, 'Últimos movimientos', ['Factura XML', 'Registrar', 'Compra de la semana en el supermercado']),
+      (0, 0, 'Últimos movimientos', ['Factura', 'Registrar', 'Compra de la semana en el supermercado']),
       (1, 0, '4. Tipos de Gastos', [
         '+ Cuenta', '+ Billetera Digital', 'Traer movimientos del banco', '+ Nuevo Pago Fijo', '+ Ingreso Fijo',
         '+ Préstamo o Deuda', 'Me pagó', '+ Rubro de Gasto', '+ Rubro de Ingreso',

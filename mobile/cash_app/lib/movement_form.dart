@@ -1,9 +1,7 @@
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import 'api_client.dart';
 import 'common_widgets.dart';
@@ -34,19 +32,6 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
   late String? _destinationAccount = _existing?.destinationAccountName;
   late String? _selectedMember = _existing?.memberName;
   late DateTime _date = _existing?.date ?? DateTime.now();
-
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _date,
-      firstDate: DateTime(2000),
-      lastDate: _date.isAfter(now) ? _date : now,
-    );
-    if (picked == null) return;
-    setState(() => _date = DateTime(
-        picked.year, picked.month, picked.day, _date.hour, _date.minute));
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -142,15 +127,7 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
           decoration: const InputDecoration(labelText: 'Descripción'),
         ),
         const SizedBox(height: 12),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14)),
-          onPressed: _pickDate,
-          icon: const Icon(Icons.event, size: 18),
-          label: Text(DateUtils.isSameDay(_date, DateTime.now())
-              ? 'Fecha: hoy'
-              : 'Fecha: ${DateFormat('dd/MM/yyyy').format(_date)}'),
-        ),
+        DateButton(date: _date, onChanged: (d) => setState(() => _date = d)),
         const SizedBox(height: 12),
         if (accountNames.isNotEmpty)
           DropdownButtonFormField<String>(

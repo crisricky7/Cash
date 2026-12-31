@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import 'providers.dart';
 import 'theme.dart';
@@ -209,4 +210,35 @@ class FormButtons extends StatelessWidget {
       ],
     );
   }
+}
+
+/// El día de un movimiento, que no puede ser futuro. Conserva la hora.
+class DateButton extends StatelessWidget {
+  final DateTime date;
+  final ValueChanged<DateTime> onChanged;
+  const DateButton({super.key, required this.date, required this.onChanged});
+
+  Future<void> _pick(BuildContext context) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: DateTime(2000),
+      lastDate: date.isAfter(now) ? date : now,
+    );
+    if (picked == null) return;
+    onChanged(DateTime(
+        picked.year, picked.month, picked.day, date.hour, date.minute));
+  }
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14)),
+        onPressed: () => _pick(context),
+        icon: const Icon(Icons.event, size: 18),
+        label: Text(DateUtils.isSameDay(date, DateTime.now())
+            ? 'Fecha: hoy'
+            : 'Fecha: ${DateFormat('dd/MM/yyyy').format(date)}'),
+      );
 }

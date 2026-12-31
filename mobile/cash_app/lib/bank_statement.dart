@@ -327,9 +327,11 @@ Set<int> alreadyRecorded(
 String? categoryFor(
     StatementRow row, List<TxItem> existing, List<CategoryModel> categories) {
   final type = row.amount > 0 ? 1 : 2;
-  // Los números cambian en cada compra: "POS 0012 MI COMISARIATO".
-  String key(String text) =>
-      normalizeText(text).replaceAll(RegExp(r'[^a-zñ]+'), ' ').trim();
+  // Los números cambian en cada compra: "POS 0012 MI COMISARIATO". El IVA lo añade una factura.
+  String key(String text) => normalizeText(text)
+      .replaceAll(RegExp(r'\(iva:[^)]*\)'), '')
+      .replaceAll(RegExp(r'[^a-zñ]+'), ' ')
+      .trim();
   final names =
       categories.where((c) => c.type == type).map((c) => c.name).toSet();
   final text = key(row.description);

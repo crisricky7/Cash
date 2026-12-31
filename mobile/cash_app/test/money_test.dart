@@ -190,7 +190,7 @@ void main() {
   });
 
   group('SriInvoice', () {
-    const xml = '<factura><razonSocial>Pan &amp; Sal</razonSocial>'
+    const xml = '<factura><razonSocial>Pan &amp; Sal</razonSocial><fechaEmision>05/11/2026</fechaEmision>'
         '<totalConImpuestos><totalImpuesto><codigo>2</codigo><codigoPorcentaje>0</codigoPorcentaje><valor>0.00</valor></totalImpuesto>'
         '<totalImpuesto>\n<codigo>2</codigo><codigoPorcentaje>4</codigoPorcentaje><valor>1.50</valor></totalImpuesto>'
         '<totalImpuesto><codigo>3</codigo><valor>9.00</valor></totalImpuesto></totalConImpuestos>'
@@ -198,13 +198,13 @@ void main() {
 
     test('reads the VAT from the invoice instead of assuming a rate', () {
       final invoice = SriInvoice.parse(xml);
-      expect((invoice.merchant, invoice.total, invoice.iva),
-          ('Pan & Sal', 21.5, 1.5));
+      expect((invoice.merchant, invoice.total, invoice.iva, invoice.date),
+          ('Pan & Sal', 21.5, 1.5, DateTime(2026, 11, 5)));
     });
 
     test('text that is not an invoice gives nothing', () {
       final invoice = SriInvoice.parse('hola');
-      expect((invoice.merchant, invoice.total, invoice.iva), (null, null, null));
+      expect((invoice.merchant, invoice.total, invoice.iva, invoice.date), (null, null, null, null));
     });
   });
 }

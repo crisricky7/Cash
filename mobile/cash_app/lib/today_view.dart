@@ -7,7 +7,6 @@ import 'package:intl/intl.dart';
 
 import 'account_dialogs.dart';
 import 'api_client.dart';
-import 'common_widgets.dart';
 import 'household_actions.dart';
 import 'household_cards.dart';
 import 'invoice_view.dart';
@@ -289,12 +288,9 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                                 setState(() => _selectedAuthor = v),
                           ),
                         TextButton.icon(
-                          onPressed: () => showAdaptiveSheetOrDialog(
-                            context: context,
-                            child: const RealInvoiceScannerModal(),
-                          ),
+                          onPressed: () => openInvoice(context),
                           icon: const Icon(Icons.receipt_long, size: 16),
-                          label: const Text('Factura XML',
+                          label: const Text('Factura',
                               style: TextStyle(fontSize: 12)),
                         ),
                       ],

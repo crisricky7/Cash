@@ -21,6 +21,9 @@ dependencies:
   flutter_local_notifications: ^23.2.0
   timezone: ^0.11.2
   url_launcher: ^6.3.3
+  image_picker: ^1.2.4
+  text_reader:
+    path: packages/text_reader
 
 dev_dependencies:
   integration_test:
