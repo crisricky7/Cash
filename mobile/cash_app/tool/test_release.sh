@@ -15,8 +15,14 @@ adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 > /dev/null
 
 results() { adb logcat -d -s flutter | tr -d '\r'; }
 sleep 3
+typed=
 for _ in $(seq 120); do
   sleep 1
+  if [ -z "$typed" ] && results | grep -F 'Type Mateo and Enter now' > /dev/null; then
+    adb shell input text Mateo
+    adb shell input keyevent KEYCODE_ENTER
+    typed=1
+  fi
   if results | grep -E 'All tests passed!|Some tests failed' > /dev/null || ! adb shell pidof "$package" > /dev/null; then break; fi
 done
 results

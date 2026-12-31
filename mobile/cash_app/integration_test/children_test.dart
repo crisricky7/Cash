@@ -11,7 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _email = 'children@example.com';
 
-/// Without a server, as in the published app.
+/// Without a server, as in the published app. tool/test_release.sh types the first name with the keyboard of the phone,
+/// because a release build ignores the text that a test sends.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -21,15 +22,30 @@ void main() {
       authSessionProvider.overrideWith((ref) => RegisteredUser(id: '1', fullName: 'Alex', email: _email, role: 'Titular', passwordHash: '')),
     ], child: const MaterialApp(home: Scaffold(body: SafeArea(child: ChoresView())))));
     await tester.pumpAndSettle();
-    for (final name in ['Mateo', '👧🏽 Sofía']) {
+
+    Future<void> openForm() async {
       await tester.tap(find.text('Agregar hijo/a'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), name);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Guardar'));
-      await tester.pumpAndSettle();
-      expect(find.text(name), findsOneWidget);
     }
+
+    Future<void> formCloses() async {
+      for (var i = 0; i < 100 && find.byType(AlertDialog).evaluate().isNotEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.byType(AlertDialog), findsNothing);
+    }
+
+    await openForm();
+    debugPrint('Type Mateo and Enter now');
+    await formCloses();
+    expect(find.text('Mateo'), findsOneWidget);
+
+    await openForm();
+    tester.widget<TextField>(find.byType(TextField)).controller!.text = '👧🏽 Sofía';
+    await tester.tap(find.text('Guardar'));
+    await formCloses();
+    expect(find.text('👧🏽 Sofía'), findsOneWidget);
+
     await globalPrefs.reload();
     expect(LocalChores(_email).profiles().map((c) => c.name), ['Mateo', '👧🏽 Sofía']);
     await tester.pumpWidget(const SizedBox());
