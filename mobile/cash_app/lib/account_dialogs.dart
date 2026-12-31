@@ -311,9 +311,7 @@ class DeviceDataCard extends ConsumerWidget {
         ref.watch(savingsGoalsProvider).isEmpty &&
         ref.watch(accountsProvider).every((a) => a.balance == 0);
     if (!isEmpty) return const SizedBox.shrink();
-    final users = CashStorageEngine.getRegisteredUsers()
-        .where((u) => CashStorageEngine.hasData(u.email))
-        .toList();
+    final users = CashStorageEngine.usersWithData();
     if (users.isEmpty) return const SizedBox.shrink();
 
     return Card(
