@@ -2,8 +2,30 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'providers.dart';
 import 'theme.dart';
+
+/// Explica la espera cuando el servidor tarda. No ocupa espacio el resto del tiempo.
+class SlowServerNote extends ConsumerWidget {
+  const SlowServerNote({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(slowServerProvider)) return const SizedBox.shrink();
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: const Padding(
+        padding: EdgeInsets.all(12),
+        child: Text(
+          'Esperando al servidor. Si nadie lo usaba, tarda cerca de un minuto en despertar.',
+          textAlign: TextAlign.center,
+        ),
+      ),
+    );
+  }
+}
 
 // ============================================================================
 // UTILIDAD RESPONSIVA GLOBAL: MODAL ADAPTATIVO A PRUEBA DE TECLADO MÓVIL

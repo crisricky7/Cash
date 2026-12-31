@@ -77,6 +77,7 @@ The app has two modes, chosen when it is built. Without `CASH_API_URL`, the data
 
 - **Screens** only read Riverpod providers and call `HouseholdActions`. They only look at the mode to choose a text or to hide an option that needs the API.
 - **`LocalHouseholdActions`** changes the providers and saves them with `CashStorageEngine`, in `shared_preferences`.
-- **`SharedHouseholdActions`** calls the API and then loads the household again. Another person's changes arrive every minute, and when the app comes back to the front.
+- **`SharedHouseholdActions`** calls the API and then loads the household again. Another person's changes arrive every minute, and when the app comes back to the front. It first asks `GET /api/version`, and only loads everything if the answer is new. The API counts every request that can change something, in memory, so it must run as a single process.
+- **`ApiClient`** waits for a free server that was asleep. Until it starts, its host answers errors for it, which a browser hides from the app. The app asks `GET /health/live` every second and then repeats the request. A change is only repeated when the server started after the request failed, so it is never made twice.
 - **Without a connection**, the shared mode shows the last known data. New movements wait in a queue and are sent once.
 - **Rules about money**, such as due dates, budgets and who owes whom, are functions without state in `money.dart` and `planning.dart`.

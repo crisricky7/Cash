@@ -13,6 +13,8 @@ public static class ApiDocs
     private static readonly Dictionary<string, string> Summaries = new()
     {
         ["GET /health"] = "Tell whether the API and its database respond",
+        ["GET /health/live"] = "Tell whether the API responds, without using the database",
+        ["GET /api/version"] = "Tell whether something may have changed since the last answer",
 
         ["POST /api/auth/register"] = "Create an account with its household, or join one with an invitation",
         ["POST /api/auth/login"] = "Log in and get a token",

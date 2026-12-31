@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -29,10 +30,14 @@ builder.Services.AddApplication(builder.Configuration["Household:TimeZone"] ?? "
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+builder.Services.AddSingleton<DataVersion>();
 builder.Services.AddProblemDetails();
 builder.Services.AddApiDocs();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
-builder.Services.AddCors(opt => opt.AddPolicy("AllowAll", p => p.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
+// The browser asks for permission before each kind of request, and remembers the answer.
+builder.Services.AddCors(opt => opt.AddPolicy("AllowAll", p => p.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader().SetPreflightMaxAge(TimeSpan.FromDays(1))));
+// Safe over HTTPS: the token travels in a header that another site cannot make the browser send.
+builder.Services.AddResponseCompression(opt => opt.EnableForHttps = true);
 
 var jwtSecret = builder.Configuration["Jwt:Secret"];
 if (string.IsNullOrWhiteSpace(jwtSecret))
@@ -53,6 +58,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         {
             OnTokenValidated = async context =>
             {
+                // Open apps ask for it every minute. Without this query, the database can sleep meanwhile.
+                if (context.Request.Path == DataVersion.Path) return;
                 var db = context.HttpContext.RequestServices.GetRequiredService<CashDbContext>();
                 if (Guid.TryParse(context.Principal?.FindFirstValue(ICurrentUser.ChildIdClaim), out var childId))
                 {
@@ -75,20 +82,25 @@ builder.Services.AddAuthorizationBuilder()
 
 const string AuthLimit = "auth";
 var authAttemptsPerMinute = builder.Configuration.GetValue("RateLimit:AuthPerMinute", 10);
+// Behind several proxies the connection's address is one of theirs. This header must be one that a proxy always overwrites.
+var clientIpHeader = builder.Configuration["RateLimit:ClientIpHeader"];
 builder.Services.AddRateLimiter(opt =>
 {
     opt.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     opt.AddPolicy(AuthLimit, context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        (string.IsNullOrEmpty(clientIpHeader) ? null : context.Request.Headers[clientIpHeader].FirstOrDefault())
+            ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = authAttemptsPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 
 var app = builder.Build();
 app.UseExceptionHandler();
+app.UseResponseCompression();
 app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.Use(app.Services.GetRequiredService<DataVersion>().CountAsync);
 
 using (var scope = app.Services.CreateScope())
 {
@@ -102,6 +114,11 @@ var api = app.MapGroup("/api");
 
 app.MapGet("/health", async (CashDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503));
+// For a host that asks every few seconds: a database that sleeps when idle would never sleep.
+// The app compares the uptime with the moment a request failed, to know if it can repeat it.
+var readyAt = 0L;
+app.Lifetime.ApplicationStarted.Register(() => readyAt = Stopwatch.GetTimestamp());
+app.MapGet("/health/live", () => Results.Ok(new { status = "ok", uptimeMs = (long)Stopwatch.GetElapsedTime(readyAt).TotalMilliseconds }));
 
 api.MapPost("/auth/login", async (LoginCommand cmd, ISender sender) => TypedResults.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
@@ -112,6 +129,8 @@ api.MapPost("/auth/child", async (LinkDeviceCommand cmd, ISender sender) => Type
 api.MapPost("/auth/reset-password", async (ResetPasswordCommand cmd, ISender sender) => TypedResults.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 
 var protectedApi = api.MapGroup("").RequireAuthorization();
+
+app.MapGet(DataVersion.Path, (DataVersion data) => Results.Ok(new { version = data.Current })).RequireAuthorization();
 
 protectedApi.MapPost("/account/recovery-code", async (NewRecoveryCodeCommand cmd, ISender sender) =>
     Results.Ok(new { recoveryCode = await sender.Send(cmd) })).RequireRateLimiting(AuthLimit);

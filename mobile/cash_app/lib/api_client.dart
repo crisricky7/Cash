@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import 'host_answers.dart' if (dart.library.js_interop) 'host_answers_web.dart';
 import 'models.dart';
 import 'storage.dart';
 
@@ -49,17 +51,26 @@ class ApiSession {
   static Future<void> clear() => globalPrefs.remove(_key);
 }
 
+/// Un servidor gratuito se apaga cuando nadie lo usa y tarda cerca de un minuto en despertar.
+/// Mientras tanto su alojamiento retiene las solicitudes o responde un error por él.
 class ApiClient {
+  static const _wakeLimit = Duration(seconds: 90);
+  static const _slowAfter = Duration(seconds: 4);
+
   final Dio _dio;
   final String? Function() _token;
 
-  ApiClient({required String baseUrl, String? Function()? token})
+  /// Avisa cuando hay solicitudes que esperan más de lo normal, y cuando dejan de esperar.
+  final void Function(bool isSlow)? onSlow;
+  int _slowRequests = 0;
+  Future<Duration?>? _waking;
+
+  ApiClient({required String baseUrl, String? Function()? token, this.onSlow})
       : _token = token ?? (() => ApiSession.load()?.token),
         _dio = Dio(BaseOptions(
           baseUrl: baseUrl,
-          // Un servidor gratuito puede tardar cerca de un minuto en despertar.
-          connectTimeout: const Duration(seconds: 90),
-          receiveTimeout: const Duration(seconds: 90),
+          connectTimeout: _wakeLimit,
+          receiveTimeout: _wakeLimit,
         ));
 
   Future<dynamic> get(String path) => _send('GET', path);
@@ -71,26 +82,75 @@ class ApiClient {
 
   Future<dynamic> _send(String method, String path,
       [Map<String, dynamic>? body]) async {
+    var isSlow = false;
+    final timer = Timer(_slowAfter, () {
+      isSlow = true;
+      if (++_slowRequests == 1) onSlow?.call(true);
+    });
     final token = _token();
+    Future<dynamic> request() async => (await _dio.request<dynamic>(
+          path,
+          data: body,
+          options: Options(
+            method: method,
+            headers: {if (token != null) 'Authorization': 'Bearer $token'},
+          ),
+        ))
+            .data;
     try {
-      final response = await _dio.request<dynamic>(
-        path,
-        data: body,
-        options: Options(
-          method: method,
-          headers: {if (token != null) 'Authorization': 'Bearer $token'},
-        ),
-      );
-      return response.data;
+      try {
+        return await request();
+      } on DioException catch (e) {
+        final sinceFailure = Stopwatch()..start();
+        if (!await _isAsleep(e)) rethrow;
+        final uptime = await (_waking ??=
+            _wake().whenComplete(() => _waking = null));
+        // Si el servidor ya funcionaba cuando falló, pudo recibir el cambio. Repetirlo lo haría dos veces.
+        if (uptime == null ||
+            (method != 'GET' && uptime > sinceFailure.elapsed)) {
+          rethrow;
+        }
+        return await request();
+      }
     } on DioException catch (e) {
       throw _describe(e, method, signedIn: token != null);
+    } finally {
+      timer.cancel();
+      if (isSlow && --_slowRequests == 0) onSlow?.call(false);
     }
   }
+
+  /// Insiste hasta que el servidor responda. Devuelve cuánto lleva funcionando, o null si no despertó.
+  Future<Duration?> _wake() async {
+    final waited = Stopwatch()..start();
+    while (waited.elapsed < _wakeLimit) {
+      try {
+        final answer = await _dio.get<dynamic>('/health/live');
+        return Duration(milliseconds: answer.data['uptimeMs']);
+      } on DioException catch (e) {
+        if (!await _isAsleep(e)) return null;
+        // Render solo lo despierta si le llegan varias solicitudes seguidas.
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
+    return null;
+  }
+
+  Future<bool> _isAsleep(DioException e) async =>
+      _isFromHost(e.response) ||
+      (e.type == DioExceptionType.connectionError &&
+          await hostAnswers('${_dio.options.baseUrl}/health/live'));
+
+  /// La API nunca responde estos errores: son del alojamiento, que contesta por ella.
+  static bool _isFromHost(Response<dynamic>? response) =>
+      (response?.statusCode ?? 0) > 500 ||
+      (response?.headers.value('x-render-routing') ?? '')
+          .startsWith('hibernate');
 
   static CashActionException _describe(DioException e, String method,
       {required bool signedIn}) {
     final status = e.response?.statusCode;
-    if (status == null) {
+    if (status == null || _isFromHost(e.response)) {
       return CashActionException(
           method == 'GET'
               ? 'No hay conexión con el servidor.'

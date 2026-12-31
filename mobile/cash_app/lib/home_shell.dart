@@ -224,6 +224,7 @@ class CompleteHomeShell extends ConsumerWidget {
                     child: Column(
                       children: [
                         if (sync.loading) const LinearProgressIndicator(),
+                        const SlowServerNote(),
                         if (sync.error != null)
                           MaterialBanner(
                             content: Text(sync.pending == 0
