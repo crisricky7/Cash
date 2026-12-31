@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:cash_app/bank_statement.dart';
 import 'package:cash_app/models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,29 @@ Fecha;Concepto;Tipo;Monto;Saldo
       expect((statement.balance, statement.skipped), (1058.8, 0));
     });
   }
+
+  test('a book that counts its days from 1904', () {
+    final xls = file('apache_poi.xls');
+    final setting = [
+      for (var i = 0; i + 4 < xls.length; i++)
+        if (xls[i] == 0x22 && xls[i + 1] == 0 && xls[i + 2] == 2 && xls[i + 3] == 0) i
+    ].single;
+    xls[setting + 4] = 1;
+
+    final xlsx = Archive();
+    for (final part in ZipDecoder().decodeBytes(file('closedxml.xlsx'))) {
+      var content = part.readBytes()!;
+      if (part.name == 'xl/workbook.xml') {
+        content = utf8.encode(utf8.decode(content).replaceFirst('workbookPr ', 'workbookPr date1904="1" '));
+      }
+      xlsx.addFile(ArchiveFile.bytes(part.name, content));
+    }
+    // The same numbers are 1,462 days later: https://support.microsoft.com/en-us/excel/date-systems-in-excel
+    for (final book in [xls, ZipEncoder().encodeBytes(xlsx)]) {
+      final date = BankStatement.read(book).rows.first.date;
+      expect((date.year, date.month, date.day), (2030, 12, 25));
+    }
+  });
 
   test('a long .xls cuts its texts between records, and has formulas', () {
     final rows = BankStatement.read(file('apache_poi_long.xls')).rows.skip(3).toList();
@@ -226,8 +250,31 @@ Fecha;Concepto;Tipo;Monto;Saldo
     final paid = tx(1, 9, type: 3, text: 'PAGO 01', from: 'Ahorros', to: 'Visa');
     expect(other(30, 'Pago 02', [paid]), 'Ahorros');
     expect(other(30, 'Pago 02', [paid, tx(2, 9, type: 1, text: 'PAGO 03', from: 'Visa')]), null);
+    // The same words in another account are something else.
+    expect(other(30, 'Pago 02', [paid, tx(3, 9, type: 1, text: 'PAGO 04', from: 'Banco')]), 'Ahorros');
+    expect(other(30, 'Pago 02', [tx(4, 9, type: 3, text: 'PAGO 05', from: 'Ahorros', to: 'Mastercard')]), 'Banco');
     // The same words the other way round are something else.
     expect(other(-30, 'Pago 02', [paid]), null);
+  });
+
+  test('in the bank, the payment of a card goes to that card', () {
+    String? card(String text, List<String> cards) =>
+        otherAccountFor(StatementRow(DateTime(2026, 12, 24), text, -30), const [], 'Banco', cards: cards);
+    const two = ['Tarjeta Visa Demo', 'Tarjeta Diners'];
+    expect({
+      for (final text in [
+        'PAGO TARJETA DINERS', 'Pago TC Visa 0012', 'DÉBITO AUTOMÁTICO PAGO DE TARJETA', 'PAGO TARJETA MASTERCARD' //
+      ])
+        text: (card(text, two), card(text, two.sublist(0, 1)))
+    }, {
+      'PAGO TARJETA DINERS': ('Tarjeta Diners', null),
+      'Pago TC Visa 0012': ('Tarjeta Visa Demo', 'Tarjeta Visa Demo'),
+      'DÉBITO AUTOMÁTICO PAGO DE TARJETA': (null, 'Tarjeta Visa Demo'),
+      'PAGO TARJETA MASTERCARD': (null, null),
+    });
+    for (final text in ['PAGO CON TARJETA DE DÉBITO', 'COMPRA TARJETA VISA', 'PAGO DEMO']) {
+      expect(card(text, two.sublist(0, 1)), null, reason: text);
+    }
   });
 
   test('the category comes from the last similar movement', () {

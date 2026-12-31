@@ -37,7 +37,9 @@ class BankStatement {
 
   /// Lee el archivo del banco. Lanza [FormatException] con un texto para la persona.
   static BankStatement read(Uint8List bytes) {
-    if (readSpreadsheet(bytes) case final sheets?) return _find(sheets);
+    if (readSpreadsheet(bytes) case (final sheets, :final from1904)?) {
+      return _find(sheets, from1904 ? 1462 : 0);
+    }
     String text;
     if (bytes.length > 1 && bytes[0] == 0xff && bytes[1] == 0xfe) {
       // El "Texto Unicode" de Excel usa dos bytes por letra.
@@ -68,18 +70,20 @@ class BankStatement {
       });
 
   /// Reconoce las columnas por su título, en español o en inglés, porque cada banco usa su propio orden.
-  static BankStatement _find(Iterable<Sheet> tables) {
+  static BankStatement _find(Iterable<Sheet> tables, [int daysLate = 0]) {
     for (final table in tables) {
       for (final (i, row) in table.indexed) {
         final columns = _Columns.find(row);
-        if (columns != null) return _read(table.sublist(i + 1), columns);
+        if (columns != null) {
+          return _read(table.sublist(i + 1), columns, daysLate);
+        }
       }
     }
     throw FormatException(
         tr('No encontré los títulos de las columnas. Hace falta una fila con "Fecha" y con "Valor", "Monto" o "Débito" y "Crédito".'));
   }
 
-  static BankStatement _read(Sheet table, _Columns columns) {
+  static BankStatement _read(Sheet table, _Columns columns, int daysLate) {
     final monthFirst = _isMonthFirst(table, columns.date);
     final rows = <StatementRow>[];
     final balances = <double?>[];
@@ -92,7 +96,8 @@ class BankStatement {
     for (final row in table) {
       String cell(int? i) => cellOf(row, i);
       if (cell(columns.date).isEmpty) continue; // Totales y notas al pie
-      final date = _date(cell(columns.date), monthFirst: monthFirst);
+      final date = _date(cell(columns.date),
+          monthFirst: monthFirst, daysLate: daysLate);
       // "Tipo" también puede decir "Transferencia", que no indica si entró o salió dinero.
       final direction = _Columns.direction(cell(columns.type));
       final amount = columns.amountOf(cell, direction);
@@ -201,11 +206,14 @@ class BankStatement {
     return found;
   }
 
-  static DateTime? _date(String raw, {required bool monthFirst}) {
+  static DateTime? _date(String raw,
+      {required bool monthFirst, required int daysLate}) {
     final text = normalizeText(raw);
     // En Excel, el día 1 es el primero de 1900. Desde marzo de ese año cuenta uno de más.
     if (RegExp(r'^[3-7]\d{4}(\.\d+)?$').hasMatch(text)) {
-      return DateTime.utc(1899, 12, 30 + double.parse(text).floor(), 12).toLocal();
+      return DateTime.utc(
+              1899, 12, 30 + daysLate + double.parse(text).floor(), 12)
+          .toLocal();
     }
     int year, month, day;
     final numeric = _numericDate.firstMatch(text);
@@ -425,22 +433,34 @@ String? categoryFor(
 /// La otra cuenta, si [row] pasó dinero entre [account] y una cuenta del hogar. Null si es un gasto o un ingreso.
 ///
 /// Vale lo que la persona eligió la última vez para algo igual. Sin eso, lo que baja la deuda de una tarjeta es un
-/// pago desde [cardPayer], salvo que sea una devolución.
+/// pago desde [cardPayer], salvo que sea una devolución. Y en el banco, "PAGO TARJETA VISA" va a una de [cards].
 String? otherAccountFor(StatementRow row, List<TxItem> existing, String account,
-    {String? cardPayer}) {
+    {String? cardPayer, List<String> cards = const []}) {
   final isIncoming = row.amount > 0;
-  final before = _sameText(row, existing).firstOrNull;
-  if (before != null) {
-    final (mine, other) = isIncoming
-        ? (before.destinationAccountName, before.accountName)
-        : (before.accountName, before.destinationAccountName);
-    return before.type == 3 && mine == account ? other : null;
+  for (final t in _sameText(row, existing)) {
+    final (mine, other) = isIncoming && t.type == 3
+        ? (t.destinationAccountName, t.accountName)
+        : (t.accountName, t.destinationAccountName);
+    // En otra cuenta, el mismo texto puede ser otra cosa.
+    if (mine == account && (t.type == 3 || isIncoming == (t.type == 1))) {
+      return other;
+    }
   }
-  return isIncoming &&
-          !RegExp('devol|revers|reembols|refund|anula')
-              .hasMatch(normalizeText(row.description))
-      ? cardPayer
-      : null;
+  final text = normalizeText(row.description);
+  bool has(String pattern) => RegExp(pattern).hasMatch(text);
+  if (isIncoming) {
+    return has('devol|revers|reembols|refund|anula') ? null : cardPayer;
+  }
+  final hasBrand = has(r'\b(visa|mastercard|diners|amex|american|discover)\b');
+  if (!has(r'\b(pago|abono|payment)\b') ||
+      !hasBrand && !has(r'\b(tarjeta|tc|card)\b') ||
+      has('tarjeta (de )?debito|debit card')) {
+    return null;
+  }
+  final named = cards.where((c) => SmartInputParser.shareWord(
+      text.replaceAll(RegExp('tarjeta|card'), ''), c));
+  final options = named.isEmpty && !hasBrand ? cards : named;
+  return options.length == 1 ? options.single : null;
 }
 
 /// El pago fijo pendiente de este mes que cubre cada fila. Cada uno se usa una sola vez.

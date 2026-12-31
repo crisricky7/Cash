@@ -161,6 +161,38 @@ void main() {
     expect(find.text('Educación y Salud'), findsNWidgets(2));
   });
 
+  testWidgets('a row that becomes income is compared again with what is recorded and with the fixed income', (tester) async {
+    await CashStorageEngine.saveBills(user.email, [
+      RecurringBillModel(
+          id: 's', title: 'Sueldo', category: 'Sueldo / Ingreso Principal', amount: 50, dueDay: 30, isIncome: true)
+    ]);
+    await open(tester);
+    Future<void> asIncome(int row) async {
+      await tester.tap(find.byType(DropdownButton<String>).at(row));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('No es un gasto, es un ingreso').last);
+      await tester.pumpAndSettle();
+    }
+
+    const text = 'Fecha;Detalle;Valor\n24/12/2026;Cine;20\n23/12/2026;SUELDO;50';
+    await paste(tester, text);
+    expect(find.text('Es tu ingreso fijo: Sueldo'), findsNothing);
+    await asIncome(1);
+    expect(tester.widget<FilterChip>(find.byType(FilterChip)).selected, true);
+    await tester.tap(find.text('Guardar 2'));
+    await tester.pumpAndSettle();
+    expect(container.read(recurringBillsProvider).single.isPaidIn(DateTime(2026, 12)), true);
+
+    // Both are recorded now, and the file still calls the salary an expense.
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    await paste(tester, text);
+    expect(find.text('Guardar 1'), findsOneWidget);
+    await asIncome(0);
+    expect(find.textContaining('Parece ya anotado'), findsNWidgets(2));
+    expect(find.text('Guardar'), findsOneWidget);
+  });
+
   testWidgets('what the file does not say can be changed, all at once or one by one', (tester) async {
     await open(tester);
     await paste(tester, 'Fecha;Detalle;Valor\n24/12/2026;Cine;20\n23/12/2026;Sueldo;50');

@@ -136,22 +136,16 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
     setState(() {
       _error = null;
       _statement = statement;
-      _recorded = alreadyRecorded(rows, _existing, account);
       _categories = [for (final r in rows) categoryFor(r, known, categories)];
       _others = {
         for (final (i, row) in rows.indexed)
           if (_otherFor(row, known) case final other?) i: other
       };
-      _bills = billsFor(rows, _recorded, ref.read(recurringBillsProvider),
-          ref.read(clockProvider)());
-      _paysBill = {
-        for (final MapEntry(:key, :value) in _bills.entries)
-          if (value.isSure) key
-      };
-      _chosen = {
-        for (var i = 0; i < rows.length; i++)
-          if (!_recorded.contains(i)) i
-      };
+      _recorded = {};
+      _chosen = {for (var i = 0; i < rows.length; i++) i};
+      _bills = {};
+      _paysBill = {};
+      _match();
       // El saldo de un estado de cuenta viejo ya no es el de hoy.
       final last = rows.map((r) => r.date).reduce((a, b) => a.isAfter(b) ? a : b);
       final isCurrent = ref.read(clockProvider)().difference(last).inDays <= 3 &&
@@ -164,12 +158,32 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
     });
   }
 
+  /// Busca lo que ya está anotado y los pagos fijos. Lo que la persona marcó sigue igual, salvo donde esto cambió.
+  void _match() {
+    final rows = _statement!.rows;
+    final recorded = alreadyRecorded(rows, _existing, _account!);
+    final bills = billsFor(rows, recorded, ref.read(recurringBillsProvider),
+        ref.read(clockProvider)());
+    for (var i = 0; i < rows.length; i++) {
+      if (recorded.contains(i) != _recorded.contains(i)) {
+        recorded.contains(i) ? _chosen.remove(i) : _chosen.add(i);
+      }
+      if (bills[i]?.bill.id != _bills[i]?.bill.id) {
+        bills[i]?.isSure ?? false ? _paysBill.add(i) : _paysBill.remove(i);
+      }
+    }
+    _recorded = recorded;
+    _bills = bills;
+  }
+
   String? _otherFor(StatementRow row, List<TxItem> known) {
-    final payer = ref
-        .read(moneyAccountsProvider)
-        .where((a) => _isCard && !a.isCard)
-        .firstOrNull;
-    final name = otherAccountFor(row, known, _account!, cardPayer: payer?.name);
+    final others = [
+      for (final a in ref.read(moneyAccountsProvider))
+        if (a.isCard != _isCard) a.name
+    ];
+    final name = otherAccountFor(row, known, _account!,
+        cardPayer: _isCard ? others.firstOrNull : null,
+        cards: _isCard ? const [] : others);
     return _otherAccounts.any((a) => a.name == name) ? name : null;
   }
 
@@ -200,8 +214,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
         _categories[i] = categoryFor(row, known, ref.read(categoriesProvider));
         _others.remove(i);
         if (_otherFor(row, known) case final other?) _others[i] = other;
-        _bills.remove(i);
-        _paysBill.remove(i);
+        _match();
       });
 
   Future<void> _save() async {

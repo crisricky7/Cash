@@ -16,9 +16,12 @@ class _HasPassword implements Exception {
   const _HasPassword();
 }
 
-/// Las hojas de un archivo de Excel, o null si [bytes] es otra cosa. Lanza [FormatException] con un texto para la
-/// persona. Una fecha queda como la guarda Excel, en días desde 1900: quien lee sabe qué columna tiene fechas.
-List<Sheet>? readSpreadsheet(Uint8List bytes) {
+/// Las hojas de un archivo de Excel. Una fecha queda como la guarda Excel, en días desde 1900: quien lee sabe qué
+/// columna tiene fechas. Unos libros hechos en Mac los cuentan desde 1904.
+typedef Workbook = (List<Sheet>, {bool from1904});
+
+/// Null si [bytes] no es un archivo de Excel. Lanza [FormatException] con un texto para la persona.
+Workbook? readSpreadsheet(Uint8List bytes) {
   bool startsWith(List<int> start) =>
       bytes.length > start.length &&
       start.indexed.every((b) => bytes[b.$1] == b.$2);
@@ -29,9 +32,9 @@ List<Sheet>? readSpreadsheet(Uint8List bytes) {
           : null;
   if (read == null) return null;
   try {
-    final sheets = read(bytes);
-    if (sheets.isEmpty) throw const FormatException('Sin hojas');
-    return sheets;
+    final book = read(bytes);
+    if (book.$1.isEmpty) throw const FormatException('Sin hojas');
+    return book;
   } on _HasPassword {
     throw FormatException(
         tr('Ese archivo de Excel tiene contraseña. Ábrelo, copia las filas con sus títulos y pégalas aquí.'));
@@ -75,7 +78,7 @@ void _put(List<String> row, int column, String text) {
 }
 
 /// Un .xlsx es un .zip con un archivo XML por hoja, y otro con los textos.
-List<Sheet> _readXlsx(Uint8List bytes) {
+Workbook _readXlsx(Uint8List bytes) {
   final files = {
     for (final file in ZipDecoder().decodeBytes(bytes))
       if (file.isFile) file.name.toLowerCase(): file
@@ -100,7 +103,10 @@ List<Sheet> _readXlsx(Uint8List bytes) {
     for (final name in files.keys)
       if (RegExp(r'worksheets/[^/]+\.xml$').hasMatch(name)) name
   ]..sort((a, b) => a.length == b.length ? a.compareTo(b) : a.length - b.length);
-  return [
+  final from1904 = files.containsKey('xl/workbook.xml') &&
+      find(open('xl/workbook.xml'), 'workbookPr')
+          .any((e) => ['1', 'true'].contains(e.getAttribute('date1904')));
+  return ([
     for (final name in sheets)
       [
         for (final row in find(open(name), 'row'))
@@ -127,11 +133,11 @@ List<Sheet> _readXlsx(Uint8List bytes) {
             return cells;
           }()
       ]
-  ];
+  ], from1904: from1904);
 }
 
 /// Un .xls es una lista de registros, cada uno con su tipo y su tamaño: [MS-XLS] en learn.microsoft.com.
-List<Sheet> _readXls(Uint8List bytes) {
+Workbook _readXls(Uint8List bytes) {
   final book = _workbookOf(bytes);
   final data = ByteData.sublistView(book);
   int u16(int at) => data.getUint16(at, Endian.little);
@@ -139,6 +145,7 @@ List<Sheet> _readXls(Uint8List bytes) {
   final open = <Sheet?>[]; // Un gráfico va dentro de su hoja, y no tiene celdas
   final texts = <String>[];
   var formula = 0; // Dónde está la fórmula que espera su texto
+  var from1904 = false;
 
   void put(int cell, String text, [int? column]) {
     final sheet = open.lastOrNull;
@@ -175,6 +182,8 @@ List<Sheet> _readXls(Uint8List bytes) {
         if (open.last case final sheet?) sheets.add(sheet);
       case 0xa:
         open.removeLast();
+      case 0x22:
+        from1904 = u16(cell) == 1;
       case 0x2f:
         throw const _HasPassword();
       case 0xfc: // Los textos de todo el libro
@@ -203,7 +212,7 @@ List<Sheet> _readXls(Uint8List bytes) {
         put(formula, _TextReader(data, parts).text());
     }
   }
-  return sheets;
+  return (sheets, from1904: from1904);
 }
 
 /// Lee textos de [_parts], uno tras otro.
