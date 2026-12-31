@@ -4,6 +4,11 @@ on:
   push:
     branches: [ "main", "master" ]
   workflow_dispatch:
+    inputs:
+      draft:
+        description: 'Only to publish a draft release that was signed on another computer: its tag'
+      signatures:
+        description: 'Only with a draft: what tool/sign_release.sh sends'
 
 # Address of the deployed API. While the repository variable is empty, the app keeps its data on the device.
 env:
@@ -21,6 +26,7 @@ concurrency:
 
 jobs:
   build-android-and-web:
+    if: ${{ !inputs.draft }}
     runs-on: ubuntu-latest
     outputs:
       signed: ${{ steps.key.outputs.signed }}
@@ -105,7 +111,7 @@ jobs:
   release-android:
     runs-on: ubuntu-latest
     needs: build-android-and-web
-    if: github.event_name == 'workflow_dispatch' || needs.build-android-and-web.outputs.signed == 'true'
+    if: github.event_name == 'workflow_dispatch' && !inputs.draft || needs.build-android-and-web.outputs.signed == 'true'
     permissions:
       contents: write
     env:
@@ -118,7 +124,7 @@ jobs:
         with:
           sparse-checkout: |
             .github/release-notes.md
-            mobile/cash_app/pubspec.yaml
+            mobile/cash_app
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
@@ -130,8 +136,37 @@ jobs:
           state=--draft
           if [ "$IS_SIGNED $IS_MAIN" = "true true" ]; then state=--latest; fi
           # With another name, the download address never gives an APK that cannot be updated.
-          if [ "$IS_SIGNED" != true ]; then
+          if [ "$IS_SIGNED" = true ]; then
+            mobile/cash_app/tool/check_signature.sh apks/*.apk
+          else
             for apk in apks/*.apk; do mv "$apk" "${apk%.apk}-sin-firmar.apk"; done
           fi
           gh release create "v$version-$GITHUB_RUN_NUMBER" apks/*.apk "$state" --target "$GITHUB_SHA" \
             --title "Casmy $version ($GITHUB_RUN_NUMBER)" --notes-file .github/release-notes.md
+
+  # The key stays on the computer that signs. This adds the signature to the APKs of the draft and publishes them.
+  publish-signed:
+    runs-on: ubuntu-latest
+    if: inputs.draft
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DRAFT: ${{ inputs.draft }}
+      SIGNATURES: ${{ inputs.signatures }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the signed APKs
+        run: |
+          mkdir apks && cd apks
+          gh release download "$DRAFT" --pattern '*-sin-firmar.apk'
+          printf %s "$SIGNATURES" | base64 -d | tar xz
+          for name in casmy casmy-ninos; do
+            zstd -q -d --long=27 --patch-from="$name-sin-firmar.apk" "$name.patch" -o "$name.apk"
+          done
+          ../mobile/cash_app/tool/check_signature.sh casmy.apk casmy-ninos.apk
+          sha256sum casmy.apk casmy-ninos.apk
+          gh release upload "$DRAFT" casmy.apk casmy-ninos.apk
+          for name in casmy casmy-ninos; do gh release delete-asset "$DRAFT" "$name-sin-firmar.apk" --yes; done
+          gh release edit "$DRAFT" --draft=false --latest

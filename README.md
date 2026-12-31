@@ -264,7 +264,12 @@ Android only installs a new version over the old one when both have the same sig
 2. In GitHub, open **Settings > Secrets and variables > Actions > Secrets** and create `ANDROID_KEYSTORE_BASE64` with the text in `keystore-base64.txt`, and `ANDROID_KEYSTORE_PASSWORD` with the text in `password.txt`.
 3. Keep a copy of the folder somewhere safe and private. Nobody can recover the key from GitHub.
 
-With both secrets, each change in `main` publishes a release. Without them nothing is published: run the workflow by hand to get a draft with the APKs, sign them with `apksigner`, upload them as `casmy.apk` and `casmy-ninos.apk`, and publish the draft.
+With both secrets, each change in `main` publishes a release. Without them, the key never leaves your computer and publishing takes two steps:
+
+1. Run the workflow by hand. It leaves a draft release with the unsigned APKs.
+2. Sign and publish them with `mobile/cash_app/tool/sign_release.sh ~/casmy-key TAG`, where `TAG` is the one of the draft.
+
+Either way, nothing is published if the signature is not the one in `android_signing/certificate.sha256`. Change that file if you create your own key.
 
 ### Limits of the free plan
 
