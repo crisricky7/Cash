@@ -32,7 +32,10 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddProblemDetails();
 builder.Services.AddApiDocs();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
-builder.Services.AddCors(opt => opt.AddPolicy("AllowAll", p => p.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
+// The browser asks for permission before each kind of request, and remembers the answer.
+builder.Services.AddCors(opt => opt.AddPolicy("AllowAll", p => p.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader().SetPreflightMaxAge(TimeSpan.FromDays(1))));
+// Safe over HTTPS: the token travels in a header that another site cannot make the browser send.
+builder.Services.AddResponseCompression(opt => opt.EnableForHttps = true);
 
 var jwtSecret = builder.Configuration["Jwt:Secret"];
 if (string.IsNullOrWhiteSpace(jwtSecret))
@@ -75,16 +78,20 @@ builder.Services.AddAuthorizationBuilder()
 
 const string AuthLimit = "auth";
 var authAttemptsPerMinute = builder.Configuration.GetValue("RateLimit:AuthPerMinute", 10);
+// Behind several proxies the connection's address is one of theirs. This header must be one that a proxy always overwrites.
+var clientIpHeader = builder.Configuration["RateLimit:ClientIpHeader"];
 builder.Services.AddRateLimiter(opt =>
 {
     opt.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     opt.AddPolicy(AuthLimit, context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        (string.IsNullOrEmpty(clientIpHeader) ? null : context.Request.Headers[clientIpHeader].FirstOrDefault())
+            ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = authAttemptsPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 
 var app = builder.Build();
 app.UseExceptionHandler();
+app.UseResponseCompression();
 app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
@@ -102,6 +109,8 @@ var api = app.MapGroup("/api");
 
 app.MapGet("/health", async (CashDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503));
+// For a host that asks every few seconds: a database that sleeps when idle would never sleep.
+app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
 
 api.MapPost("/auth/login", async (LoginCommand cmd, ISender sender) => TypedResults.Ok(await sender.Send(cmd))).RequireRateLimiting(AuthLimit);
 

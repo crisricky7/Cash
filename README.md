@@ -84,7 +84,7 @@ In a shared household:
 | Child's device | `POST /api/auth/child`, `/api/child` | Link a device with a code that works once for 15 minutes. Its session only reaches the child's own chores and timer. |
 | Import | `POST /api/import` | Copy the data of one device into an empty household |
 | Reports | `GET /api/reports/months?count=12`, `GET /api/reports/export-csv` | Income, expenses and spending by category for each month, or export recent transactions |
-| Health | `GET /health` | Tells the host that the API and its database respond |
+| Health | `GET /health`, `GET /health/live` | Tell whether the API responds, with or without its database |
 | Reference | `GET /openapi/v1.json` | Describes every endpoint in OpenAPI |
 
 ### Current limitations
@@ -192,9 +192,10 @@ Edit `.env` and set your own values:
 | `POSTGRES_PASSWORD` | Yes | PostgreSQL password |
 | `POSTGRES_USER`, `POSTGRES_DB` | No | PostgreSQL user and database. Default to `postgres` and `cash_db`. |
 | `POSTGRES_PORT` | No | PostgreSQL host port. Defaults to `5432`. |
-| `ConnectionStrings__DefaultConnection` | Yes | API connection string. Must match the values above. |
+| `ConnectionStrings__DefaultConnection` | Yes | API connection string, or a `postgresql://` address. Must match the values above. |
 | `Jwt__Secret` | Yes | JWT signing key of at least 32 bytes. Generate one with `openssl rand -hex 32`. |
 | `RateLimit__AuthPerMinute` | No | Login and registration attempts per minute and address. Defaults to `10`. |
+| `RateLimit__ClientIpHeader` | No | Header with the caller's address, when the API is behind several proxies. Only use one that a proxy always overwrites. |
 | `Household__TimeZone` | No | Time zone that decides when a month starts. Defaults to `America/Guayaquil`. |
 
 Start PostgreSQL, then the API:
@@ -234,8 +235,8 @@ flutter test integration_test --dart-define=CASH_API_URL=http://10.0.2.2:5000
 
 The API runs from `backend/Dockerfile` on any host that takes containers. `render.yaml` sets it up on Render's free plan, with the database in Neon's free plan:
 
-1. Create a project in [Neon](https://neon.com/) and copy its .NET connection string.
-2. In [Render](https://render.com/), create a Blueprint from this repository. It asks for `ConnectionStrings__DefaultConnection`: paste the string there. Render generates `Jwt__Secret`.
+1. In [Neon](https://console.neon.tech/signup), create a project in the region **AWS US East (N. Virginia)**. Open **Connect** and copy the connection string.
+2. In [Render](https://dashboard.render.com/register), open **New > Blueprint** and connect this repository. It asks for `ConnectionStrings__DefaultConnection`: paste the string there. Render generates `Jwt__Secret`.
 3. In GitHub, open **Settings > Secrets and variables > Actions > Variables** and create `CASH_API_URL` with the address that Render gives the API, without a trailing slash.
 4. Run the **Build APK & Deploy Flutter Web** workflow. The web app and the APK now use the API.
 
@@ -256,7 +257,11 @@ The first APK signed with this key still needs the old app uninstalled, so save 
 
 ### Limits of the free plan
 
-The API creates its tables on the first start. On the free plan it sleeps after 15 minutes without use, and the next visit waits about a minute.
+The API creates its tables on the first start. On the free plans:
+
+- Render stops the API after 15 minutes without use, and the next visit waits about a minute.
+- Neon stops the database after 5 minutes without use and gives it about 400 hours a month. Render checks `/health/live`, which does not use the database, so it can stop.
+- Render only builds the API again when `backend/` changes, because it includes 500 build minutes a month.
 
 ## Project structure
 

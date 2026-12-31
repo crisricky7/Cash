@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Added
 
+- The API accepts the `postgresql://` address that Neon gives, and has a health check that does not use the database, `GET /health/live`.
 - A summary of each child's last four weeks, `GET /api/children/{id}/weeks`.
 - Every tab and form can be read with the phone's letters at twice the size, and every button there has a name for screen readers.
 - A limit of minutes per day and allowed hours for a child's screen time, `PUT /api/children/{id}/limits`. Adds the `ScreenTimeLimits` migration.
@@ -52,6 +53,8 @@ Notable changes to this project, built from the git history. The project has no 
 
 ### Changed
 
+- The API starts faster on a small server, compresses its answers, and closes idle database connections after a minute.
+- On Render, login attempts are limited per person instead of for everyone together.
 - The app is now called Casmy. Saved data and earlier backup files keep working.
 - The money available each day also leaves out this month's unpaid installments.
 - Dates and system dialogs in the app are in Spanish.

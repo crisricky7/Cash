@@ -56,8 +56,8 @@ public sealed class CashApiFixture : IAsyncLifetime
         return client;
     }
 
-    public HttpClient CreateClientWithAuthLimit(int perMinute) =>
-        _factory!.WithWebHostBuilder(b => b.UseSetting("RateLimit:AuthPerMinute", perMinute.ToString())).CreateClient();
+    public HttpClient CreateClientWithAuthLimit(int perMinute, string? clientIpHeader = null) =>
+        _factory!.WithWebHostBuilder(b => b.UseSetting("RateLimit:AuthPerMinute", perMinute.ToString()).UseSetting("RateLimit:ClientIpHeader", clientIpHeader)).CreateClient();
 
     public static string NewEmail() => $"{Guid.NewGuid():N}@example.com";
 

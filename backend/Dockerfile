@@ -1,7 +1,8 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /app
 COPY src ./src
-RUN dotnet publish src/Cash.Api -c Release -o /out
+# Compiled ahead of time, because on a small server compiling while it starts takes several seconds.
+RUN dotnet publish src/Cash.Api -c Release --use-current-runtime --self-contained false -p:PublishReadyToRun=true -o /out
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
