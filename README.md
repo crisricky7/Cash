@@ -59,6 +59,7 @@ These features work in both modes:
 - Dark mode and a responsive layout for mobile and web
 
 - A recovery code to set a new password. Casmy sends no emails, so the code is shown once, when the account is created.
+- Deleting your own account, with the password. Everything it recorded goes with it, except in a household with more people, where the movements stay.
 
 In a shared household:
 
@@ -72,7 +73,7 @@ In a shared household:
 
 | Area | Endpoints | What they do |
 |---|---|---|
-| Auth | `POST /api/auth/register`, `/login` and `/reset-password`, `POST /api/account/recovery-code` | Create a household or join one with an invitation, issue JWTs, and recover a password with a code |
+| Auth | `POST /api/auth/register`, `/login` and `/reset-password`, `POST /api/account/recovery-code` and `/delete` | Create a household or join one with an invitation, issue JWTs, recover a password with a code, and delete your own account |
 | Dashboard | `GET /api/dashboard` | Balance, monthly totals, spending by member, budgets, recent transactions |
 | Transactions | `GET` and `POST /api/transactions`, `GET /api/transactions/recent`, `GET /api/transactions/search`, `PUT` and `DELETE /api/transactions/{id}` | List a month or the last 500, find any by text, amount, type, category, account, person and dates, in pages, record a movement, correct it, or delete it. Balances follow |
 | Catalogs | `GET /api/catalogs`, `POST`, `PUT` and `DELETE` under `/api/catalogs/accounts`, `POST`, `PUT` and `DELETE` under `/api/catalogs/categories`, `POST /api/catalogs/accounts/transfer` | Manage accounts and categories, and transfer between accounts |

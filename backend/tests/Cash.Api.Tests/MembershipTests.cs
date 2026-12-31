@@ -5,6 +5,9 @@ using System.Text.RegularExpressions;
 using Cash.Application.Features.Households;
 using Cash.Domain.Entities;
 using Cash.Domain.Enums;
+using Cash.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Cash.Api.Tests;
 
@@ -240,6 +243,47 @@ public sealed class MembershipTests(CashApiFixture api)
         Assert.Empty((await ExportAsync(other)).Movements);
         (await other.Client.PostAsJsonAsync("/api/import", saved)).EnsureSuccessStatusCode();
         Assert.Equal(WithoutIds(copy), WithoutIds(await ExportAsync(other)));
+    }
+
+    [Fact]
+    public async Task A_deleted_account_takes_its_household_with_it_only_when_nobody_else_is_there()
+    {
+        static Task<HttpResponseMessage> DeleteAsync(Person person, string password) =>
+            person.Client.PostAsJsonAsync("/api/account/delete", new { password });
+        var owner = await RegisterAsync();
+        var member = await RegisterAsync(await InviteAsync(owner));
+        var account = await api.CreateAccountAsync(100m, owner.Client);
+        (await SpendAsync(member.Client, account, 30m)).EnsureSuccessStatusCode();
+        var category = await api.GetCategoryIdAsync(2, owner.Client);
+        var bill = await owner.Client.PostAsJsonAsync("/api/bills", new { name = "Luz", categoryId = category, amount = 10m, dueDayOfMonth = 5 });
+        bill.EnsureSuccessStatusCode();
+        var billId = (await bill.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        (await owner.Client.PostAsJsonAsync($"/api/bills/{billId}/pay", new { accountId = account })).EnsureSuccessStatusCode();
+        (await owner.Client.PostAsJsonAsync("/api/children", new { name = "Emma" })).EnsureSuccessStatusCode();
+
+        Assert.Equal(HttpStatusCode.Conflict, (await DeleteAsync(owner, Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await DeleteAsync(member, "wrong-password")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync(member, Password)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await member.Client.GetAsync("/api/catalogs")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(member.Email, Password)).StatusCode);
+        Assert.Equal(60m, await api.GetBalanceAsync(account, owner.Client));
+        Assert.Equal(2, (await GetAsync(owner.Client, "/api/transactions")).GetArrayLength());
+        Assert.False(await InDatabaseAsync(db => db.Invitations.IgnoreQueryFilters().AnyAsync(i => i.InvitedEmail == member.Email)));
+
+        var householdId = (await InDatabaseAsync(db => db.Users.SingleAsync(u => u.Id == owner.Id))).HouseholdId;
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync(owner, Password)).StatusCode);
+        // Everything else in the household needs it to exist.
+        Assert.False(await InDatabaseAsync(db => db.Households.AnyAsync(h => h.Id == householdId)));
+
+        var again = await SessionAsync(await api.Anonymous.PostAsJsonAsync("/api/auth/register", new { fullName = "Demo", email = owner.Email, password = Password }));
+        Assert.Equal(0, (await GetAsync(again.Client, "/api/transactions/recent")).GetArrayLength());
+    }
+
+    private async Task<T> InDatabaseAsync<T>(Func<CashDbContext, Task<T>> read)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        return await read(scope.ServiceProvider.GetRequiredService<CashDbContext>());
     }
 
     private static async Task<ImportCommand> ExportAsync(Person person) => (await person.Client.GetFromJsonAsync<ImportCommand>("/api/export"))!;

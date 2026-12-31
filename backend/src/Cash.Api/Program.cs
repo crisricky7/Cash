@@ -134,6 +134,11 @@ app.MapGet(DataVersion.Path, (DataVersion data) => Results.Ok(new { version = da
 
 protectedApi.MapPost("/account/recovery-code", async (NewRecoveryCodeCommand cmd, ISender sender) =>
     Results.Ok(new { recoveryCode = await sender.Send(cmd) })).RequireRateLimiting(AuthLimit);
+protectedApi.MapPost("/account/delete", async (DeleteAccountCommand cmd, ISender sender) =>
+{
+    await sender.Send(cmd);
+    return Results.NoContent();
+}).RequireRateLimiting(AuthLimit);
 protectedApi.MapPut("/family/owner", async (ChangeOwnerCommand cmd, ISender sender) =>
 {
     await sender.Send(cmd);

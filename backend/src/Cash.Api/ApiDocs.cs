@@ -21,6 +21,7 @@ public static class ApiDocs
         ["POST /api/auth/reset-password"] = "Change a forgotten password with the recovery code",
         ["POST /api/auth/child"] = "Link a child's device with a code that works once",
         ["POST /api/account/recovery-code"] = "Replace your own recovery code. Needs the password",
+        ["POST /api/account/delete"] = "Delete your own account, and the household when nobody else is in it. Needs the password",
 
         ["GET /api/family"] = "List the members, and the pending invitations for the owner",
         ["PUT /api/family/owner"] = "Make another member the owner. Needs the owner's password",

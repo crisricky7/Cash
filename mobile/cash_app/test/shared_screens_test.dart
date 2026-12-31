@@ -91,6 +91,14 @@ void main() {
       }
     }
 
+    screens.place = 'Deleting the account of the owner';
+    container.read(navIndexProvider.notifier).state = 3;
+    await tester.pumpAndSettle();
+    final delete = find.text('Eliminar mi cuenta');
+    await screens.press(list, delete);
+    if (find.textContaining('Hacer titular').evaluate().isEmpty) screens.report('it does not say what to do first');
+    await screens.checkForm();
+
     // Alone in the household, the person can join another one.
     screens.place = 'Alone';
     container.read(householdMembersProvider.notifier).state = [
@@ -100,6 +108,12 @@ void main() {
     await tester.pumpAndSettle();
     if (!await screens.goDown(list, find.text('Unirme'))) screens.report('it cannot join another household');
 
+    screens.place = 'Deleting the account of someone alone';
+    await screens.press(list, delete);
+    if (find.textContaining('todo lo anotado en tu hogar').evaluate().isEmpty) screens.report('it does not say what is lost');
+    await screens.checkForm();
+
+    screens.place = 'Alone';
     final restore = find.text('Restaurar una copia');
     if (await screens.goDown(list, restore)) screens.report('a copy would mix with what is there');
     screens.place = 'Empty';

@@ -60,6 +60,38 @@ public class ChangeOwnerCommandHandler(IUnitOfWork unitOfWork, ICurrentUser curr
     }, ct);
 }
 
+/// <summary>
+/// Deletes the account of the person who is signed in, who confirms it with the password. When nobody else is in the
+/// household, everything it holds is deleted too. Otherwise their movements stay, with their name.
+/// </summary>
+public record DeleteAccountCommand(string? Password) : IRequest;
+
+public class DeleteAccountCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUser, IJwtProvider jwtProvider)
+    : IRequestHandler<DeleteAccountCommand>
+{
+    public Task Handle(DeleteAccountCommand request, CancellationToken ct) => unitOfWork.InTransactionAsync(async () =>
+    {
+        // Locked, so nobody joins it at the same time.
+        var household = await unitOfWork.Households.LockAsync(currentUser.HouseholdId ?? Guid.Empty, ct) ?? throw new KeyNotFoundException("El hogar no existe.");
+        var user = await unitOfWork.Users.GetByIdAsync(currentUser.UserId ?? Guid.Empty, ct) ?? throw new KeyNotFoundException("La cuenta no existe.");
+        if (!jwtProvider.VerifyPassword(request.Password ?? "", user.PasswordHash))
+            throw new InvalidRequestException("La contraseña no es correcta.");
+        var isAlone = !await unitOfWork.Users.AnyAsync(u => u.HouseholdId == household.Id && u.Id != user.Id, ct);
+        if (!isAlone && household.OwnerId == user.Id)
+            throw new ConflictException("Hay más personas en tu hogar. Primero pasa la titularidad a una de ellas.");
+
+        await unitOfWork.Invitations.DeleteUsedAsync(user.Email, ct);
+        unitOfWork.Users.Delete(user);
+        await unitOfWork.SaveChangesAsync(ct);
+        if (isAlone)
+        {
+            unitOfWork.Households.Delete(household);
+            await unitOfWork.SaveChangesAsync(ct);
+        }
+        return true;
+    }, ct);
+}
+
 /// <summary>Someone who already has an account accepts an invitation. Their own household must be empty, because it is deleted.</summary>
 public record JoinHouseholdCommand(string? InvitationToken) : IRequest<AuthResponseDto>;
 

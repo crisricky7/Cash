@@ -261,8 +261,8 @@ class _FamilyViewState
 
         const SplitCard(),
         if (AppConfig.isShared && !isFamily) const JoinHouseholdCard(),
-        const RecoveryCodeCard(),
         const BackupCard(),
+        const MyAccountCard(),
         const AndroidAppCard(),
       ],
     );

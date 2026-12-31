@@ -745,6 +745,36 @@ void main() {
     expect(other.read(recurringBillsProvider).single.isPaidIn(DateTime.now()), isTrue);
   }, skip: _url == null ? 'Set CASH_TEST_API to run it' : false);
 
+  test('a person deletes their account, and only the others keep what they recorded', () async {
+    final run = DateTime.now().microsecondsSinceEpoch;
+    final ana = await _Person.enter(await anonymous.register(
+        'Ana Demo', 'gone$run@example.com', 'demo-password'));
+    await ana.actions.addAccount('Banco', 'Banco', 200);
+    final token = await ana.actions.invite('Luis Demo', 'stays$run@example.com');
+    final luis = await _Person.enter(await anonymous.register(
+        'Luis Demo', 'stays$run@example.com', 'demo-password',
+        invitationToken: Uri.parse(token).queryParameters['invite']));
+    await ana.actions.addMovement(_expense(
+        10, ana.read(categoriesProvider).firstWhere((c) => c.type == 2).name));
+    await ana.refresh();
+
+    final refused = throwsA(isA<CashActionException>());
+    await expectLater(ana.actions.deleteOwnAccount('demo-password'), refused);
+    await ana.actions.makeOwner(
+        ana.read(householdMembersProvider).firstWhere((m) => !m.isOwner), 'demo-password');
+    await expectLater(ana.actions.deleteOwnAccount('wrong'), refused);
+    final id = ana.read(authSessionProvider)!.id;
+    await ana.actions.deleteOwnAccount('demo-password');
+
+    expect(ana.read(authSessionProvider), isNull);
+    expect(globalPrefs.getKeys().where((key) => key.contains(id)), isEmpty);
+    await expectLater(anonymous.login('gone$run@example.com', 'demo-password'), refused);
+    await luis.refresh();
+    expect(luis.balance('Banco'), 190);
+    expect(luis.read(transactionsListProvider).single.memberName, 'Ana Demo');
+    expect(luis.read(householdMembersProvider).single.name, 'Luis Demo');
+  }, skip: _url == null ? 'Set CASH_TEST_API to run it' : false);
+
   test('a copy of a household is restored in an empty one', () async {
     final run = DateTime.now().microsecondsSinceEpoch;
     final session = await anonymous.register(

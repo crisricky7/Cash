@@ -1,8 +1,12 @@
 import 'dart:convert';
 
+import 'package:cash_app/api_client.dart';
 import 'package:cash_app/home_shell.dart';
+import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/main.dart';
 import 'package:cash_app/models.dart';
+import 'package:cash_app/providers.dart';
+import 'package:cash_app/shopping.dart';
 import 'package:cash_app/storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,6 +53,33 @@ void main() {
         CashStorageEngine.saveBills, CashStorageEngine.getBills, (b) => b.toJson());
     roundTrip('members', HouseholdMember(id: 'm', name: 'Luis', email: 'luis@example.com', isOwner: true),
         CashStorageEngine.saveMembers, CashStorageEngine.getMembers, (m) => m.toJson());
+  });
+
+  test('deleting an account leaves nothing of it on the device', () async {
+    final hash = await PasswordHasher.hash('demo-pass');
+    final [ana, luis] = [
+      for (final (id, name) in [('1', 'Ana'), ('2', 'Luis')])
+        RegisteredUser(id: id, fullName: '$name Demo', email: '$name@example.com', passwordHash: hash, role: 'Usuario')
+    ];
+    await CashStorageEngine.saveRegisteredUsers([ana, luis]);
+    await CashStorageEngine.initializeCleanWorkspaceForNewUser(ana);
+    await CashStorageEngine.initializeCleanWorkspaceForNewUser(luis);
+    await CashStorageEngine.setLastEmail(ana.email);
+    await LocalShopping(ana.email).save([{'id': 'x', 'name': 'Leche'}]);
+    final container = ProviderContainer();
+    container.read(authSessionProvider.notifier).state = ana;
+    final actions = container.read(householdActionsProvider);
+
+    await expectLater(actions.deleteOwnAccount('wrong'), throwsA(isA<CashActionException>()));
+    expect(container.read(authSessionProvider), ana);
+    await actions.deleteOwnAccount('demo-pass');
+
+    expect(container.read(authSessionProvider), isNull);
+    final saved = [for (final key in globalPrefs.getKeys()) '$key ${globalPrefs.get(key)}'];
+    expect(saved.where((text) => text.contains(RegExp('ana@|ana demo', caseSensitive: false))), isEmpty);
+    expect(CashStorageEngine.getRegisteredUsers().single.email, luis.email);
+    expect(CashStorageEngine.getAccounts(luis.email), isNotEmpty);
+    container.dispose();
   });
 
   testWidgets('only the right password logs in', (tester) async {
