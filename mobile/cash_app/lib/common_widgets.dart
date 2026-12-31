@@ -146,8 +146,8 @@ Axis segmentDirection(BuildContext context) =>
 
 /// A [ListTile] that puts [trailing] below the text when the letters are large, so that the text keeps its width.
 class ItemTile extends StatelessWidget {
-  final Widget leading, title, trailing;
-  final Widget? subtitle;
+  final Widget leading, title;
+  final Widget? subtitle, trailing;
   final VoidCallback? onTap;
   final bool dense;
   final EdgeInsets? contentPadding;
@@ -157,7 +157,7 @@ class ItemTile extends StatelessWidget {
     required this.leading,
     required this.title,
     this.subtitle,
-    required this.trailing,
+    this.trailing,
     this.onTap,
     this.dense = false,
     this.contentPadding,
@@ -172,10 +172,10 @@ class ItemTile extends StatelessWidget {
       contentPadding: contentPadding,
       leading: leading,
       title: title,
-      subtitle: below
+      subtitle: below && trailing != null
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [if (subtitle != null) subtitle!, trailing])
+              children: [if (subtitle != null) subtitle!, trailing!])
           : subtitle,
       trailing: below ? null : trailing,
     );

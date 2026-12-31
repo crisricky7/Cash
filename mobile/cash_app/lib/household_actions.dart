@@ -138,6 +138,7 @@ Future<bool> runAction(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('No se pudo completar'),
+          scrollable: true,
           content: Text(e.message),
           actions: [
             TextButton(

@@ -255,27 +255,26 @@ class _TextDialogState extends State<_TextDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: Text(widget.title),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.message != null) ...[
-                Text(widget.message!),
-                const SizedBox(height: 14),
-              ],
-              TextField(
-                controller: _ctrl,
-                autofocus: true,
-                textCapitalization: widget.capitalization,
-                decoration: InputDecoration(
-                    labelText: widget.label,
-                    errorText: _error,
-                    errorMaxLines: 3),
-              ),
-              const SlowServerNote(),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.message != null) ...[
+              Text(widget.message!),
+              const SizedBox(height: 14),
             ],
-          ),
+            TextField(
+              controller: _ctrl,
+              autofocus: true,
+              textCapitalization: widget.capitalization,
+              decoration: InputDecoration(
+                  labelText: widget.label,
+                  errorText: _error,
+                  errorMaxLines: 3),
+            ),
+            const SlowServerNote(),
+          ],
         ),
         actions: [
           TextButton(
@@ -499,26 +498,25 @@ Future<void> _showLinkCode(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Vincular el dispositivo de ${child.name}'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                  'En su dispositivo, abre $appName y toca "Es el dispositivo de un hijo o hija". Escribe este código, que vence en 15 minutos y sirve una vez:'),
-              const SizedBox(height: 16),
-              Center(
-                child: SelectableText(code,
-                    style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: 'monospace')),
-              ),
-              const SizedBox(height: 16),
-              const LockDownload(
-                  'Para bloquear las demás apps en un Android, instala en él la versión de $appName con bloqueo:'),
-            ],
-          ),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+                'En su dispositivo, abre $appName y toca "Es el dispositivo de un hijo o hija". Escribe este código, que vence en 15 minutos y sirve una vez:'),
+            const SizedBox(height: 16),
+            Center(
+              child: SelectableText(code,
+                  style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'monospace')),
+            ),
+            const SizedBox(height: 16),
+            const LockDownload(
+                'Para bloquear las demás apps en un Android, instala en él la versión de $appName con bloqueo:'),
+          ],
         ),
         actions: [
           TextButton(
@@ -1241,12 +1239,16 @@ class _ChildHomeState extends ConsumerState<ChildHome>
                               : 'Tienes',
                       style: const TextStyle(fontSize: 16)),
                   const SizedBox(height: 4),
-                  Text(
-                      using
-                          ? countdownLabel(left)
-                          : minutesLabel(left.inMinutes),
-                      style: const TextStyle(
-                          fontSize: 48, fontWeight: FontWeight.bold)),
+                  // Con letra grande no cabe en la línea, y ya es lo más grande de la pantalla.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                        using
+                            ? countdownLabel(left)
+                            : minutesLabel(left.inMinutes),
+                        style: const TextStyle(
+                            fontSize: 48, fontWeight: FontWeight.bold)),
+                  ),
                   const SizedBox(height: 16),
                   if (using)
                     _ActionButton(
@@ -1284,7 +1286,7 @@ class _ChildHomeState extends ConsumerState<ChildHome>
             Card(
               key: ValueKey(chore.id),
               color: cards[i % cards.length],
-              child: ListTile(
+              child: ItemTile(
                 leading: _StatusIcon(chore.status),
                 title: Text(chore.title),
                 subtitle: Text(switch (chore.status) {

@@ -225,6 +225,9 @@ flutter run -d chrome --dart-define=CASH_API_URL=http://localhost:5000     # Sha
 dotnet test backend/tests/Cash.Api.Tests   # Needs Docker: starts a temporary PostgreSQL
 cd mobile/cash_app && flutter test
 
+# The screens that only a shared household has. It needs no server
+flutter test --dart-define=CASH_API_URL=http://localhost:1 test/shared_screens_test.dart
+
 # Also runs two people sharing a household against a running API
 CASH_TEST_API=http://localhost:5000 flutter test
 

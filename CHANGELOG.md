@@ -16,7 +16,7 @@ Notable changes to this project, built from the git history. Each release of the
 - The API accepts the `postgresql://` address that Neon gives, and has a health check that does not use the database, `GET /health/live`.
 - A daily chore can be only for some days of the week, and a child can have other limits on Saturday and Sunday. Adds the `ChoreDaysAndWeekendLimits` migration.
 - A summary of each child's last four weeks, `GET /api/children/{id}/weeks`.
-- Every tab and form can be read with the phone's letters at twice the size, and every button there has a name for screen readers.
+- Every tab, form and question can be read with the phone's letters at twice the size, also when signing in and on a child's device, and every button there has a name for screen readers.
 - A limit of minutes per day and allowed hours for a child's screen time, `PUT /api/children/{id}/limits`. Adds the `ScreenTimeLimits` migration.
 - A fixed key can sign the APK, so a new version installs over the old one. `android_signing/` is added to the generated Android project.
 - OpenAPI document at `/openapi/v1.json`, and architecture notes in `docs/architecture.md`.

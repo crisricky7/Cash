@@ -1,0 +1,92 @@
+import 'package:cash_app/api_client.dart';
+import 'package:cash_app/auth_screen.dart';
+import 'package:cash_app/chores.dart';
+import 'package:cash_app/home_shell.dart';
+import 'package:cash_app/household_actions.dart';
+import 'package:cash_app/models.dart';
+import 'package:cash_app/providers.dart';
+import 'package:cash_app/storage.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'screen_checker.dart';
+
+class _Chores implements ChoreActions {
+  @override
+  Future<String> linkCode(ChildProfile child) async => 'ABCD2345';
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// What only a shared household shows. The data is put in directly, so there is no server.
+void main() {
+  const skip = AppConfig.apiUrl == '' ? 'Run it with --dart-define=CASH_API_URL=http://localhost:1' : null;
+  if (skip != null) return test('the screens of a shared household', () {}, skip: skip);
+
+  testScreens('signing in to a shared household', (screens) async {
+    SharedPreferences.setMockInitialValues({});
+    globalPrefs = await SharedPreferences.getInstance();
+    await screens.show(const RealAuthScreen(), container: ProviderContainer());
+    final page = find.byType(SingleChildScrollView).first;
+    for (final mode in ['¿Olvidaste tu contraseña?', 'Crear Cuenta']) {
+      screens.place = '"$mode"';
+      await screens.press(page, find.text(mode));
+      await screens.goDown(page);
+    }
+    screens.place = 'A child\'s device';
+    await screens.press(page, find.text('Es el dispositivo de un hijo o hija'));
+    await screens.checkForm();
+  });
+
+  testScreens('a shared household', (screens) async {
+    final tester = screens.tester;
+    SharedPreferences.setMockInitialValues({});
+    globalPrefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(overrides: [choreActionsProvider.overrideWithValue(_Chores())]);
+    container.read(authSessionProvider.notifier).state =
+        RegisteredUser(id: '1', fullName: 'Ana Demo', email: 'ana@example.com', passwordHash: '', role: 'Titular');
+    container.read(syncStatusProvider.notifier).state =
+        const SyncStatus(loadedOnce: true, pending: 2, error: 'No hay conexión con el servidor.');
+    container.read(householdMembersProvider.notifier).state = [
+      HouseholdMember(id: '1', name: 'Ana Demo', email: 'ana@example.com', isOwner: true),
+      HouseholdMember(id: '2', name: 'Luis Demo', email: 'luis@example.com'),
+    ];
+    container.read(pendingInvitationsProvider.notifier).state = [
+      EmailInvitation(id: 'i', invitedName: 'Mariana Demo', invitedEmail: 'mariana@example.com', token: 'demo'),
+    ];
+    container.read(childrenProvider.notifier).state = [
+      const ChildProfile(id: 'c', name: 'Sofía', balanceMinutes: 90, hasLinkedDevice: true),
+    ];
+    await screens.show(const CompleteHomeShell(), container: container);
+    final list = find.byType(ListView).first;
+
+    for (final (tab, menu, options) in [
+      (3, 'Opciones de Luis Demo', ['Quitar del hogar', 'Hacer titular']),
+      (4, 'Opciones de Sofía', ['Vincular su dispositivo', 'Desvincular dispositivos']),
+    ]) {
+      screens.place = 'Tab $tab';
+      container.read(navIndexProvider.notifier).state = tab;
+      await tester.pumpAndSettle();
+      await screens.goDown(list);
+      for (final option in options) {
+        screens.place = 'Option "$option"';
+        if (!await screens.press(list, find.byTooltip(menu))) continue;
+        await screens.check();
+        await tester.tap(find.text(option));
+        await tester.pumpAndSettle();
+        await screens.checkForm();
+      }
+    }
+
+    // Alone in the household, the person can join another one.
+    screens.place = 'Alone';
+    container.read(householdMembersProvider.notifier).state = [
+      HouseholdMember(id: '1', name: 'Ana Demo', email: 'ana@example.com', isOwner: true),
+    ];
+    container.read(navIndexProvider.notifier).state = 3;
+    await tester.pumpAndSettle();
+    if (!await screens.goDown(list, find.text('Unirme'))) screens.report('it cannot join another household');
+  });
+}

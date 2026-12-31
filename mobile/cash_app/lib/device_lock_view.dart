@@ -55,36 +55,35 @@ class _PinDialogState extends State<_PinDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: Text(widget.isNew ? 'Crea un PIN' : 'PIN de la persona adulta'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.isNew) ...[
-                Text(DeviceLock.isApple
-                    ? 'Solo tú debes conocerlo. Sirve para cambiar o quitar el bloqueo en $appName.'
-                    : 'Solo tú debes conocerlo. Sirve para abrir los ajustes de este dispositivo y para quitar el bloqueo.'),
-                const SizedBox(height: 14),
-              ],
-              TextField(
-                controller: _pinCtrl,
-                obscureText: true,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                    labelText: 'PIN', errorText: _error, errorMaxLines: 3),
-              ),
-              if (widget.isNew) ...[
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _repeatCtrl,
-                  obscureText: true,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Repite el PIN'),
-                ),
-              ],
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.isNew) ...[
+              Text(DeviceLock.isApple
+                  ? 'Solo tú debes conocerlo. Sirve para cambiar o quitar el bloqueo en $appName.'
+                  : 'Solo tú debes conocerlo. Sirve para abrir los ajustes de este dispositivo y para quitar el bloqueo.'),
+              const SizedBox(height: 14),
             ],
-          ),
+            TextField(
+              controller: _pinCtrl,
+              obscureText: true,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                  labelText: 'PIN', errorText: _error, errorMaxLines: 3),
+            ),
+            if (widget.isNew) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _repeatCtrl,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Repite el PIN'),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(
@@ -120,10 +119,9 @@ Future<void> openLockSettings(BuildContext context, String childName) async {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Bloqueo del dispositivo'),
-        content: const SingleChildScrollView(
-          child: LockDownload(
-              'Esta versión de $appName no bloquea las demás apps. Descarga la versión con bloqueo e instálala encima de esta, sin borrarla. Las tareas y los minutos se quedan.'),
-        ),
+        scrollable: true,
+        content: const LockDownload(
+            'Esta versión de $appName no bloquea las demás apps. Descarga la versión con bloqueo e instálala encima de esta, sin borrarla. Las tareas y los minutos se quedan.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar')),

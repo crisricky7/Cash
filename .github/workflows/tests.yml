@@ -37,6 +37,8 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test --coverage
+      # What only a shared household shows. It needs no server.
+      - run: flutter test --dart-define=CASH_API_URL=http://localhost:1 test/shared_screens_test.dart
       # The tests against a real API run in the next job, so their lines are not counted.
       - run: python3 ../../.github/scripts/coverage_summary.py "App tests" coverage/lcov.info >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
