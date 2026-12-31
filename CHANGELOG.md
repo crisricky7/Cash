@@ -101,6 +101,7 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Fixed
 
+- On a phone, a touch outside a form with the keyboard open closes only the keyboard. It closed the form and lost what was written. The key of the keyboard also goes to the next field and signs in.
 - On Android, the Tareas or Familia tab failed after adding someone whose name starts with an emoji.
 - The key of the keyboard saves the name of a child, and a touch outside the dialog no longer loses it.
 - Without a server, the menu of a child explains why their own device cannot be linked yet.
