@@ -35,13 +35,17 @@ class LanguageCard extends ConsumerWidget {
 
 /// Antes de entrar, un botón con el nombre del otro idioma.
 class OtherLanguageButton extends ConsumerWidget {
-  const OtherLanguageButton({super.key});
+  /// Cambiar de idioma dibuja todo de nuevo, así que espera a lo que esté en marcha.
+  final bool enabled;
+  const OtherLanguageButton({super.key, this.enabled = true});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final other = ref.watch(languageProvider).other;
     return TextButton.icon(
-      onPressed: () => ref.read(languageProvider.notifier).choose(other),
+      onPressed: enabled
+          ? () => ref.read(languageProvider.notifier).choose(other)
+          : null,
       icon: const Icon(Icons.translate, size: 18),
       label: Text(other.label),
     );

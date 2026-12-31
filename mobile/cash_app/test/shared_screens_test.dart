@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cash_app/api_client.dart';
 import 'package:cash_app/auth_screen.dart';
 import 'package:cash_app/backup.dart';
@@ -32,6 +34,14 @@ class _Household implements HouseholdActions {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Answers when the test says so.
+class _SlowApi extends ApiClient {
+  final session = Completer<ApiSession>();
+  _SlowApi() : super(baseUrl: 'http://localhost:1');
+  @override
+  Future<ApiSession> login(String email, String password) => session.future;
+}
+
 /// What only a shared household shows. The data is put in directly, so there is no server.
 void main() {
   const skip = AppConfig.apiUrl == '' ? 'Run it with --dart-define=CASH_API_URL=http://localhost:1' : null;
@@ -50,6 +60,32 @@ void main() {
     screens.place = 'A child\'s device';
     await screens.press(page, find.text(shown('Es el dispositivo de un hijo o hija')));
     await screens.checkForm();
+  });
+
+  testWidgets('the language cannot change while someone is signing in', (tester) async {
+    SharedPreferences.setMockInitialValues({'cash_language': 'es'});
+    globalPrefs = await SharedPreferences.getInstance();
+    final api = _SlowApi();
+    final container = ProviderContainer(overrides: [apiClientProvider.overrideWithValue(api)]);
+    addTearDown(container.dispose);
+    // The app does this first. Another test can have left English.
+    container.read(languageProvider);
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: container, child: const MaterialApp(home: RealAuthScreen())));
+    final language = find.widgetWithText(TextButton, 'English');
+    await tester.enterText(find.widgetWithText(TextField, 'Correo Electrónico'), 'ana@example.com');
+    await tester.enterText(find.widgetWithText(TextField, 'Contraseña'), 'demo-pass-1');
+    expect(tester.widget<TextButton>(language).enabled, isTrue);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Iniciar Sesión'));
+    await tester.pump();
+    expect(tester.widget<TextButton>(language).enabled, isFalse);
+
+    api.session.complete(ApiSession('token',
+        RegisteredUser(id: '1', fullName: 'Ana Demo', email: 'ana@example.com', passwordHash: '', role: 'Titular')));
+    await tester.pumpAndSettle();
+    expect(container.read(authSessionProvider)?.fullName, 'Ana Demo');
+    expect(tester.widget<TextButton>(language).enabled, isTrue);
   });
 
   testScreens('a shared household', (screens) async {

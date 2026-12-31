@@ -93,6 +93,8 @@ final _isHeader = RegExp(
     r'\bcant|\bdescrip|\bdetalle\b|\bproducto\b|\bprecio\b|\b[pv]\.?\s?unit');
 final _isTax = RegExp(r'\bi\s?\.?\s?v\s?\.?\s?a\b');
 final _isIncluded = RegExp(r'\binc|\bcon iva\b');
+final _isTaxBase = RegExp(r'\bbase\b|imponible');
+final _rate = RegExp(r'(\d{1,2})(?:[.,]0+)?\s?%');
 
 /// Lo que se entregó para pagar puede ser más que el total.
 final _isPayment = RegExp(r'efectivo|recib|cambio|vuelto|entreg|saldo|cupo');
@@ -143,18 +145,30 @@ double? _total(List<_Row> rows) {
   return found.isEmpty ? null : found.reduce(max);
 }
 
+/// La suma de cada tarifa. Una factura puede tener varias, y repetir una o imprimir también la suma.
 double? _iva(List<_Row> rows, double total) {
-  final found = [
-    for (final row in rows)
-      if (_isTax.hasMatch(row.text) &&
-          !_isTotal.hasMatch(row.text) &&
-          !_isOtherTotal.hasMatch(row.text))
-        // Ninguna tarifa llega a tanto. Sería la base, no el impuesto.
-        if (_amountsOf(row).lastOrNull case final amount?
-            when amount < total * 0.2)
-          amount
-  ];
-  return found.isEmpty ? null : found.reduce(max);
+  final byRate = <int, double>{};
+  var withoutRate = 0.0;
+  for (final row in rows) {
+    if (!_isTax.hasMatch(row.text) ||
+        _isTotal.hasMatch(row.text) ||
+        _isOtherTotal.hasMatch(row.text) ||
+        _isTaxBase.hasMatch(row.text)) {
+      continue;
+    }
+    final amount = _amountsOf(row).lastOrNull;
+    final rate = int.tryParse(_rate.firstMatch(row.text)?[1] ?? '');
+    // El impuesto no pasa de su tarifa sobre todo el total. Sería la base. Ninguna tarifa llega al 25%.
+    final most = total * (rate ?? 25) / (100 + (rate ?? 25)) + 0.02;
+    if (amount == null || rate == 0 || amount > most) continue;
+    if (rate == null) {
+      withoutRate = max(withoutRate, amount);
+    } else {
+      byRate[rate] = max(byRate[rate] ?? 0, amount);
+    }
+  }
+  final iva = max(withoutRate, byRate.values.fold(0.0, (a, b) => a + b));
+  return iva == 0 ? null : double.parse(iva.toStringAsFixed(2));
 }
 
 final _yearFirst = RegExp(r'\b(20\d{2})\s?[/.-]\s?(\d{1,2})\s?[/.-]\s?(\d{1,2})(?!\d)');

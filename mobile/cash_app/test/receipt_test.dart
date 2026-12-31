@@ -95,6 +95,17 @@ Valido hasta 31/12/2027
 '''), ('Farmacia Demo', 3.45, null, null));
   });
 
+  test('the tax of several rates is added up once', () {
+    double? iva(String rows, double total) => _read('Ferretería Demo\n$rows\nTOTAL | ${total.toStringAsFixed(2)}').$3;
+    const both = 'SUBTOTAL 5% | 20.00\nSUBTOTAL 15% | 60.00\nIVA 5% | 1.00\nIVA 15% | 9.00';
+    expect(iva(both, 90), 10.0);
+    // Some print a rate again, or the sum too.
+    expect(iva('$both\nIVA 15% | 9.00\nIVA | 10.00', 90), 10.0);
+    // What the tax is calculated on is not the tax.
+    expect(iva('IVA 0% | 5.00\nBASE IVA 15% | 1.50\nIVA 15.00% | 0.23', 6.73), 0.23);
+    expect(iva('IVA 5% | 12.00\nIVA 5% | 0.60', 72.6), 0.6);
+  });
+
   test('without the word total, it is the largest amount that was not handed over', () {
     expect(_read('''
 Panaderia Demo

@@ -392,7 +392,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                     ),
                   ),
                   if (AppConfig.isShared) const LinkChildDeviceButton(),
-                  const OtherLanguageButton(),
+                  OtherLanguageButton(enabled: !_submitting),
                 ],
               ),
             ),
