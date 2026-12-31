@@ -20,6 +20,7 @@ import 'planning.dart';
 import 'providers.dart';
 import 'shopping_view.dart';
 import 'theme.dart';
+import 'updates.dart';
 
 // ============================================================================
 // PESTAÑA 1: "HOY" (RESUMEN Y MOVIMIENTOS)
@@ -123,6 +124,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       children: [
+        const NewVersionCard(),
         const DeviceDataCard(),
         // 1. TARJETA PRINCIPAL DE DISPONIBLE DIARIO Y SALDOS
         Card(

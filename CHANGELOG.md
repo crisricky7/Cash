@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Added
 
+- The Android app says when there is a newer version, and the web app has a card to download it.
 - Every movement of the household in one list, with search, filters and their totals, and a CSV file of what it shows. `GET /api/transactions/search` finds them in pages.
 - An icon for the app on Android, iPhone and the web: a white house with a heart, on oak. `app_icon/` puts it in the generated folders.
 - Direct downloads of the Android app in GitHub Releases. `casmy.apk` is for adults and has no sensitive permissions. `casmy-ninos.apk` adds the lock for a child's device.

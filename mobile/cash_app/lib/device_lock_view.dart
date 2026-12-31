@@ -5,6 +5,7 @@ import 'app_name.dart';
 import 'device_lock.dart';
 import 'household_actions.dart';
 import 'theme.dart';
+import 'updates.dart';
 
 /// Pide el PIN de la persona adulta. Devuelve si es correcto.
 Future<bool> askPin(BuildContext context) async =>
@@ -100,9 +101,6 @@ class LockDownload extends StatelessWidget {
   final String message;
   const LockDownload(this.message, {super.key});
 
-  static Future<void> copy() =>
-      Clipboard.setData(const ClipboardData(text: address));
-
   @override
   Widget build(BuildContext context) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -127,10 +125,14 @@ Future<void> openLockSettings(BuildContext context, String childName) async {
               'Esta versión de $appName no bloquea las demás apps. Descarga la versión con bloqueo e instálala encima de esta, sin borrarla. Las tareas y los minutos se quedan.'),
         ),
         actions: [
-          const TextButton(
-              onPressed: LockDownload.copy, child: Text('Copiar enlace')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar')),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Listo')),
+              onPressed: () {
+                Navigator.pop(ctx);
+                openLink(context, LockDownload.address);
+              },
+              child: const Text('Descargar')),
         ],
       ),
     );

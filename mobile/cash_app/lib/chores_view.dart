@@ -17,6 +17,7 @@ import 'common_widgets.dart';
 import 'providers.dart';
 import 'storage.dart';
 import 'theme.dart';
+import 'updates.dart';
 
 // ============================================================================
 // PESTAÑA DE TAREAS, PARA MADRES Y PADRES
@@ -1135,6 +1136,7 @@ class _ChildHomeState extends ConsumerState<ChildHome>
 
   @override
   Widget build(BuildContext context) {
+    final hasNewVersion = ref.watch(newVersionProvider).valueOrNull != null;
     final child = _child;
     return Scaffold(
       appBar: AppBar(
@@ -1148,6 +1150,8 @@ class _ChildHomeState extends ConsumerState<ChildHome>
             tooltip: 'Para la persona adulta',
             onSelected: (option) async {
               if (option == 'leave') return _leave();
+              // Con el bloqueo puesto, el navegador y el instalador piden el PIN.
+              if (option == 'update') return openLink(context, androidDownload);
               await openLockSettings(context, child?.name ?? widget.device.name);
               if (child != null) await _syncLock(child);
             },
@@ -1155,6 +1159,9 @@ class _ChildHomeState extends ConsumerState<ChildHome>
               if (DeviceLock.isSupported || DeviceLock.needsOtherVersion)
                 const PopupMenuItem(
                     value: 'lock', child: Text('Bloqueo del dispositivo')),
+              if (hasNewVersion)
+                const PopupMenuItem(
+                    value: 'update', child: Text('Descargar la versión nueva')),
               PopupMenuItem(
                   value: 'leave',
                   child: Text(widget.device.email == null

@@ -66,8 +66,11 @@ jobs:
         working-directory: mobile/cash_app
         env:
           CASH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        # Android refuses a version with a lower number than the installed one.
-        run: tool/build_apks.sh --build-number="$GITHUB_RUN_NUMBER" --dart-define=CASH_API_URL="$CASH_API_URL"
+        # Android refuses a version with a lower number than the installed one. The app compares CASH_BUILD with the last
+        # release to say that there is a newer one. Without the x86 code, which phones do not use, the download is smaller.
+        run: |
+          tool/build_apks.sh --target-platform android-arm,android-arm64 --build-number="$GITHUB_RUN_NUMBER" \
+            --dart-define=CASH_BUILD="$GITHUB_RUN_NUMBER" --dart-define=CASH_API_URL="$CASH_API_URL"
 
       - name: Delete the key
         if: always()

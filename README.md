@@ -252,6 +252,8 @@ Each version is in [Releases](https://github.com/crisricky7/Cash/releases), and 
 
 Both have the id `io.github.crisricky7.cash` and the same signature, so one installs over the other and keeps its data. APKs from before the first release had the id `com.example.cash_app`: Android keeps that app as a separate one, and a backup file takes its data to the new one.
 
+These APKs do not update on their own. When the app opens, and once a day, it asks GitHub for the number of the last release and offers the download if it is newer. It sends nothing about the household.
+
 ### Sign the Android app
 
 Android only installs a new version over the old one when both have the same signature. Without a fixed key, every APK has a different one, and uninstalling the old version deletes the data kept on the phone.
