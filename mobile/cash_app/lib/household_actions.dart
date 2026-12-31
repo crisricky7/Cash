@@ -176,13 +176,14 @@ class SaveButton extends StatefulWidget {
       required this.label,
       this.busyLabel});
   @override
-  State<SaveButton> createState() => _SaveButtonState();
+  State<SaveButton> createState() => SaveButtonState();
 }
 
-class _SaveButtonState extends State<SaveButton> {
+class SaveButtonState extends State<SaveButton> {
   bool _busy = false;
 
-  Future<void> _press() async {
+  /// También para la tecla "Listo" del teclado.
+  Future<void> press() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
@@ -196,7 +197,7 @@ class _SaveButtonState extends State<SaveButton> {
   Widget build(BuildContext context) => FilledButton(
         style: FilledButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20)),
-        onPressed: _busy ? null : _press,
+        onPressed: _busy ? null : press,
         child: Text(_busy
             ? widget.busyLabel ?? tr('Guardando...')
             : widget.label),

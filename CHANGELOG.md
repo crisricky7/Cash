@@ -101,6 +101,7 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Fixed
 
+- The key of the keyboard adds a person in Familia, or creates the invitation.
 - Dark mode stays on after closing the app.
 - The chart of the last months fits with letters at twice the size, also with twelve of them.
 - App totals, budgets, 50/30/20 and family split added up all months. They now use the current month.

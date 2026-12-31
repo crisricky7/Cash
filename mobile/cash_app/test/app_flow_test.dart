@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cash_app/family_view.dart';
 import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/home_shell.dart';
 import 'package:cash_app/main.dart';
@@ -33,6 +34,23 @@ void main() {
     final user = CashStorageEngine.getRegisteredUsers().single;
     expect(await PasswordHasher.verify('old-pass', user.passwordHash), isTrue);
     expect(await PasswordHasher.verify('other', user.passwordHash), isFalse);
+  });
+
+  testWidgets('the key of the keyboard adds a person, and the household becomes a family', (tester) async {
+    await usePrefs({});
+    final user = RegisteredUser(id: '1', fullName: 'Alex', email: _email, passwordHash: '', role: 'Usuario');
+    await CashStorageEngine.initializeCleanWorkspaceForNewUser(user);
+    await tester.pumpWidget(ProviderScope(
+        overrides: [authSessionProvider.overrideWith((ref) => user)],
+        child: const MaterialApp(home: Scaffold(body: FamilyView()))));
+    expect(find.textContaining('Modo Personal'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Luis');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(CashStorageEngine.getMembers(_email).map((m) => m.name), ['Alex', 'Luis']);
+    expect(find.textContaining('Modo Familiar'), findsOneWidget);
   });
 
   testWidgets('register, record an expense, pay a bill and undo it', (tester) async {

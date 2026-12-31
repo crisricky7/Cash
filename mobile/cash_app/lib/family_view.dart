@@ -35,6 +35,7 @@ class _FamilyViewState
     extends ConsumerState<FamilyView> {
   final _inviteNameCtrl = TextEditingController();
   final _inviteEmailCtrl = TextEditingController();
+  final _saveButton = GlobalKey<SaveButtonState>();
 
   Future<void> _addPerson() async {
     final name = _inviteNameCtrl.text.trim();
@@ -154,6 +155,12 @@ class _FamilyViewState
                 const SizedBox(height: 12),
                 TextField(
                   controller: _inviteNameCtrl,
+                  textInputAction: AppConfig.isShared
+                      ? TextInputAction.next
+                      : TextInputAction.done,
+                  onSubmitted: AppConfig.isShared
+                      ? null
+                      : (_) => _saveButton.currentState?.press(),
                   decoration: InputDecoration(
                     labelText: tr('Nombre del Familiar'),
                     prefixIcon: const Icon(Icons.badge_outlined),
@@ -165,6 +172,8 @@ class _FamilyViewState
                 TextField(
                   controller: _inviteEmailCtrl,
                   keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _saveButton.currentState?.press(),
                   decoration: InputDecoration(
                     labelText: tr('Correo Electrónico del Familiar'),
                     prefixIcon: const Icon(Icons.mail_outline),
@@ -180,6 +189,7 @@ class _FamilyViewState
                   ),
                 const SizedBox(height: 14),
                 SaveButton(
+                  key: _saveButton,
                   onPressed: _addPerson,
                   label: AppConfig.isShared ? tr('Crear invitación') : tr('Agregar'),
                 ),
