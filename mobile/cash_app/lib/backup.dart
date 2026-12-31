@@ -1,16 +1,15 @@
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:share_plus/share_plus.dart';
 
 import 'account_dialogs.dart';
 import 'api_client.dart';
 import 'app_name.dart';
 import 'chores.dart';
+import 'files.dart';
 import 'household_actions.dart';
 import 'models.dart';
 import 'providers.dart';
@@ -154,29 +153,12 @@ class BackupCard extends ConsumerWidget {
   Future<void> _save(BuildContext context, WidgetRef ref) async {
     final user = ref.read(authSessionProvider);
     if (user == null) return;
-    // Un iPad muestra las opciones junto al botón.
-    final box = context.findRenderObject() as RenderBox?;
     final now = ref.read(clockProvider)();
     final name = '${appName.toLowerCase()}-${DateFormat('yyyy-MM-dd').format(now)}.json';
-    final file = XFile.fromData(
-        utf8.encode(Backup.of(user.email, now).text),
-        name: name,
-        mimeType: 'application/json');
-    await runAction(context, () async {
-      try {
-        if (kIsWeb) {
-          await file.saveTo(name); // La descarga el navegador
-        } else {
-          await SharePlus.instance.share(ShareParams(
-              files: [file],
-              fileNameOverrides: [name],
-              sharePositionOrigin:
-                  box == null ? null : box.localToGlobal(Offset.zero) & box.size));
-        }
-      } catch (_) {
-        throw const CashActionException('No se pudo guardar la copia.');
-      }
-    });
+    await runAction(
+        context,
+        () => saveTextFile(context, name, Backup.of(user.email, now).text,
+            'application/json'));
   }
 
   Future<void> _restore(BuildContext context, WidgetRef ref) async {

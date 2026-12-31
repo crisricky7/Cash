@@ -181,6 +181,7 @@ protectedApi.MapDelete("/transactions/{id:guid}", async (Guid id, ISender sender
 });
 
 app.MapExportEndpoints();
+app.MapTransactionSearch();
 app.MapCatalogsCrudEndpoints();
 app.MapPlanningEndpoints();
 app.MapFamilyEndpoints();

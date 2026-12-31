@@ -15,17 +15,17 @@ public class GetDashboardQueryHandler(IUnitOfWork unitOfWork, HouseholdCalendar 
         var (fromUtc, toUtc) = calendar.MonthRange(request.Year ?? today.Year, request.Month ?? today.Month);
         var accounts = await unitOfWork.Accounts.GetAllAsync(cancellationToken);
         var categories = await unitOfWork.Categories.GetAllAsync(cancellationToken);
-        var monthlyTx = await unitOfWork.Transactions.GetBetweenAsync(fromUtc, toUtc, cancellationToken);
+        var totals = await unitOfWork.Transactions.GetTotalsAsync(new(fromUtc, toUtc), cancellationToken);
+        var expenses = totals.Where(t => t.Type == TransactionType.Expense).ToList();
         var recentTx = await unitOfWork.Transactions.GetRecentWithDetailsAsync(20, cancellationToken);
 
         var totalBalance = accounts.Sum(a => a.Balance);
-        var monthlyIncome = monthlyTx.Where(t => t.Type == TransactionType.Income).Sum(t => t.Amount);
-        var monthlyExpense = monthlyTx.Where(t => t.Type == TransactionType.Expense).Sum(t => t.Amount);
+        var monthlyIncome = totals.Where(t => t.Type == TransactionType.Income).Sum(t => t.Total);
+        var monthlyExpense = expenses.Sum(t => t.Total);
 
-        var memberExpenses = monthlyTx
-            .Where(t => t.Type == TransactionType.Expense)
+        var memberExpenses = expenses
             .GroupBy(t => t.MemberName)
-            .Select(g => new MemberExpenseSummaryDto(g.Key, g.Sum(x => x.Amount)))
+            .Select(g => new MemberExpenseSummaryDto(g.Key, g.Sum(x => x.Total)))
             .OrderByDescending(x => x.TotalSpent)
             .ToList();
 
@@ -35,7 +35,7 @@ public class GetDashboardQueryHandler(IUnitOfWork unitOfWork, HouseholdCalendar 
             .Where(c => c.Type == TransactionType.Expense)
             .Select(c => new CategoryBudgetDto(
                 c.Id, c.Name, c.MonthlyBudget,
-                monthlyTx.Where(t => t.CategoryId == c.Id && t.Type == TransactionType.Expense).Sum(t => t.Amount)
+                expenses.Where(t => t.CategoryId == c.Id).Sum(t => t.Total)
             )).ToList();
 
         return new DashboardDto(totalBalance, monthlyIncome, monthlyExpense, memberExpenses, recentDtos, budgetDtos);

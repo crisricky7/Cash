@@ -33,10 +33,11 @@ public static class ApiDocs
 
         ["GET /api/dashboard"] = "Balance, totals, spending by member and budgets of a month",
         ["GET /api/reports/months"] = "Income, expenses and spending by category of the last months",
-        ["GET /api/reports/export-csv"] = "Export the recent transactions as CSV",
+        ["GET /api/reports/export-csv"] = "Export transactions as CSV, with the filters of the search",
 
         ["GET /api/transactions"] = "List the transactions of a month",
         ["GET /api/transactions/recent"] = "List the last 500 transactions",
+        ["GET /api/transactions/search"] = "Find transactions, newest first, in pages. The first page has the totals",
         ["POST /api/transactions"] = "Record an income or an expense. The same id is recorded once",
         ["PUT /api/transactions/{id}"] = "Correct a transaction and the balances it changed",
         ["DELETE /api/transactions/{id}"] = "Delete a transaction and undo its effect on balances",

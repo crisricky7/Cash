@@ -129,7 +129,7 @@ void main() {
 
     try {
     for (final (tab, part, text, forms) in [
-      (0, 0, 'Movimientos', ['Factura XML', 'Registrar', 'Compra de la semana en el supermercado']),
+      (0, 0, 'Últimos movimientos', ['Factura XML', 'Registrar', 'Compra de la semana en el supermercado']),
       (1, 0, '4. Tipos de Gastos', [
         '+ Cuenta', '+ Billetera Digital', 'Traer movimientos del banco', '+ Nuevo Pago Fijo', '+ Ingreso Fijo',
         '+ Préstamo o Deuda', '+ Rubro de Gasto', '+ Rubro de Ingreso',
@@ -172,6 +172,28 @@ void main() {
         await checkForm();
       }
     }
+    place = 'Movements';
+    container.read(navIndexProvider.notifier).state = 0;
+    await tester.pumpAndSettle();
+    await goDown(find.byType(ListView).first, find.text('Buscar y ver todos'));
+    await tester.tap(find.text('Buscar y ver todos'));
+    await tester.pumpAndSettle();
+    await goDown(find.byType(ListView).last);
+    for (final filter in ['Fechas', 'Tipo', 'Categoría', 'Cuenta', 'Persona']) {
+      place = 'Filter "$filter"';
+      await goDown(find.byType(ListView).last, find.widgetWithText(InputChip, filter));
+      await tester.tap(find.widgetWithText(InputChip, filter));
+      await tester.pumpAndSettle();
+      await checkForm();
+    }
+    place = 'Movements with filters';
+    await tester.enterText(find.byType(TextField).last, 'nothing like this');
+    await tester.pump(const Duration(seconds: 1));
+    if (!await goDown(find.byType(ListView).last, find.text('Quitar los filtros'))) problems.add('$place: no way back');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    container.read(navIndexProvider.notifier).state = 4;
+    await tester.pumpAndSettle();
     for (final option in ['Dar o quitar minutos', 'Límites de uso', 'Resumen semanal', 'Ver historial']) {
       place = 'Form "$option"';
       final list = find.byType(ListView).first;

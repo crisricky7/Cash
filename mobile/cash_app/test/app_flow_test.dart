@@ -114,8 +114,16 @@ void main() {
     expect(CashStorageEngine.getBills(_email).single.category, 'Servicios Básicos');
     expect(find.text('Te quedan \$1.00 de \$36.00'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Eliminar movimiento y revertir saldo').first);
-    await tester.pumpAndSettle();
+    // Deleting asks first.
+    Future<void> delete(String answer) async {
+      await tester.tap(find.byTooltip('Eliminar Internet'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(answer));
+      await tester.pumpAndSettle();
+    }
+    await delete('Cancelar');
+    expect(total(), 965);
+    await delete('Eliminar');
     expect(total(), 1000);
     expect(CashStorageEngine.getBills(_email).single.paidMonth, isNull);
 

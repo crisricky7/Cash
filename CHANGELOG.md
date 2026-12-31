@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Added
 
+- Every movement of the household in one list, with search, filters and their totals, and a CSV file of what it shows. `GET /api/transactions/search` finds them in pages.
 - An icon for the app on Android, iPhone and the web: a white house with a heart, on oak. `app_icon/` puts it in the generated folders.
 - Direct downloads of the Android app in GitHub Releases. `casmy.apk` is for adults and has no sensitive permissions. `casmy-ninos.apk` adds the lock for a child's device.
 - The next 60 days in Copiloto: each known payment and income with the balance after it, and a warning in Hoy when the money does not reach.
@@ -62,6 +63,9 @@ Notable changes to this project, built from the git history. Each release of the
 - An open app only downloads the household again when something may have changed, `GET /api/version`.
 - The API starts faster on a small server, compresses its answers, and closes idle database connections after a minute.
 - On Render, login attempts are limited per person instead of for everyone together.
+- "Hoy" shows the last movements, and deleting one asks first.
+- `GET /api/reports/export-csv` exports every movement instead of the last 500, and takes the filters of the search.
+- The database adds the totals of `GET /api/reports/months` and `GET /api/dashboard`, instead of sending every movement to the API.
 - The app is now called Casmy. Saved data and earlier backup files keep working.
 - The Android app has the id `io.github.crisricky7.cash` instead of `com.example.cash_app`. Android installs it next to an earlier one, and a backup file takes the data to it.
 - The money available each day also leaves out this month's unpaid installments.

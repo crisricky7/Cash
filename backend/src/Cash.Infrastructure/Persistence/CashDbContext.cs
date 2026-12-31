@@ -27,6 +27,7 @@ public class CashDbContext(DbContextOptions<CashDbContext> options, ICurrentUser
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        PlainText.Register(modelBuilder);
         modelBuilder.Entity<User>(e =>
         {
             e.HasIndex(x => x.Email).IsUnique();

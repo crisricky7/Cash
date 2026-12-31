@@ -35,7 +35,7 @@ These features work in both modes:
 - Accounts and wallets, with balances and transfers
 - Income and expense categories with monthly budgets
 - Free-text entry: `Almuerzo 8.50 deuna` becomes an expense with a detected amount, account and category
-- Transaction list with search and a filter by household member
+- Every movement in one list, with search by text or amount, filters by dates, type, category, account and person, the totals of what it shows, and a CSV file of it
 - Invoice entry, by hand or by pasting SRI XML. The VAT is the one in the invoice.
 - Credit card installments, savings goals and recurring bills. Paying a bill or an installment records the expense and lowers the account balance.
 - Monthly totals, budgets and 50/30/20 breakdown for each of the last 12 months, compared with the month before
@@ -75,7 +75,7 @@ In a shared household:
 |---|---|---|
 | Auth | `POST /api/auth/register`, `/login` and `/reset-password`, `POST /api/account/recovery-code` | Create a household or join one with an invitation, issue JWTs, and recover a password with a code |
 | Dashboard | `GET /api/dashboard` | Balance, monthly totals, spending by member, budgets, recent transactions |
-| Transactions | `GET` and `POST /api/transactions`, `GET /api/transactions/recent`, `PUT` and `DELETE /api/transactions/{id}` | List a month or the last 500, record a movement, correct it, or delete it. Balances follow |
+| Transactions | `GET` and `POST /api/transactions`, `GET /api/transactions/recent`, `GET /api/transactions/search`, `PUT` and `DELETE /api/transactions/{id}` | List a month or the last 500, find any by text, amount, type, category, account, person and dates, in pages, record a movement, correct it, or delete it. Balances follow |
 | Catalogs | `GET /api/catalogs`, `POST`, `PUT` and `DELETE` under `/api/catalogs/accounts`, `POST`, `PUT` and `DELETE` under `/api/catalogs/categories`, `POST /api/catalogs/accounts/transfer` | Manage accounts and categories, and transfer between accounts |
 | Planning | `/api/bills`, `/api/installments`, `/api/goals` | Recurring bills, card installments and savings goals. `POST .../pay` records the expense, and `POST /api/bills/{id}/payments` links a recorded one. A bill in an income category is a recurring income. |
 | Shopping | `/api/shopping`, `POST /api/shopping/checkout` | The shared list. Checkout records one expense and removes what was bought. |
@@ -84,7 +84,7 @@ In a shared household:
 | Chores | `/api/children`, `/api/chores`, `/api/chore-requests` | Children, their chores, approvals, minutes, limits, timer and linked devices |
 | Child's device | `POST /api/auth/child`, `/api/child` | Link a device with a code that works once for 15 minutes. Its session only reaches the child's own chores and timer. |
 | Import | `POST /api/import` | Copy the data of one device into an empty household |
-| Reports | `GET /api/reports/months?count=12`, `GET /api/reports/export-csv` | Income, expenses and spending by category for each month, or export recent transactions |
+| Reports | `GET /api/reports/months?count=12`, `GET /api/reports/export-csv` | Income, expenses and spending by category for each month, or export transactions as CSV with the same filters |
 | Health | `GET /health`, `GET /health/live`, `GET /api/version` | Tell whether the API responds, with or without its database, and whether there may be something new to load |
 | Reference | `GET /openapi/v1.json` | Describes every endpoint in OpenAPI |
 
@@ -354,7 +354,7 @@ Unchecked items are planned.
 - [x] Offline support: a local cache and movements that sync with the API
 - [ ] Internationalization in English and Spanish
 - [ ] Accessibility: screen reader labels, contrast and text scaling
-- [ ] Performance: paginated transaction lists and database-side aggregation
+- [x] Performance: paginated transaction lists and database-side aggregation
 
 ### Ideas
 

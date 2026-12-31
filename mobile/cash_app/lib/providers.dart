@@ -15,8 +15,6 @@ final authSessionProvider = StateProvider<RegisteredUser?>(
 final isDarkModeProvider = StateProvider<bool>((ref) => false);
 final navIndexProvider = StateProvider<int>((ref) => 0);
 final copilotSubTabProvider = StateProvider<int>((ref) => 0);
-final selectedMemberFilterProvider = StateProvider<String?>((ref) => null);
-final searchQueryProvider = StateProvider<String>((ref) => '');
 
 final accountsProvider = StateProvider<List<AccountModel>>((ref) {
   final user = ref.watch(authSessionProvider);

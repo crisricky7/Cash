@@ -10,6 +10,8 @@ import 'household_actions.dart';
 import 'loans.dart';
 import 'models.dart';
 import 'money.dart';
+import 'movements.dart';
+import 'movements_view.dart';
 import 'month_report.dart';
 import 'payments.dart';
 import 'planning.dart';
@@ -94,7 +96,10 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           final isDigital = a.type == 'Billetera Digital';
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
+            clipBehavior: Clip.antiAlias,
             child: ItemTile(
+              onTap: () =>
+                  openMovements(context, MovementFilter(account: a.name)),
               leading: CircleAvatar(
                 backgroundColor: isDigital ? context.scheme.primary : null,
                 foregroundColor: isDigital ? context.scheme.onPrimary : null,
@@ -235,7 +240,10 @@ class WalletsAndCatalogsView extends ConsumerWidget {
               : 0.0;
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
+            clipBehavior: Clip.antiAlias,
             child: ListTile(
+              onTap: () => openMovements(
+                  context, MovementFilter.month(now, category: c.name)),
               // The amounts go below a name that needs the whole line.
               title: Wrap(
                 alignment: WrapAlignment.spaceBetween,
