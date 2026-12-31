@@ -9,6 +9,7 @@ Notable changes to this project, built from the git history. Each release of the
 - An icon for the app on Android, iPhone and the web: a white house with a heart, on oak. `app_icon/` puts it in the generated folders.
 - Direct downloads of the Android app in GitHub Releases. `casmy.apk` is for adults and has no sensitive permissions. `casmy-ninos.apk` adds the lock for a child's device.
 - The next 60 days in Copiloto: each known payment and income with the balance after it, and a warning in Hoy when the money does not reach.
+- Someone who used the app without a server is told, when it starts using one, that their data is still on the device and how to copy it.
 - The app waits for a free server that was asleep and says so, instead of showing an error.
 - The API accepts the `postgresql://` address that Neon gives, and has a health check that does not use the database, `GET /health/live`.
 - A daily chore can be only for some days of the week, and a child can have other limits on Saturday and Sunday. Adds the `ChoreDaysAndWeekendLimits` migration.

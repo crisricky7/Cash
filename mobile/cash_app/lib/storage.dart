@@ -158,6 +158,9 @@ class CashStorageEngine {
       LocalShopping(email).load().isNotEmpty ||
       getAccounts(email).any((a) => a.balance != 0);
 
+  static List<RegisteredUser> usersWithData() =>
+      getRegisteredUsers().where((u) => hasData(u.email)).toList();
+
   static Future<void> replaceUser(RegisteredUser user) => saveRegisteredUsers([
         for (final u in getRegisteredUsers()) u.id == user.id ? user : u
       ]);
