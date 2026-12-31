@@ -100,6 +100,9 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Fixed
 
+- On Android, the Tareas or Familia tab failed after adding someone whose name starts with an emoji.
+- The key of the keyboard saves the name of a child, and a touch outside the dialog no longer loses it.
+- Without a server, the menu of a child explains why their own device cannot be linked yet.
 - Dark mode stays on after closing the app.
 - The chart of the last months fits with letters at twice the size, also with twelve of them.
 - App totals, budgets, 50/30/20 and family split added up all months. They now use the current month.

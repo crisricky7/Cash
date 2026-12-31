@@ -1,6 +1,6 @@
 #!/bin/bash
 # A release build on a running emulator. It leaves out the code and the images that seem unused, and the other tests run
-# a debug build, so this reads a receipt and waits for a reminder in one like the app that people install.
+# a debug build, so this adds a child, reads a receipt and waits for a reminder in one like the app that people install.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 screens=build/android-screens
@@ -48,4 +48,4 @@ if ! arrived; then
 fi
 
 adb uninstall "$package"
-echo "The release build reads a receipt, and its reminder arrives."
+echo "The release build adds a child and reads a receipt, and its reminder arrives."
