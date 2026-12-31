@@ -158,7 +158,7 @@ class PhoneReminders implements ReminderDevice {
             body: r.body,
             // El mismo instante en cualquier zona.
             scheduledDate: tz.TZDateTime.from(at, tz.UTC),
-            // Puede llegar unos minutos tarde, y así no pide otro permiso.
+            // Android puede tardar hasta una hora, y así no pide otro permiso.
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             notificationDetails: NotificationDetails(
               android: AndroidNotificationDetails('payments', tr('Pagos por vencer'),
@@ -239,7 +239,7 @@ class RemindersSwitch extends ConsumerWidget {
         title: Text(tr('Avisos en este teléfono'),
             style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(
-            tr('Cerca de las 9 de la mañana, el día antes y el día en que vence un pago, una cuota o un préstamo.')),
+            tr('Entre las 9 y las 10 de la mañana, el día antes y el día en que vence un pago, una cuota o un préstamo.')),
         value: ref.watch(remindersOnProvider),
         onChanged: (v) => _change(context, ref, v),
       ),

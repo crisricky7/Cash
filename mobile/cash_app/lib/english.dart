@@ -747,8 +747,8 @@ const english = <String, String>{
   'Permite las notificaciones de {} en los ajustes del teléfono y vuelve a intentarlo.':
       'Allow the notifications of {} in the settings of the phone and try again.',
   'Avisos en este teléfono': 'Reminders on this phone',
-  'Cerca de las 9 de la mañana, el día antes y el día en que vence un pago, una cuota o un préstamo.':
-      'Around 9 in the morning, the day before and the day a bill, an installment or a loan is due.',
+  'Entre las 9 y las 10 de la mañana, el día antes y el día en que vence un pago, una cuota o un préstamo.':
+      'Between 9 and 10 in the morning, the day before and the day a bill, an installment or a loan is due.',
   'Esa cuenta o categoría ya no existe.':
       'That account or category no longer exists.',
   'Lista de compras': 'Shopping list',

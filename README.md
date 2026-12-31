@@ -42,7 +42,7 @@ These features work in both modes:
 - Money lent to or borrowed from other people, with partial payments and an optional payment date. It is part of the net worth, but not an expense, an income or money to spend.
 - Reminders inside the app for bills, installments and loans due within a week, and for budgets almost used or exceeded
 - The next 60 days: each known payment and income, what is left after it, and a warning when the money does not reach
-- Phone notifications the day before a bill, installment or loan is due and on that day, in the Android and iOS apps. Each phone turns them on, and they carry no amounts.
+- Phone notifications the day before a bill, installment or loan is due and on that day, in the Android and iOS apps, between 9 and 10 in the morning. Each phone turns them on, and they carry no amounts.
 - Income that repeats every month, such as a salary. It does not count as available money until it is received.
 - Importing a bank statement from a CSV file or pasted rows. The columns are recognized by their titles, in Spanish or English, and movements already recorded are left unchecked. A row that looks like a recurring bill can mark it as paid.
 - Marking a bill as paid with a movement that is already recorded, without a second expense
