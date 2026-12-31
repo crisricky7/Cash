@@ -91,6 +91,9 @@ abstract class HouseholdActions {
   /// Reemplaza el código para recuperar la contraseña propia. Devuelve el nuevo.
   Future<String> newRecoveryCode(String password);
 
+  /// Con ella se borra todo lo anotado, salvo que en el hogar haya más personas. Cierra la sesión.
+  Future<void> deleteOwnAccount(String password);
+
   /// Una copia de todo lo anotado, para guardarla en un archivo.
   Future<Backup> backup();
 
@@ -162,8 +165,12 @@ Future<bool> runAction(
 /// Botón que no admite un segundo toque mientras guarda, para no duplicar movimientos.
 class SaveButton extends StatefulWidget {
   final Future<void> Function() onPressed;
-  final String label;
-  const SaveButton({super.key, required this.onPressed, required this.label});
+  final String label, busyLabel;
+  const SaveButton(
+      {super.key,
+      required this.onPressed,
+      required this.label,
+      this.busyLabel = 'Guardando...'});
   @override
   State<SaveButton> createState() => _SaveButtonState();
 }
@@ -186,7 +193,7 @@ class _SaveButtonState extends State<SaveButton> {
         style: FilledButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20)),
         onPressed: _busy ? null : _press,
-        child: Text(_busy ? 'Guardando...' : widget.label),
+        child: Text(_busy ? widget.busyLabel : widget.label),
       );
 }
 
@@ -560,13 +567,25 @@ class LocalHouseholdActions implements HouseholdActions {
       .where((m) => m.id != member.id)
       .toList());
 
-  @override
-  Future<String> newRecoveryCode(String password) async {
+  /// La cuenta como está guardada, si [password] es la suya.
+  Future<RegisteredUser> _confirmed(String password) async {
     final user = CashStorageEngine.getRegisteredUsers()
         .firstWhere((u) => u.id == _user.id);
     if (!await PasswordHasher.verify(password, user.passwordHash)) {
       throw const CashActionException('La contraseña no es correcta.');
     }
+    return user;
+  }
+
+  @override
+  Future<void> deleteOwnAccount(String password) async {
+    await CashStorageEngine.deleteUser(await _confirmed(password));
+    await signOut();
+  }
+
+  @override
+  Future<String> newRecoveryCode(String password) async {
+    final user = await _confirmed(password);
     final code = RecoveryCode.create();
     await CashStorageEngine.replaceUser(user.copyWith(
         recoveryCodeHash:
@@ -1002,6 +1021,16 @@ class SharedHouseholdActions implements HouseholdActions {
         token: i['invitationToken'],
       );
 
+  /// Para lo que no cambia lo que se ve. Una sesión vencida se cierra.
+  Future<T> _ask<T>(Future<T> Function() request) async {
+    try {
+      return await request();
+    } on CashActionException catch (e) {
+      if (e.sessionExpired) await _expireSession();
+      rethrow;
+    }
+  }
+
   Future<T> _change<T>(Future<T> Function() request) async {
     try {
       final result = await request();
@@ -1386,6 +1415,17 @@ class SharedHouseholdActions implements HouseholdActions {
           {'password': password}))['recoveryCode'];
 
   @override
+  Future<void> deleteOwnAccount(String password) async {
+    _requireNothingPending();
+    final userId = _userId;
+    await _ask(
+        () => _api.post('/api/account/delete', {'password': password}));
+    await PendingQueue.clear(userId);
+    await PendingChecks.clear(userId);
+    await _expireSession();
+  }
+
+  @override
   Future<String> recoveryCodeFor(HouseholdMember member) async =>
       (await _api.post('/api/family/members/${member.id}/recovery-code',
           {}))['recoveryCode'];
@@ -1428,13 +1468,8 @@ class SharedHouseholdActions implements HouseholdActions {
     // Antes se envía lo pendiente. Si algo no se pudo enviar, la copia estaría incompleta.
     await refresh();
     _requireNothingPending();
-    try {
-      return Backup.shared(
-          await _api.get('/api/export'), _ref.read(clockProvider)());
-    } on CashActionException catch (e) {
-      if (e.sessionExpired) await _expireSession();
-      rethrow;
-    }
+    final dynamic household = await _ask(() => _api.get('/api/export'));
+    return Backup.shared(household, _ref.read(clockProvider)());
   }
 
   @override

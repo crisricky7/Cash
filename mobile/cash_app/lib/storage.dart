@@ -164,6 +164,21 @@ class CashStorageEngine {
   static Future<void> replaceUser(RegisteredUser user) => saveRegisteredUsers([
         for (final u in getRegisteredUsers()) u.id == user.id ? user : u
       ]);
+
+  /// Borra la cuenta y todo lo que guardó en este dispositivo.
+  static Future<void> deleteUser(RegisteredUser user) async {
+    final prefix = _userKey(user.email, '');
+    for (final key in globalPrefs.getKeys()) {
+      if (key.startsWith(prefix)) await globalPrefs.remove(key);
+    }
+    if (getLastEmail() == user.email.toLowerCase().trim()) {
+      await globalPrefs.remove(_lastBioEmailKey);
+    }
+    await saveRegisteredUsers([
+      for (final u in getRegisteredUsers())
+        if (u.id != user.id) u
+    ]);
+  }
 }
 
 /// Un código como ABCD-EFGH-JKMN-PQRS para cambiar una contraseña olvidada.

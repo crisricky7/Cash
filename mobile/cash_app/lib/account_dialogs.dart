@@ -141,7 +141,10 @@ class _PasswordDialogState extends State<_PasswordDialog> {
           TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancelar')),
-          SaveButton(onPressed: _submit, label: widget.button),
+          SaveButton(
+              onPressed: _submit,
+              label: widget.button,
+              busyLabel: 'Un momento...'),
         ],
       );
 }
@@ -269,30 +272,74 @@ class _JoinHouseholdCardState extends ConsumerState<JoinHouseholdCard> {
       );
 }
 
-class RecoveryCodeCard extends ConsumerWidget {
-  const RecoveryCodeCard({super.key});
+class MyAccountCard extends ConsumerWidget {
+  const MyAccountCard({super.key});
+
+  Future<void> _newCode(BuildContext context, WidgetRef ref) async {
+    String? code;
+    final done = await askPassword(
+      context,
+      title: 'Crear otro código',
+      message: 'El código anterior dejará de funcionar.',
+      button: 'Crear código',
+      action: (password) async => code = await ref
+          .read(householdActionsProvider)
+          .newRecoveryCode(password),
+    );
+    if (done && context.mounted) await showRecoveryCode(context, code!);
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final hasOthers =
+        AppConfig.isShared && ref.read(householdMembersProvider).length > 1;
+    if (hasOthers && ref.read(canInviteProvider)) {
+      await runAction(
+          context,
+          () => throw const CashActionException(
+              'Hay más personas en tu hogar. Primero elige "Hacer titular" en el menú de una de ellas.'));
+      return;
+    }
+    final String effect;
+    if (hasOthers) {
+      effect =
+          'Se borra tu cuenta. Lo que anotaste se queda en el hogar, con tu nombre. No se puede deshacer.';
+    } else {
+      effect =
+          'Se borran tu cuenta y todo lo anotado${AppConfig.isShared ? ' en tu hogar' : ' en este dispositivo'}. No se puede deshacer. Si quieres conservarlo, guarda antes una copia.';
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    final actions = ref.read(householdActionsProvider);
+    final done = await askPassword(context,
+        title: 'Eliminar mi cuenta',
+        message: effect,
+        button: 'Eliminar',
+        action: actions.deleteOwnAccount);
+    if (done) {
+      messenger.showSnackBar(
+          const SnackBar(content: Text('Tu cuenta se eliminó.')));
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Card(
         margin: const EdgeInsets.only(top: 16),
-        child: ListTile(
-          leading: const Icon(Icons.key_outlined),
-          title: const Text('Mi código de recuperación',
-              style: TextStyle(fontWeight: FontWeight.bold)),
-          subtitle: const Text('Crea otro si no guardaste el tuyo.'),
-          onTap: () async {
-            String? code;
-            final done = await askPassword(
-              context,
-              title: 'Crear otro código',
-              message: 'El código anterior dejará de funcionar.',
-              button: 'Crear código',
-              action: (password) async => code = await ref
-                  .read(householdActionsProvider)
-                  .newRecoveryCode(password),
-            );
-            if (done && context.mounted) await showRecoveryCode(context, code!);
-          },
+        child: Column(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.key_outlined),
+              title: const Text('Mi código de recuperación',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('Crea otro si no guardaste el tuyo.'),
+              onTap: () => _newCode(context, ref),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_off_outlined),
+              title: const Text('Eliminar mi cuenta',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('Borra tu cuenta y tus datos.'),
+              onTap: () => _delete(context, ref),
+            ),
+          ],
         ),
       );
 }
