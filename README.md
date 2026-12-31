@@ -35,7 +35,7 @@ These features work in both modes:
 - Accounts and wallets, with balances and transfers
 - Income and expense categories with monthly budgets
 - Free-text entry: `Almuerzo 8.50 deuna` or `Lunch 8.50 deuna` becomes an expense with a detected amount, account and category
-- Every movement in one list, with search by text or amount, filters by dates, type, category, account and person, the totals of what it shows, and a CSV file of it
+- Every movement in one list, with search by text or amount, filters by dates, type, category, account and person, the totals of what it shows, and an Excel file of it
 - Invoice entry from a photo in the Android and iOS apps, from an SRI XML file, or by hand. The app finds the shop, the date, the total and the VAT, and the person checks them before saving. The phone itself reads the photo, and the app does not keep it.
 - Credit card installments, savings goals and recurring bills. Paying a bill or an installment records the expense and lowers the account balance.
 - Monthly totals, budgets and 50/30/20 breakdown for each of the last 12 months, compared with the month before
@@ -56,7 +56,7 @@ These features work in both modes:
 - Chores for children, once, on the days of the week an adult chooses, or weekly. An adult approves them, they earn minutes of screen time, and a timer spends them. An adult can set a limit of minutes per day and the hours when they can be used, with other limits for the weekend; the minutes left stay for another day. A weekly summary shows the chores done and the minutes earned and used.
 - A child's screen with only their chores and minutes. In a shared household it opens on the child's own device, linked with a code; in local mode an adult hands over the device and needs the password to come back.
 - A lock that keeps other apps closed while no minutes are being used, on Android and, still untested on real devices, on iPhone and iPad
-- CSV export to the clipboard
+- An Excel file (`.xlsx`) of the transactions of a month. Its dates and amounts work in any language of Excel.
 - Dark mode and a responsive layout for mobile and web
 - Spanish and English. The app starts in the language of the device, and it can be changed in Familia or before signing in.
 
@@ -331,7 +331,7 @@ Cash/
 │   │   ├── forecast.dart      # The next 60 days of payments and the money left
 │   │   ├── loans.dart         # Money lent and borrowed
 │   │   ├── backup.dart        # Backup files, of a device or a shared household
-│   │   ├── money.dart         # Amounts, movements, CSV, free text and SRI invoices
+│   │   ├── money.dart         # Amounts, movements, free text and SRI invoices
 │   │   ├── receipt.dart       # What a photo of an invoice says
 │   │   ├── planning.dart      # Months, due payments, budgets and who owes whom
 │   │   ├── month_report.dart, household_cards.dart  # Months, reminders and split

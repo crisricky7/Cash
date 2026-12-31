@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
@@ -9,17 +10,21 @@ import 'package:share_plus/share_plus.dart';
 import 'api_client.dart';
 import 'language.dart';
 
-/// Las pruebas lo cambian, porque no tienen a dónde guardar.
+/// Las pruebas los cambian, porque no tienen a dónde guardar.
 final saveTextFileProvider = Provider((_) => saveTextFile);
+final saveFileProvider = Provider((_) => saveFile);
 
-/// Guarda [text] en un archivo: la web lo descarga, y un teléfono pregunta a dónde enviarlo.
+Future<bool> saveTextFile(
+        BuildContext button, String name, String text, String mimeType) =>
+    saveFile(button, name, utf8.encode(text), mimeType);
+
+/// Guarda [bytes] en un archivo: la web lo descarga, y un teléfono pregunta a dónde enviarlo.
 /// [button] es de donde sale: un iPad muestra las opciones a su lado.
 /// Devuelve false si la persona cerró las opciones sin elegir ninguna.
-Future<bool> saveTextFile(
-    BuildContext button, String name, String text, String mimeType) async {
+Future<bool> saveFile(
+    BuildContext button, String name, Uint8List bytes, String mimeType) async {
   final box = button.findRenderObject() as RenderBox?;
-  final file =
-      XFile.fromData(utf8.encode(text), name: name, mimeType: mimeType);
+  final file = XFile.fromData(bytes, name: name, mimeType: mimeType);
   try {
     if (kIsWeb) {
       await file.saveTo(name);

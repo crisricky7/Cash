@@ -17,6 +17,7 @@ import 'month_report.dart';
 import 'movement_form.dart';
 import 'movements.dart';
 import 'providers.dart';
+import 'spreadsheet.dart';
 import 'theme.dart';
 
 final _day = DateFormat('dd/MM/yyyy');
@@ -25,6 +26,43 @@ void openMovements(BuildContext context,
         [MovementFilter filter = const MovementFilter()]) =>
     Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => MovementsView(filter: filter)));
+
+/// Guarda en un archivo de Excel los movimientos que cumplen [filter]. [button] es el que se tocó.
+Future<void> saveMovements(
+    BuildContext button, WidgetRef ref, MovementFilter filter) {
+  final actions = ref.read(householdActionsProvider);
+  final save = ref.read(saveFileProvider);
+  final day = DateFormat('yyyy-MM-dd').format(ref.read(clockProvider)());
+  return runAction(button, () async {
+    final items = await actions.everyMovement(filter);
+    if (!button.mounted) return;
+    await save(
+        button,
+        '${appName.toLowerCase()}-movimientos-$day.xlsx',
+        writeSpreadsheet(tr('Movimientos'), [
+          [
+            tr('Fecha'), tr('Tipo'), tr('Categoría'), tr('Descripción'), //
+            tr('Cuenta'), tr('Cuenta destino'), tr('Persona'), tr('Monto (USD)')
+          ],
+          for (final t in items)
+            [
+              t.date,
+              switch (t.type) {
+                1 => tr('Ingreso'),
+                3 => trFilled('Transferencia'),
+                _ => tr('Gasto'),
+              },
+              t.type == 3 ? '' : trFilled(t.categoryName),
+              trFilled(t.description),
+              trFilled(t.accountName),
+              trFilled(t.destinationAccountName ?? ''),
+              t.memberName,
+              t.amount,
+            ]
+        ]),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  });
+}
 
 /// Un movimiento de una lista. Se toca para editarlo.
 class MovementTile extends ConsumerWidget {
@@ -208,19 +246,6 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
 
   void _reload() => _search(atLeast: _items.length);
 
-  Future<void> _export(BuildContext button) async {
-    final name =
-        '${appName.toLowerCase()}-movimientos-${DateFormat('yyyy-MM-dd').format(ref.read(clockProvider)())}.csv';
-    await runAction(button, () async {
-      final items =
-          await ref.read(householdActionsProvider).everyMovement(_filter);
-      if (!button.mounted) return;
-      // Con esta marca, Excel lee bien las tildes.
-      await saveTextFile(button, name, '\uFEFF${generateTransactionsCsv(items)}',
-          'text/csv');
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     // Anotó algo otra persona, o cambió un movimiento de esta lista.
@@ -237,9 +262,9 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
         actions: [
           Builder(
             builder: (button) => IconButton(
-              tooltip: tr('Guardar estos movimientos en un archivo de Excel (CSV)'),
+              tooltip: tr('Guardar estos movimientos en un archivo de Excel'),
               icon: const Icon(Icons.file_download_outlined),
-              onPressed: _items.isEmpty ? null : () => _export(button),
+              onPressed: _items.isEmpty ? null : () => saveMovements(button, ref, _filter),
             ),
           ),
         ],

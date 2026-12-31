@@ -159,16 +159,23 @@ DateTime dueAfterPayment(DateTime due, DateTime paid) =>
 
 /// Cuándo se paga [card]. Si su fecha pasó y todo lo que debe es posterior, no está atrasada: toca el mes siguiente.
 DateTime? cardDueDate(AccountModel card, List<TxItem> movements, DateTime now) {
-  final due = card.dueDate;
-  if (due == null || !due.isBefore(DateTime(now.year, now.month, now.day))) {
-    return due;
-  }
-  final after = DateTime(due.year, due.month, due.day + 1);
-  final newer = movements
+  final first = card.dueDate;
+  if (first == null) return null;
+  // Lo que se compró después de [day], que se paga más tarde.
+  double boughtAfter(DateTime day) => movements
       .where((t) =>
-          t.type != 1 && t.accountName == card.name && !t.date.isBefore(after))
+          t.type != 1 &&
+          t.accountName == card.name &&
+          !t.date.isBefore(DateTime(day.year, day.month, day.day + 1)))
       .fold(0.0, (s, t) => s + t.amount);
-  return _cents(0 - card.balance) <= _cents(newer) ? nextMonthly(due, now) : due;
+  var due = first;
+  for (var i = 1;
+      due.isBefore(DateTime(now.year, now.month, now.day)) &&
+          _cents(0 - card.balance) <= _cents(boughtAfter(due));
+      i++) {
+    due = dueDateIn(DateTime(first.year, first.month + i), first.day);
+  }
+  return due;
 }
 
 /// Una deuda con fecha de un mes anterior sigue aquí hasta que se pague.
