@@ -14,6 +14,7 @@ adb logcat -c
 adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 > /dev/null
 
 results() { adb logcat -d -s flutter | tr -d '\r'; }
+sleep 3
 for _ in $(seq 120); do
   sleep 1
   if results | grep -E 'All tests passed!|Some tests failed' > /dev/null || ! adb shell pidof "$package" > /dev/null; then break; fi
@@ -25,14 +26,13 @@ if ! results | grep -F 'All tests passed!' > /dev/null; then
   exit 1
 fi
 
-# The reminder is for one hour later, so the clock of the emulator goes forward. Only root can change it.
-set_clock() { adb shell date -u "$(date -u -d "$1" +%m%d%H%M%Y.%S)"; }
-adb root
-adb wait-for-device
-adb shell settings put global auto_time 0
-set_clock '+2 hours'
+# The reminder is for half a minute later, and it usually arrives with the app closed. Android can deliver it a bit late:
+# up to three quarters of the time that was left. Changing the clock would not help, because it keeps that margin.
+adb shell input keyevent KEYCODE_HOME
+sleep 1
+adb shell am kill "$package"
 arrived() { adb shell dumpsys notification --noredact | tr -d '\r' | grep -F 'vence un pago'; }
-for _ in $(seq 60); do
+for _ in $(seq 120); do
   if arrived > /dev/null; then break; fi
   sleep 1
 done
@@ -47,9 +47,5 @@ if ! arrived; then
   exit 1
 fi
 
-set_clock now
-adb shell settings put global auto_time 1
-adb unroot
-adb wait-for-device
 adb uninstall "$package"
 echo "The release build reads a receipt, and its reminder arrives."

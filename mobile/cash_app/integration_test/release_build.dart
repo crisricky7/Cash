@@ -12,7 +12,7 @@ void main() {
   testWidgets('one reminder stays, for the script to see it arrive', (tester) async {
     final device = PhoneReminders();
     await device.replaceAll([
-      (id: 1, at: DateTime.now().add(const Duration(hours: 1)), title: 'Mañana vence un pago', body: 'Luz'),
+      (id: 1, at: DateTime.now().add(const Duration(seconds: 30)), title: 'Mañana vence un pago', body: 'Luz'),
     ]);
     expect(await device.scheduled, 1);
   });
