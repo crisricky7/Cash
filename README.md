@@ -176,7 +176,7 @@ flowchart TB
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - [Docker](https://www.docker.com/) with Compose
 - [Flutter](https://docs.flutter.dev/get-started/install) (stable channel)
-- JDK 17, only to build the Android APK
+- JDK 21, only to build the Android APK
 
 ### Backend
 
