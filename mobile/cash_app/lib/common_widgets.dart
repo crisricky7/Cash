@@ -220,6 +220,9 @@ class FormButtons extends StatelessWidget {
   }
 }
 
+/// La primera letra de un nombre. Un emoji ocupa varias posiciones, y Android no puede mostrar solo una.
+String initialOf(String name) => name.characters.first.toUpperCase();
+
 /// El día de un movimiento, que no puede ser futuro. Conserva la hora.
 class DateButton extends StatelessWidget {
   final DateTime date;

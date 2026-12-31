@@ -271,6 +271,8 @@ const english = <String, String>{
   'Resumen semanal': 'Weekly summary',
   'Ver historial': 'See history',
   'Vincular su dispositivo': 'Link their device',
+  'Todavía no se puede: {} guarda todo solo en este dispositivo. Mientras tanto, {} puede ver aquí sus tareas y sus minutos con "Pasarle este dispositivo".':
+      'Not possible yet: {} keeps everything on this device only. Meanwhile, {} can see their chores and minutes here with "Hand over this device".',
   'Pasarle este dispositivo': 'Hand over this device',
   'Todavía no tiene tareas.': 'No chores yet.',
   ' • Por aprobar': ' • To approve',

@@ -217,6 +217,37 @@ void main() {
     expect(child().isUsingTime(now), isTrue);
   });
 
+  testWidgets('an adult adds a child with the key of the keyboard', (tester) async {
+    await tester.pumpWidget(ProviderScope(overrides: [
+      authSessionProvider.overrideWith((ref) => RegisteredUser(id: '1', fullName: 'Alex', email: _email, role: 'Titular', passwordHash: '')),
+    ], child: const MaterialApp(home: Scaffold(body: ChoresView()))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agregar hijo/a'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'emma');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('Ya hay un perfil con ese nombre.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '👧🏽 Sofía');
+    // A touch outside only closes the keyboard.
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await tester.showKeyboard(find.byType(TextField));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('👧🏽'), findsOneWidget);
+    expect(LocalChores(_email).profiles().map((c) => c.name), ['Emma', '👧🏽 Sofía']);
+
+    await tester.tap(find.byTooltip('Opciones de Emma'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Vincular su dispositivo'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Todavía no se puede'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('an adult reads the weeks of a child', (tester) async {
     final real = LocalChores(_email);
     await real.adjust(real.profiles().single.id, 90, '');

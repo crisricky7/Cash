@@ -27,8 +27,12 @@ void main() {
 
     Future<void> tap(Finder finder) async {
       await waitFor(finder);
-      await Scrollable.ensureVisible(tester.element(finder.first), alignment: 0.5);
-      await tester.pump(const Duration(milliseconds: 300));
+      // The keyboard of the phone can still be opening, and it covers what was visible.
+      for (var i = 0; i < 20; i++) {
+        await Scrollable.ensureVisible(tester.element(finder.first), alignment: 0.5);
+        await tester.pump(const Duration(milliseconds: 300));
+        if (finder.first.hitTestable().evaluate().isNotEmpty) break;
+      }
       await tester.tap(finder.first);
       await tester.pump(const Duration(milliseconds: 500));
     }
