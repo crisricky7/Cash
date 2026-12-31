@@ -565,11 +565,8 @@ const english = <String, String>{
       'You have transactions to send to this household. Wait until they are sent, or delete them.',
   'Llega hoy': 'Arrives today',
   'Llega mañana': 'Arrives tomorrow',
-  'Fecha,Tipo,Categoria,Descripcion,Cuenta_Billetera,Miembro,Monto_USD':
-      'Date,Type,Category,Description,Account,Person,Amount_USD',
-  'INGRESO': 'INCOME',
-  'TRANSFERENCIA': 'TRANSFER',
-  'GASTO': 'EXPENSE',
+  'Fecha': 'Date',
+  'Cuenta destino': 'To account',
   'Se esperaba el {}': 'It was expected on {}',
   'Se esperaba el día {}': 'It was expected on day {}',
   'Llega en {} días': 'Arrives in {} days',
@@ -675,8 +672,6 @@ const english = <String, String>{
   'No cambia tus cuentas.': 'It does not change your accounts.',
   '{} · Control de Gastos Personal y Familiar':
       '{} · Personal and family finances',
-  'Movimientos copiados. Pégalos en Excel o Google Sheets.':
-      'Transactions copied. Paste them in Excel or Google Sheets.',
   'Mes anterior': 'Previous month',
   'Mes siguiente': 'Next month',
   'Ingresos': 'Income',
@@ -693,8 +688,7 @@ const english = <String, String>{
   'Gastos hormiga (hasta \$15)': 'Small expenses (up to \$15)',
   '{} en {}, {} en total. A ese ritmo serían {} al año.':
       '{} in {}, {} in total. At that pace it would be {} a year.',
-  'Copiar movimientos para Excel (CSV)':
-      'Copy the transactions for Excel (CSV)',
+  'Guardar {} en Excel': 'Save {} in Excel',
   ' • En {}: {}': ' • In {}: {}',
   '{}% de los gastos{}': '{}% of the expenses{}',
   'Máximo {}': 'Highest {}',
@@ -722,8 +716,8 @@ const english = <String, String>{
   'No se pudo enviar: {}': 'It could not be sent: {}',
   'Por enviar • {}': 'To send • {}',
   'Movimientos': 'Transactions',
-  'Guardar estos movimientos en un archivo de Excel (CSV)':
-      'Save these transactions in an Excel file (CSV)',
+  'Guardar estos movimientos en un archivo de Excel':
+      'Save these transactions in an Excel file',
   'Este mes': 'This month',
   'El mes pasado': 'Last month',
   'Buscar': 'Search',

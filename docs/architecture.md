@@ -82,6 +82,7 @@ The app has two modes, chosen when it is built. Without `CASH_API_URL`, the data
 - **Without a connection**, the shared mode shows the last known data. New movements wait in a queue and are sent once.
 - **Texts** are written in Spanish, inside `tr()`, and `english.dart` has the English of each one. What the app stores by itself, such as the name of the first categories, stays in Spanish and `trFilled()` shows it in the chosen language. A search in English sends the server the stored words too.
 - **Photos of invoices** are read by the phone. `packages/text_reader` gives the lines and where they are, and `receipt.dart` decides which one is the shop, the date, the VAT and the total. If it finds no total, the field stays empty: it does not guess.
+- **Excel files** are read and written by `spreadsheet.dart`, without a plugin. A written date or amount keeps its type, because a CSV depends on the language of each Excel.
 - **Bank statements** end as rows of text cells, whatever the file is. `spreadsheet.dart` turns `.xlsx`, `.xls` and HTML tables into them, and `bank_statement.dart` finds the columns by their titles.
 - **What is owed** is an account with a negative balance: a loan with the name of the person, or a credit card. Paying it is a transfer, so nothing is counted twice as an expense.
 - **Release builds** leave out the code that seems unused, so what only exists by its name needs a keep rule, as in `packages/text_reader/android/consumer-rules.pro`. `tool/test_release.sh` runs one on the emulator.

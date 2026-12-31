@@ -76,34 +76,6 @@ List<TxItem> renameCategoryInTransactions(
         .toList();
 
 // ============================================================================
-// EXPORTACIÓN CSV (RFC 4180)
-// ============================================================================
-String escapeCsvField(String value) {
-  final needsQuotes = value.contains(',') ||
-      value.contains('"') ||
-      value.contains('\n') ||
-      value.contains('\r');
-  return needsQuotes ? '"${value.replaceAll('"', '""')}"' : value;
-}
-
-String generateTransactionsCsv(List<TxItem> items) {
-  final buffer = StringBuffer();
-  buffer.writeln(tr(
-      'Fecha,Tipo,Categoria,Descripcion,Cuenta_Billetera,Miembro,Monto_USD'));
-  for (final t in items) {
-    final tipo = switch (t.type) {
-      1 => tr('INGRESO'),
-      3 => tr('TRANSFERENCIA'),
-      _ => tr('GASTO'),
-    };
-    final fecha = DateFormat('yyyy-MM-dd').format(t.date);
-    buffer.writeln(
-        '$fecha,$tipo,${escapeCsvField(trFilled(t.categoryName))},${escapeCsvField(trFilled(t.description))},${escapeCsvField(trFilled(t.accountName))},${escapeCsvField(t.memberName)},${t.amount.toStringAsFixed(2)}');
-  }
-  return buffer.toString();
-}
-
-// ============================================================================
 // MOTOR INTELIGENTE DE LENGUAJE NATURAL (REGISTRO EN 3 SEGUNDOS)
 // ============================================================================
 class SmartInputParser {

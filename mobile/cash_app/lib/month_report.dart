@@ -1,11 +1,12 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'language.dart';
 import 'money.dart';
+import 'movements.dart';
+import 'movements_view.dart';
 import 'planning.dart';
 import 'providers.dart';
 import 'theme.dart';
@@ -31,13 +32,6 @@ class MonthReportView extends ConsumerStatefulWidget {
 
 class _MonthReportViewState extends ConsumerState<MonthReportView> {
   DateTime? _selected; // Null es el mes actual
-
-  void _copyCsv() {
-    Clipboard.setData(ClipboardData(
-        text: generateTransactionsCsv(ref.read(transactionsListProvider))));
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('Movimientos copiados. Pégalos en Excel o Google Sheets.'))));
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -194,10 +188,13 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
           ),
         ),
         const SizedBox(height: 14),
-        OutlinedButton.icon(
-          onPressed: _copyCsv,
-          icon: const Icon(Icons.copy, size: 18),
-          label: Text(tr('Copiar movimientos para Excel (CSV)')),
+        Builder(
+          builder: (button) => OutlinedButton.icon(
+            onPressed: () => saveMovements(
+                button, ref, MovementFilter.month(month.month)),
+            icon: const Icon(Icons.table_view_outlined, size: 18),
+            label: Text(tr('Guardar {} en Excel', [monthName(month.month)])),
+          ),
         ),
       ],
     );

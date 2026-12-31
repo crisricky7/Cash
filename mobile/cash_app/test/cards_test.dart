@@ -57,6 +57,9 @@ void main() {
       of(-20, [bought(20, 20)]), of(-20, [bought(15, 20)]), of(-30, [bought(20, 20), bought(3, 10)]), of(0, []),
       cardDueDate(card(-5), [], now), cardDueDate(card(-5, due: next), [], now) //
     ], [next, due, due, next, null, next]);
+    // Without a payment, a month later it is late.
+    expect(cardDueDate(card(-20, due: due), [bought(20, 20)], DateTime(2027, 1, 16)), next);
+    expect(cardDueDate(card(0, due: due), [], DateTime(2027, 2, 16)), DateTime(2027, 3, 15));
   });
 
   group('with an account', () {
