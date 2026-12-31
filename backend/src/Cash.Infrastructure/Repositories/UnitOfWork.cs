@@ -144,6 +144,9 @@ public class InvitationRepository(CashDbContext context) : Repository<HouseholdI
 {
     public Task<HouseholdInvitation?> GetByTokenAsync(string token, CancellationToken ct = default) =>
         _context.Invitations.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.InvitationToken == token, ct);
+
+    public Task DeleteUsedAsync(string email, CancellationToken ct = default) =>
+        _context.Invitations.IgnoreQueryFilters().Where(i => i.InvitedEmail == email && i.Status != "Pending").ExecuteDeleteAsync(ct);
 }
 
 public class UnitOfWork(CashDbContext context) : IUnitOfWork

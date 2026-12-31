@@ -135,4 +135,10 @@ class PendingQueue {
 
   static Future<void> remove(String userId, String id) =>
       globalPrefs.remove('${_prefix(userId)}$id');
+
+  static Future<void> clear(String userId) async {
+    for (final item in load(userId)) {
+      await remove(userId, item.id);
+    }
+  }
 }

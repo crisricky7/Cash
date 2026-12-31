@@ -146,6 +146,8 @@ class PendingChecks {
                   key: {'value': value.value, 'isSent': value.isSent}
               }));
 
+  static Future<void> clear(String userId) => _save(userId, const {});
+
   static Future<void> set(String userId, String itemId, bool isChecked) =>
       _save(userId, load(userId)..[itemId] = (value: isChecked, isSent: false));
 

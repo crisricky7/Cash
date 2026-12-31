@@ -98,6 +98,9 @@ public interface IInvitationRepository : IRepository<HouseholdInvitation>
 {
     /// <summary>Finds an invitation from any household, for someone who has no account yet.</summary>
     Task<HouseholdInvitation?> GetByTokenAsync(string token, CancellationToken cancellationToken = default);
+
+    /// <summary>Forgets the invitations that this email already used, in any household.</summary>
+    Task DeleteUsedAsync(string email, CancellationToken cancellationToken = default);
 }
 
 public interface IJwtProvider

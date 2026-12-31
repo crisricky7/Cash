@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Added
 
+- Anyone can delete their own account and what it recorded, `POST /api/account/delete`. In a household with more people, the movements stay.
 - A backup file of a shared household, `GET /api/export`. An empty household can start from it, or from one saved on a device.
 - The Android app says when there is a newer version, and the web app has a card to download it.
 - Every movement of the household in one list, with search, filters and their totals, and a CSV file of what it shows. `GET /api/transactions/search` finds them in pages.
