@@ -105,14 +105,15 @@ DateTime dueDateIn(DateTime month, int day) {
   return DateTime(month.year, month.month, day < lastDay ? day : lastDay);
 }
 
-/// Un pago fijo, una cuota o una deuda que falta pagar este mes, o un ingreso fijo o un préstamo que falta recibir.
+/// Un pago fijo, una cuota, una tarjeta o una deuda que falta pagar este mes, o un ingreso fijo o un préstamo que
+/// falta recibir.
 class DuePayment {
   final String title;
   final double amount;
   final DateTime date;
   final RecurringBillModel? bill;
   final CreditInstallmentModel? installment;
-  final AccountModel? loan;
+  final AccountModel? loan; // O una tarjeta
   const DuePayment(this.title, this.amount, this.date,
       {this.bill, this.installment, this.loan});
 
@@ -124,14 +125,51 @@ class DuePayment {
       .inDays;
 }
 
-/// Los préstamos y las deudas que tienen fecha y no están saldados.
+/// Los préstamos, las deudas y las tarjetas que tienen fecha y no están saldados.
 List<DuePayment> loanPayments(List<AccountModel> loans) => [
       for (final l in loans)
-        if (l.balance != 0 && l.dueDate != null)
-          DuePayment(l.balance > 0 ? 'Préstamo a ${l.name}' : 'Deuda con ${l.name}',
-              l.balance.abs(), l.dueDate!,
+        if ((l.isCard ? l.money : l.balance) != 0 && l.dueDate != null)
+          DuePayment(
+              l.isCard
+                  ? l.name.toLowerCase().contains('tarjeta')
+                      ? l.name
+                      : 'Tarjeta ${l.name}'
+                  : l.balance > 0
+                      ? 'Préstamo a ${l.name}'
+                      : 'Deuda con ${l.name}',
+              l.balance.abs(),
+              l.dueDate!,
               loan: l)
     ];
+
+/// El mismo día del mes siguiente, o del primero que no ha pasado.
+DateTime nextMonthly(DateTime date, DateTime now) {
+  var next = date;
+  for (var i = 1; i == 1 || next.isBefore(DateTime(now.year, now.month, now.day)); i++) {
+    next = dueDateIn(DateTime(date.year, date.month + i), date.day);
+  }
+  return next;
+}
+
+/// La fecha de una tarjeta después de un pago del día [paid]. Uno de más de 15 días antes era del mes anterior.
+DateTime dueAfterPayment(DateTime due, DateTime paid) =>
+    paid.isBefore(DateTime(due.year, due.month, due.day - 15))
+        ? due
+        : nextMonthly(due, paid);
+
+/// Cuándo se paga [card]. Si su fecha pasó y todo lo que debe es posterior, no está atrasada: toca el mes siguiente.
+DateTime? cardDueDate(AccountModel card, List<TxItem> movements, DateTime now) {
+  final due = card.dueDate;
+  if (due == null || !due.isBefore(DateTime(now.year, now.month, now.day))) {
+    return due;
+  }
+  final after = DateTime(due.year, due.month, due.day + 1);
+  final newer = movements
+      .where((t) =>
+          t.type != 1 && t.accountName == card.name && !t.date.isBefore(after))
+      .fold(0.0, (s, t) => s + t.amount);
+  return _cents(0 - card.balance) <= _cents(newer) ? nextMonthly(due, now) : due;
+}
 
 /// Una deuda con fecha de un mes anterior sigue aquí hasta que se pague.
 List<DuePayment> duePayments(

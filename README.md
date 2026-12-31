@@ -40,11 +40,12 @@ These features work in both modes:
 - Credit card installments, savings goals and recurring bills. Paying a bill or an installment records the expense and lowers the account balance.
 - Monthly totals, budgets and 50/30/20 breakdown for each of the last 12 months, compared with the month before
 - Money lent to or borrowed from other people, with partial payments and an optional payment date. It is part of the net worth, but not an expense, an income or money to spend.
-- Reminders inside the app for bills, installments and loans due within a week, and for budgets almost used or exceeded
+- Reminders inside the app for bills, installments, cards and loans due within a week, and for budgets almost used or exceeded
 - The next 60 days: each known payment and income, what is left after it, and a warning when the money does not reach
-- Phone notifications the day before a bill, installment or loan is due and on that day, in the Android and iOS apps. Each phone turns them on, and they carry no amounts.
+- Phone notifications the day before a bill, installment, card or loan is due and on that day, in the Android and iOS apps, between 9 and 10 in the morning. Each phone turns them on, and they carry no amounts.
 - Income that repeats every month, such as a salary. It does not count as available money until it is received.
-- Importing a bank statement from a CSV file or pasted rows. The columns are recognized by their titles, in Spanish or English, and movements already recorded are left unchecked. A row that looks like a recurring bill can mark it as paid.
+- Importing a bank statement from an Excel file (`.xlsx` or `.xls`), a CSV or text file, or pasted rows. The columns are recognized by their titles, in Spanish or English, and movements already recorded are left unchecked. When the file does not say what is an expense and what is income, the person can swap them, and any row can be a transfer with another account of the household. A row that looks like a recurring bill can mark it as paid.
+- Credit cards. The balance of a card is what is owed, so it is taken off the money to spend and the credit limit is never counted as money. A card can have a payment date each month, with reminders, and paying it is a transfer, because its purchases are already expenses.
 - Marking a bill as paid with a movement that is already recorded, without a second expense
 - A shopping list for the household. What was bought becomes one expense, and items can be checked without a connection.
 - Bills that repeat every 1, 2, 3, 6 or 12 months, with how much to set aside each month
@@ -96,6 +97,7 @@ In a shared household:
 | Hosting | There is no public API yet. |
 | Connection | Only income, expenses and transfers can be recorded without a connection. Other changes need it. |
 | Invoice reading | The web app does not read photos. The reader is tested with a drawn receipt on an emulator and a simulator, not with receipts from real shops, so it can miss a value or misread it. On Android it is [ML Kit](https://developers.google.com/ml-kit/terms), which sends Google metrics about its use, but never the photo or its text. |
+| Bank statements | Tested with files that six programs write, not with one from a real bank. A PDF is not read, and an Excel file with a password has to be opened and copied. |
 | Invitations | The owner sends the link themselves. Casmy sends no emails. Invitations expire after 7 days and only work for the invited email. |
 | Members | Up to 7 people per household. A person with data in their own household cannot join another one. |
 | Backup | The app reminds, but someone has to save the file. In a shared household only the owner can restore one, while the household is empty, and the other people and the children's devices join again. A copy with more than 50,000 movements cannot be restored in one. |

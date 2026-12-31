@@ -42,7 +42,11 @@ List<Reminder> plannedReminders(
     add(p.date, p.bill?.title ?? p.installment!.description);
   }
   for (final p in loanPayments(loans)) {
-    add(p.date, p.title);
+    // Una tarjeta se paga cada mes.
+    for (var i = 0; i < (p.loan!.isCard ? _monthsAhead : 1); i++) {
+      add(dueDateIn(DateTime(p.date.year, p.date.month + i), p.date.day),
+          p.title);
+    }
   }
   final pending =
       thisMonth.map((p) => p.installment?.id).whereType<String>().toSet();
@@ -158,7 +162,7 @@ class PhoneReminders implements ReminderDevice {
             body: r.body,
             // El mismo instante en cualquier zona.
             scheduledDate: tz.TZDateTime.from(at, tz.UTC),
-            // Puede llegar unos minutos tarde, y así no pide otro permiso.
+            // Android puede tardar hasta una hora, y así no pide otro permiso.
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             notificationDetails: NotificationDetails(
               android: AndroidNotificationDetails('payments', tr('Pagos por vencer'),
@@ -200,7 +204,7 @@ final reminderSyncProvider = Provider<void>((ref) {
       ref.watch(installmentsProvider),
       ref.watch(transactionsListProvider),
       ref.read(clockProvider)(),
-      loans: ref.watch(loansProvider));
+      loans: ref.watch(debtsProvider));
   // Una actualización cambia varias listas seguidas.
   final timer = Timer(const Duration(seconds: 1),
       () => unawaited(device.replaceAll(reminders)));
@@ -239,7 +243,7 @@ class RemindersSwitch extends ConsumerWidget {
         title: Text(tr('Avisos en este teléfono'),
             style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(
-            tr('Cerca de las 9 de la mañana, el día antes y el día en que vence un pago, una cuota o un préstamo.')),
+            tr('Entre las 9 y las 10 de la mañana, el día antes y el día en que vence un pago, una cuota, una tarjeta o un préstamo.')),
         value: ref.watch(remindersOnProvider),
         onChanged: (v) => _change(context, ref, v),
       ),

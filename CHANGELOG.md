@@ -6,6 +6,11 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Added
 
+- A bank statement can be an Excel file, `.xlsx` or `.xls`, or a web page with that name. `lib/spreadsheet.dart` reads them. The manuals of Banco Pichincha, Banco del Pacífico and Produbanco offer Excel, and none of them CSV.
+- A statement that does not say what is an expense and what is income can be imported: everything starts as an expense, and the person can swap all of them or one. In a card, purchases with positive amounts are expenses.
+- A row of a statement can be a transfer between two accounts of the household, instead of an expense or an income. The app remembers it for the next time, and proposes it for the payment of a card, both in the statement of the card and in the one of the bank.
+- The category of a row goes also to the next rows with the same text. Shops and companies of Ecuador that a bank writes only by their name, such as Primax, Fybeca or CNEL, start with their category, also in the quick entry and in an invoice.
+- A credit card can have a payment date, with its reminders and its place in the next 60 days. "Pagar" records the transfer and moves the date to the next month, and so does a payment that comes from a statement. A card is not late for what was bought after its date.
 - On an iPhone or iPad, the web app explains how to move to the Home Screen, because their browsers can delete the data of a page that nobody opens for seven days. Every browser is asked to keep it.
 - A new account can restore a backup from Hoy.
 - The search of a shared household finds the names that the app gives also in English. `GET /api/transactions/search` takes several `text` values and looks for any of them.
@@ -71,6 +76,7 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Changed
 
+- The balance of a credit card is what is owed. The app asked for its available balance before, and added it to the money to spend. A card that has a positive balance no longer counts as money, until someone writes what is owed.
 - An open app only downloads the household again when something may have changed, `GET /api/version`.
 - The API starts faster on a small server, compresses its answers, and closes idle database connections after a minute.
 - On Render, login attempts are limited per person instead of for everyone together.

@@ -106,9 +106,33 @@ class WalletsAndCatalogsView extends ConsumerWidget {
               ),
               title: Text(trFilled(a.name),
                   style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle:
-                  Text(tr('Tipo: {} • Saldo: {}', [trFilled(a.type), currency.format(a.balance)])),
-              trailing: Row(
+              subtitle: Text(a.isCard
+                  ? [
+                      if (a.balance > 0)
+                        tr('{} a tu favor, que no se suman a tu dinero', [currency.format(a.balance)])
+                      else if (a.balance == 0)
+                        tr('No debes nada')
+                      else ...[
+                        tr('Debes {}', [currency.format(-a.balance)]),
+                        if (a.dueDate != null) dueText(a.dueDate!, now),
+                      ],
+                    ].join(' • ')
+                  : tr('Tipo: {} • Saldo: {}', [trFilled(a.type), currency.format(a.balance)])),
+              trailing: a.isCard && a.balance < 0 ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton.tonal(
+                    onPressed: () => openLoanPayment(context, a),
+                    child: Text(tr('Pagar')),
+                  ),
+                  EditMenu(
+                    onEdit: () => _openAccountForm(context, existing: a),
+                    onDelete: accounts.length <= 1 || user == null
+                        ? null
+                        : () => runAction(context, () => ref.read(householdActionsProvider).deleteAccount(a)),
+                  ),
+                ],
+              ) : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
@@ -339,8 +363,23 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _balanceCtrl;
   late String _selectedType;
-  late final String _initialBalance;
+  late String _initialBalance = _shown(widget.existing?.balance ?? 0);
+  late DateTime? _dueDate = widget.existing?.dueDate;
   String? _balanceError;
+
+  bool get _isCard => _selectedType == AccountModel.cardType;
+
+  // De una tarjeta se escribe lo que se debe, sin el signo menos.
+  String _shown(double balance) =>
+      (_isCard ? 0 - balance : balance).toStringAsFixed(2);
+
+  void _changeType(String type) => setState(() {
+        final isUnchanged = _balanceCtrl.text == _initialBalance;
+        _selectedType = type;
+        // El saldo guardado es el mismo, aunque ahora se muestre como deuda.
+        _initialBalance = _shown(widget.existing?.balance ?? 0);
+        if (isUnchanged) _balanceCtrl.text = _initialBalance;
+      });
 
   @override
   void initState() {
@@ -348,11 +387,7 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
     _selectedType = widget.existing?.type ?? widget.defaultType;
     _nameCtrl =
         TextEditingController(text: trFilled(widget.existing?.name ?? ''));
-    _balanceCtrl = TextEditingController(
-        text: widget.existing != null
-            ? widget.existing!.balance.toStringAsFixed(2)
-            : '0.00');
-    _initialBalance = _balanceCtrl.text;
+    _balanceCtrl = TextEditingController(text: _initialBalance);
   }
 
   @override
@@ -383,7 +418,7 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
             'Ahorro',
             'Cooperativa'
           ].map((t) => DropdownMenuItem(value: t, child: Text(trFilled(t)))).toList(),
-          onChanged: (v) => setState(() => _selectedType = v!),
+          onChanged: (v) => _changeType(v!),
         ),
         const SizedBox(height: 14),
         TextField(
@@ -403,10 +438,21 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
             errorText: _balanceError,
-            labelText: tr('Saldo Disponible Actual (USD)'),
+            labelText: _isCard
+                ? tr('Lo que debes hoy (USD)')
+                : tr('Saldo Disponible Actual (USD)'),
+            helperText: _isCard
+                ? tr('No es el cupo. Si anotas compras en cuotas en Copiloto, no las sumes aquí.')
+                : null,
+            helperMaxLines: 3,
             prefixIcon: const Icon(Icons.attach_money),
           ),
         ),
+        if (_isCard) ...[
+          const SizedBox(height: 14),
+          DueDateField(
+              value: _dueDate, onChanged: (v) => setState(() => _dueDate = v)),
+        ],
         const SizedBox(height: 22),
         FormButtons(
           save: SaveButton(
@@ -414,26 +460,31 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
             onPressed: () async {
               final name =
                   corrected(widget.existing?.name, _nameCtrl.text.trim());
-              final balance = parseAmount(_balanceCtrl.text);
+              final typed = parseAmount(_balanceCtrl.text);
               if (name.isEmpty || user == null) return;
-              if (balance == null) {
+              if (typed == null) {
                 setState(() => _balanceError = tr('Escribe un saldo válido.'));
                 return;
               }
+              final balance = _isCard ? 0 - typed : typed;
+              final dueDate = _isCard ? _dueDate : null;
               final existing = widget.existing;
               final actions = ref.read(householdActionsProvider);
-              final saved = await runAction(
-                context,
-                () => existing == null
-                    ? actions.addAccount(name, _selectedType, balance)
-                    : actions.updateAccount(
-                        existing,
-                        name,
-                        _selectedType,
-                        _balanceCtrl.text == _initialBalance
-                            ? null
-                            : balance),
-              );
+              final saved = await runAction(context, () async {
+                if (existing == null) {
+                  return actions.addAccount(name, _selectedType, balance,
+                      dueDate: dueDate);
+                }
+                if (dueDate != existing.dueDate) {
+                  await actions.setDueDate(existing, dueDate);
+                }
+                await actions.updateAccount(
+                    existing,
+                    name,
+                    _selectedType,
+                    // Sin cambios no se envía, para no deshacer un movimiento que otra persona acaba de anotar.
+                    _balanceCtrl.text == _initialBalance ? null : balance);
+              });
               if (saved && context.mounted) Navigator.pop(context);
             },
           ),
