@@ -233,8 +233,8 @@ class _TextDialog extends StatefulWidget {
 
 class _TextDialogState extends State<_TextDialog> {
   late final _ctrl = TextEditingController(text: widget.initial);
+  final _saveButton = GlobalKey<SaveButtonState>();
   String? _error;
-  bool _saving = false;
 
   @override
   void dispose() {
@@ -242,22 +242,17 @@ class _TextDialogState extends State<_TextDialog> {
     super.dispose();
   }
 
-  /// Con el botón o con la tecla "Listo" del teclado, una sola vez.
   Future<void> _save() async {
-    if (_saving) return;
     final text = _ctrl.text.trim();
     if (text.isEmpty) {
       setState(() => _error = tr('Completa este dato.'));
       return;
     }
-    _saving = true;
     try {
       await widget.onSave(text);
       if (mounted) Navigator.pop(context);
     } on CashActionException catch (e) {
       if (mounted) setState(() => _error = e.message);
-    } finally {
-      _saving = false;
     }
   }
 
@@ -278,7 +273,7 @@ class _TextDialogState extends State<_TextDialog> {
               autofocus: true,
               textCapitalization: widget.capitalization,
               textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _save(),
+              onSubmitted: (_) => _saveButton.currentState?.press(),
               decoration: InputDecoration(
                   labelText: widget.label,
                   errorText: _error,
@@ -291,7 +286,8 @@ class _TextDialogState extends State<_TextDialog> {
           TextButton(
               onPressed: () => Navigator.pop(context),
               child: Text(tr('Cancelar'))),
-          SaveButton(onPressed: _save, label: widget.button),
+          SaveButton(
+              key: _saveButton, onPressed: _save, label: widget.button),
         ],
       );
 }

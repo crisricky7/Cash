@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'account_dialogs.dart';
 import 'api_client.dart';
+import 'app_name.dart';
 import 'backup.dart';
 import 'common_widgets.dart';
 import 'household_actions.dart';
@@ -34,6 +35,7 @@ class _FamilyViewState
     extends ConsumerState<FamilyView> {
   final _inviteNameCtrl = TextEditingController();
   final _inviteEmailCtrl = TextEditingController();
+  final _saveButton = GlobalKey<SaveButtonState>();
 
   Future<void> _addPerson() async {
     final name = _inviteNameCtrl.text.trim();
@@ -113,7 +115,7 @@ class _FamilyViewState
                 Text(
                   isFamily
                       ? tr('Los gastos de todas las personas se suman y se calcula cuánto corresponde a cada una.')
-                      : tr('Cuando haya más de una persona, verás los gastos de cada una y el reparto.'),
+                      : tr('Pasa automáticamente a Modo Familiar cuando hay más de una persona. Entonces verás los gastos de cada una y el reparto.'),
                   style: const TextStyle(fontSize: 12),
                 ),
               ],
@@ -153,6 +155,12 @@ class _FamilyViewState
                 const SizedBox(height: 12),
                 TextField(
                   controller: _inviteNameCtrl,
+                  textInputAction: AppConfig.isShared
+                      ? TextInputAction.next
+                      : TextInputAction.done,
+                  onSubmitted: AppConfig.isShared
+                      ? null
+                      : (_) => _saveButton.currentState?.press(),
                   decoration: InputDecoration(
                     labelText: tr('Nombre del Familiar'),
                     prefixIcon: const Icon(Icons.badge_outlined),
@@ -164,6 +172,8 @@ class _FamilyViewState
                 TextField(
                   controller: _inviteEmailCtrl,
                   keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _saveButton.currentState?.press(),
                   decoration: InputDecoration(
                     labelText: tr('Correo Electrónico del Familiar'),
                     prefixIcon: const Icon(Icons.mail_outline),
@@ -179,6 +189,7 @@ class _FamilyViewState
                   ),
                 const SizedBox(height: 14),
                 SaveButton(
+                  key: _saveButton,
                   onPressed: _addPerson,
                   label: AppConfig.isShared ? tr('Crear invitación') : tr('Agregar'),
                 ),
@@ -186,6 +197,20 @@ class _FamilyViewState
             ),
           ),
         ),
+
+        // Sin servidor solo se agregan nombres. Quien busca cómo invitar debe saber por qué no puede.
+        if (!AppConfig.isShared)
+          Card(
+            margin: const EdgeInsets.only(top: 12),
+            child: ListTile(
+              leading: const Icon(Icons.group_add_outlined),
+              title: Text(tr('Invitar a tu hogar'),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(tr(
+                  'Todavía no se puede: {} guarda tus datos solo en este dispositivo. Más adelante podrás enviar desde aquí un enlace, y cada persona entrará desde su teléfono con su propia cuenta.',
+                  [appName])),
+            ),
+          ),
 
         if (pendingInvites.isNotEmpty) ...[
           const SizedBox(height: 16),
