@@ -22,7 +22,7 @@ public class ApiDocsTests(CashApiFixture api)
 
         // Only these work without a session.
         Assert.Equal(
-            ["GET /health", "POST /api/auth/child", "POST /api/auth/login", "POST /api/auth/register", "POST /api/auth/reset-password"],
+            ["GET /health", "GET /health/live", "POST /api/auth/child", "POST /api/auth/login", "POST /api/auth/register", "POST /api/auth/reset-password"],
             operations.Where(o => !o.Operation.TryGetProperty("security", out _)).Select(o => o.Name).Order(StringComparer.Ordinal));
     }
 }

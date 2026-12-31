@@ -59,8 +59,8 @@ public sealed class CashApiFixture : IAsyncLifetime
         return client;
     }
 
-    public HttpClient CreateClientWithAuthLimit(int perMinute) =>
-        _factory!.WithWebHostBuilder(b => b.UseSetting("RateLimit:AuthPerMinute", perMinute.ToString())).CreateClient();
+    public HttpClient CreateClientWithAuthLimit(int perMinute, string? clientIpHeader = null) =>
+        _factory!.WithWebHostBuilder(b => b.UseSetting("RateLimit:AuthPerMinute", perMinute.ToString()).UseSetting("RateLimit:ClientIpHeader", clientIpHeader)).CreateClient();
 
     /// <summary>The same person, on a server where it is always that time.</summary>
     public HttpClient ClientAt(HttpClient person, DateTimeOffset now)

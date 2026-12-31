@@ -9,6 +9,8 @@ Notable changes to this project, built from the git history. Each release of the
 - An icon for the app on Android, iPhone and the web: a white house with a heart, on oak. `app_icon/` puts it in the generated folders.
 - Direct downloads of the Android app in GitHub Releases. `casmy.apk` is for adults and has no sensitive permissions. `casmy-ninos.apk` adds the lock for a child's device.
 - The next 60 days in Copiloto: each known payment and income with the balance after it, and a warning in Hoy when the money does not reach.
+- The app waits for a free server that was asleep and says so, instead of showing an error.
+- The API accepts the `postgresql://` address that Neon gives, and has a health check that does not use the database, `GET /health/live`.
 - A daily chore can be only for some days of the week, and a child can have other limits on Saturday and Sunday. Adds the `ChoreDaysAndWeekendLimits` migration.
 - A summary of each child's last four weeks, `GET /api/children/{id}/weeks`.
 - Every tab and form can be read with the phone's letters at twice the size, and every button there has a name for screen readers.
@@ -56,6 +58,9 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Changed
 
+- An open app only downloads the household again when something may have changed, `GET /api/version`.
+- The API starts faster on a small server, compresses its answers, and closes idle database connections after a minute.
+- On Render, login attempts are limited per person instead of for everyone together.
 - The app is now called Casmy. Saved data and earlier backup files keep working.
 - The Android app has the id `io.github.crisricky7.cash` instead of `com.example.cash_app`. Android installs it next to an earlier one, and a backup file takes the data to it.
 - The money available each day also leaves out this month's unpaid installments.

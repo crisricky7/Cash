@@ -358,6 +358,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                                         ? 'Crear cuenta'
                                         : 'Iniciar Sesión'),
                           ),
+                          const SlowServerNote(),
                           if (!_isRegisterMode)
                             TextButton(
                               onPressed: () => setState(() {

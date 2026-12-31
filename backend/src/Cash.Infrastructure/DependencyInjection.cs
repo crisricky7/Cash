@@ -14,6 +14,7 @@ public static class DependencyInjection
     {
         var conn = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Falta la variable de entorno ConnectionStrings__DefaultConnection.");
+        conn = DatabaseConnection.Parse(conn);
         services.AddDbContext<CashDbContext>(opt => opt.UseNpgsql(conn));
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddSingleton<IJwtProvider, JwtProvider>();
