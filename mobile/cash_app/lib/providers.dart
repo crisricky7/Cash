@@ -36,15 +36,24 @@ final accountsProvider = StateProvider<List<AccountModel>>((ref) {
 });
 
 /// Donde hay dinero para gastar, sin los préstamos.
-final moneyAccountsProvider = Provider<List<AccountModel>>(
-    (ref) => ref.watch(accountsProvider).where((a) => !a.isLoan).toList());
+/// Una tarjeta lleva la fecha de su próximo pago, según [cardDueDate].
+final moneyAccountsProvider = Provider<List<AccountModel>>((ref) => [
+      for (final a in ref.watch(accountsProvider))
+        if (a.isCard)
+          a.withDueDate(cardDueDate(a, ref.watch(transactionsListProvider),
+              ref.watch(todayProvider)))
+        else if (!a.isLoan)
+          a
+    ]);
 
 final loansProvider = Provider<List<AccountModel>>(
     (ref) => ref.watch(accountsProvider).where((a) => a.isLoan).toList());
 
 /// Los préstamos y las tarjetas, que pueden tener una fecha de pago.
-final debtsProvider = Provider<List<AccountModel>>((ref) =>
-    ref.watch(accountsProvider).where((a) => a.isLoan || a.isCard).toList());
+final debtsProvider = Provider<List<AccountModel>>((ref) => [
+      ...ref.watch(loansProvider),
+      ...ref.watch(moneyAccountsProvider).where((a) => a.isCard),
+    ]);
 
 final categoriesProvider = StateProvider<List<CategoryModel>>((ref) {
   final user = ref.watch(authSessionProvider);

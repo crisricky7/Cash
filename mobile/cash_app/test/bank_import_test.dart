@@ -34,7 +34,7 @@ void main() {
     final accounts = CashStorageEngine.getAccounts(user.email);
     bank = accounts.first.name;
     await CashStorageEngine.saveAccounts(user.email,
-        [...accounts, AccountModel(id: 'v', name: 'Visa', type: AccountModel.cardType, balance: -10)]);
+        [...accounts, AccountModel(id: 'v', name: 'Visa', type: AccountModel.cardType, balance: -10, dueDate: DateTime(2026, 12, 20))]);
     container = ProviderContainer(overrides: [clockProvider.overrideWithValue(() => DateTime(2026, 12, 24, 20))]);
     container.read(authSessionProvider.notifier).state = user;
   });
@@ -102,6 +102,7 @@ void main() {
     expect(movements.map((t) => (t.description, t.type, t.accountName, t.destinationAccountName)),
         [('Cine', 2, 'Visa', null), ('Farmacia', 2, 'Visa', null), ('PAGO', 3, bank, 'Visa')]);
     expect((balance('Visa'), balance(bank)), (-70, -30));
+    expect(container.read(accountsProvider).last.dueDate, DateTime(2027, 1, 20));
 
     // The bank tells the same payment, which is already recorded.
     await tester.tap(find.text('Abrir'));

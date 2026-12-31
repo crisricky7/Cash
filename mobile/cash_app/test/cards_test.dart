@@ -1,5 +1,6 @@
 import 'package:cash_app/forecast.dart';
 import 'package:cash_app/models.dart';
+import 'package:cash_app/movement_form.dart';
 import 'package:cash_app/planning.dart';
 import 'package:cash_app/providers.dart';
 import 'package:cash_app/reminders.dart';
@@ -36,6 +37,26 @@ void main() {
           (1, 30, 'Tarjeta Visa'), (1, 31, 'Tarjeta Visa'),
           (2, 27, 'Tarjeta Visa'), (2, 28, 'Tarjeta Visa'),
         ]);
+  });
+
+  test('a payment moves the date, unless it was for the month before', () {
+    final due = DateTime(2026, 12, 15);
+    expect([
+      for (final paid in [DateTime(2026, 11, 20), DateTime(2026, 12, 2), DateTime(2026, 12, 18), DateTime(2027, 1, 20)])
+        dueAfterPayment(due, paid)
+    ], [due, DateTime(2027, 1, 15), DateTime(2027, 1, 15), DateTime(2027, 2, 15)]);
+  });
+
+  test('a card is not late for what was bought after its date', () {
+    TxItem bought(int day, double amount) => TxItem(
+        id: '$day', description: 'Cine', amount: amount, type: 2, categoryName: 'Ocio', //
+        accountName: 'Visa', memberName: 'Ana', date: DateTime(2026, 12, day, 12));
+    final due = DateTime(2026, 12, 15), next = DateTime(2027, 1, 15);
+    DateTime? of(double balance, List<TxItem> movements) => cardDueDate(card(balance, due: due), movements, now);
+    expect([
+      of(-20, [bought(20, 20)]), of(-20, [bought(15, 20)]), of(-30, [bought(20, 20), bought(3, 10)]), of(0, []),
+      cardDueDate(card(-5), [], now), cardDueDate(card(-5, due: next), [], now) //
+    ], [next, due, due, next, null, next]);
   });
 
   group('with an account', () {
@@ -96,6 +117,43 @@ void main() {
       expect((step.date, step.balance), (DateTime(2027, 1, 15), 35));
       await show(tester, const SingleChildScrollView(child: ForecastCard()));
       expect(find.textContaining(r'Hoy tienes $60.00, sin los $40.00 que debes en tarjetas'), findsOneWidget);
+    });
+
+    testWidgets('an account that becomes a card keeps what it owes', (tester) async {
+      add(AccountModel(id: 'x', name: 'Mi cuenta', type: 'Banco', balance: -80));
+      await show(tester, const WalletsAndCatalogsView());
+      final tile = find.ancestor(of: find.text('Mi cuenta'), matching: find.byType(Card));
+      await tester.tap(find.descendant(of: tile, matching: find.byIcon(Icons.edit_outlined)));
+      await tester.pumpAndSettle();
+      Future<void> choose(String type) async {
+        await tester.tap(find.byType(DropdownButtonFormField<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(type).last);
+        await tester.pumpAndSettle();
+      }
+
+      await choose('Tarjeta de Crédito');
+      expect(find.text('80.00'), findsOneWidget);
+      await choose('Ahorro');
+      expect(find.text('-80.00'), findsOneWidget);
+      await choose('Tarjeta de Crédito');
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect((account('Mi cuenta').isCard, account('Mi cuenta').balance), (true, -80));
+    });
+
+    testWidgets('a transfer to a card is its payment too', (tester) async {
+      final today = DateUtils.dateOnly(DateTime.now()); // The date that the form starts with
+      add(card(-40, due: today));
+      await show(tester, const SingleChildScrollView(child: ManualTxFormModal(initialType: 3)));
+      await tester.enterText(find.widgetWithText(TextField, 'Monto (USD)'), '40');
+      await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Visa').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect((account('Visa').balance, account('Visa').dueDate), (0, nextMonthly(today, today)));
     });
 
     testWidgets('a card is recorded with what is owed, and paying it is not an expense', (tester) async {

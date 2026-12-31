@@ -7,6 +7,7 @@ import 'api_client.dart';
 import 'bank_statement.dart';
 import 'household_actions.dart';
 import 'language.dart';
+import 'loans.dart';
 import 'models.dart';
 import 'money.dart';
 import 'offline.dart';
@@ -253,11 +254,12 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
         )
     ];
     String? notice;
-    final saved = await runAction(
-        context,
-        () async => notice = await ref
-            .read(householdActionsProvider)
-            .importMovements(account, movements, balance));
+    final actions = ref.read(householdActionsProvider);
+    final accounts = ref.read(moneyAccountsProvider);
+    final saved = await runAction(context, () async {
+      await moveCardDates(actions, accounts, movements);
+      notice = await actions.importMovements(account, movements, balance);
+    });
     if (!saved || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);

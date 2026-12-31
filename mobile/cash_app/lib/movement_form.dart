@@ -6,6 +6,7 @@ import 'api_client.dart';
 import 'common_widgets.dart';
 import 'household_actions.dart';
 import 'language.dart';
+import 'loans.dart';
 import 'models.dart';
 import 'money.dart';
 import 'providers.dart';
@@ -228,9 +229,18 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
               final actions = ref.read(householdActionsProvider);
               final saved = await runAction(
                 context,
-                () => _existing != null
-                    ? actions.updateMovement(_existing, movement)
-                    : actions.addMovement(movement),
+                () async {
+                  if (_existing != null) {
+                    return actions.updateMovement(_existing, movement);
+                  }
+                  try {
+                    await moveCardDates(actions, accounts, [movement]);
+                  } on CashActionException catch (e) {
+                    // Sin conexión, el pago queda para enviarse después, y la fecha se cambia en Billeteras.
+                    if (!e.noConnection) rethrow;
+                  }
+                  await actions.addMovement(movement);
+                },
               );
               if (saved && context.mounted) Navigator.pop(context);
             },

@@ -80,6 +80,20 @@ TxItem Function(String, String, String, double) _transferBy(
         memberName: user.fullName,
         date: DateTime.now());
 
+/// Un pago de una tarjeta que se anota de otra forma también pasa su fecha al mes siguiente.
+Future<void> moveCardDates(HouseholdActions actions,
+    List<AccountModel> accounts, List<TxItem> movements) async {
+  final payments = movements.where((t) => t.type == 3).toList()
+    ..sort((a, b) => a.date.compareTo(b.date));
+  for (final card in accounts) {
+    if (!card.isCard || card.dueDate == null) continue;
+    final due = payments
+        .where((t) => t.destinationAccountName == card.name)
+        .fold(card.dueDate!, (due, t) => dueAfterPayment(due, t.date));
+    if (due != card.dueDate) await actions.setDueDate(card, due);
+  }
+}
+
 /// Anota un abono de [loan], o el pago de una tarjeta.
 Future<void> openLoanPayment(BuildContext context, AccountModel loan) =>
     showAdaptiveSheetOrDialog(context: context, child: _RepaymentForm(loan));
@@ -397,7 +411,7 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
           ?.name;
   // Una tarjeta se paga cada mes.
   late DateTime? _dueDate = widget.loan.isCard && widget.loan.dueDate != null
-      ? nextMonthly(widget.loan.dueDate!, ref.read(todayProvider))
+      ? dueAfterPayment(widget.loan.dueDate!, ref.read(todayProvider))
       : widget.loan.dueDate;
   String? _error;
 

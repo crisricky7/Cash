@@ -363,11 +363,23 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _balanceCtrl;
   late String _selectedType;
-  late final String _initialBalance;
+  late String _initialBalance = _shown(widget.existing?.balance ?? 0);
   late DateTime? _dueDate = widget.existing?.dueDate;
   String? _balanceError;
 
   bool get _isCard => _selectedType == AccountModel.cardType;
+
+  // De una tarjeta se escribe lo que se debe, sin el signo menos.
+  String _shown(double balance) =>
+      (_isCard ? 0 - balance : balance).toStringAsFixed(2);
+
+  void _changeType(String type) => setState(() {
+        final isUnchanged = _balanceCtrl.text == _initialBalance;
+        _selectedType = type;
+        // El saldo guardado es el mismo, aunque ahora se muestre como deuda.
+        _initialBalance = _shown(widget.existing?.balance ?? 0);
+        if (isUnchanged) _balanceCtrl.text = _initialBalance;
+      });
 
   @override
   void initState() {
@@ -375,11 +387,7 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
     _selectedType = widget.existing?.type ?? widget.defaultType;
     _nameCtrl =
         TextEditingController(text: trFilled(widget.existing?.name ?? ''));
-    // De una tarjeta se escribe lo que se debe, sin el signo menos.
-    final balance = widget.existing?.balance ?? 0;
-    _balanceCtrl = TextEditingController(
-        text: (_isCard ? 0 - balance : balance).toStringAsFixed(2));
-    _initialBalance = _balanceCtrl.text;
+    _balanceCtrl = TextEditingController(text: _initialBalance);
   }
 
   @override
@@ -410,7 +418,7 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
             'Ahorro',
             'Cooperativa'
           ].map((t) => DropdownMenuItem(value: t, child: Text(trFilled(t)))).toList(),
-          onChanged: (v) => setState(() => _selectedType = v!),
+          onChanged: (v) => _changeType(v!),
         ),
         const SizedBox(height: 14),
         TextField(
@@ -475,10 +483,7 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
                     name,
                     _selectedType,
                     // Sin cambios no se envía, para no deshacer un movimiento que otra persona acaba de anotar.
-                    _balanceCtrl.text == _initialBalance &&
-                            _isCard == existing.isCard
-                        ? null
-                        : balance);
+                    _balanceCtrl.text == _initialBalance ? null : balance);
               });
               if (saved && context.mounted) Navigator.pop(context);
             },
