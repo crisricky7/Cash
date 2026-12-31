@@ -15,8 +15,8 @@ adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 > /dev/null
 
 results() { adb logcat -d -s flutter | tr -d '\r'; }
 for _ in $(seq 120); do
-  if results | grep -E 'All tests passed!|Some tests failed' > /dev/null; then break; fi
   sleep 1
+  if results | grep -E 'All tests passed!|Some tests failed' > /dev/null || ! adb shell pidof "$package" > /dev/null; then break; fi
 done
 results
 if ! results | grep -F 'All tests passed!' > /dev/null; then
