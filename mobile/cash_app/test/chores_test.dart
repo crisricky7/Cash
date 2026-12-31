@@ -136,6 +136,11 @@ void main() {
     expect(store.forServer().single['weekend'], {'dailyLimitMinutes': null, 'allowedFromMinute': 600, 'allowedToMinute': 1200, 'weekend': null});
 
     expect(const UseLimits(weekend: UseLimits()).isEmpty, isTrue);
+    // Sunday night does not go on into Monday, which has other limits. Saturday does go on into Sunday.
+    const free = UseLimits(from: 900, to: 1200, weekend: UseLimits());
+    expect(free.endFrom(DateTime(2026, 1, 11, 23, 50), 60, 0), DateTime(2026, 1, 12));
+    expect(free.endFrom(DateTime(2026, 1, 10, 23, 50), 60, 0), DateTime(2026, 1, 11, 0, 50));
+    expect(const UseLimits(dailyMinutes: 60).endFrom(DateTime(2026, 1, 11, 23, 50), 60, 0), DateTime(2026, 1, 12, 0, 50));
     // Friday night in the household is already Saturday in UTC.
     const limits = UseLimits(dailyMinutes: 10, weekend: UseLimits(dailyMinutes: 20), utcOffsetMinutes: -300);
     expect(limits.endFrom(DateTime.utc(2026, 1, 10, 2), 60, 0), DateTime.utc(2026, 1, 10, 2, 10));

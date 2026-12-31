@@ -133,19 +133,23 @@ class UseLimits {
 
   /// Hasta cuándo se pueden usar los minutos si se empieza en [start]. Es [start] cuando no se puede.
   DateTime endFrom(DateTime start, int balance, int usedToday) {
-    final UseLimits(dailyMinutes: daily, :from, :to) = _on(start);
+    final UseLimits(dailyMinutes: daily, :from, to: lastMinute) = _on(start);
     final minutes =
         daily == null ? balance : min(balance, max(0, daily - usedToday));
     final end = start.add(Duration(minutes: minutes));
-    if (from == null || to == null) return end;
     final local = _local(start);
+    // El viernes y el domingo terminan a medianoche si al día siguiente hay otros límites.
+    final changesAtMidnight = weekend != null &&
+        (local.weekday == DateTime.friday || local.weekday == DateTime.sunday);
+    final to = lastMinute ?? (changesAtMidnight ? 24 * 60 : null);
+    if (to == null) return end;
     final time = Duration(
         hours: local.hour,
         minutes: local.minute,
         seconds: local.second,
         milliseconds: local.millisecond,
         microseconds: local.microsecond);
-    if (time < Duration(minutes: from) || time >= Duration(minutes: to)) {
+    if (time < Duration(minutes: from ?? 0) || time >= Duration(minutes: to)) {
       return start;
     }
     final closes = start.add(Duration(minutes: to) - time);

@@ -159,25 +159,34 @@ public sealed class ChoresTests(CashApiFixture api)
     public async Task The_weekend_can_have_other_limits()
     {
         var parent = await api.RegisterAsync("Demo");
-        var id = await AddChildAsync(parent, "Emma");
-        await OkAsync(parent.PostAsJsonAsync($"/api/children/{id}/minutes", new { minutes = 100 }));
-        Task<HttpResponseMessage> Limit(int? weekdays, int? weekend) => parent.PutAsJsonAsync($"/api/children/{id}/limits",
-            new { dailyLimitMinutes = weekdays, weekend = new { dailyLimitMinutes = weekend } });
-        async Task<int> SecondsLeftAsync() => (await ChildAsync(parent, id)).GetProperty("secondsLeft").GetInt32();
-        var isWeekend = HouseholdNow.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+        // The tenth of January of 2026 is a Saturday.
+        HttpClient At(int day, int hour, int minute) => api.ClientAt(parent, new DateTimeOffset(2026, 1, day, hour, minute, 0, TimeSpan.FromHours(-5)));
+        async Task<(Guid Id, int SecondsLeft)> StartAsync(HttpClient client, object limits)
+        {
+            var id = await AddChildAsync(client, $"Emma {Guid.NewGuid():N}"[..20]);
+            await OkAsync(client.PostAsJsonAsync($"/api/children/{id}/minutes", new { minutes = 100 }));
+            await OkAsync(client.PutAsJsonAsync($"/api/children/{id}/limits", limits));
+            await OkAsync(client.PostAsync($"/api/children/{id}/timer/start", null));
+            return (id, (await ChildAsync(client, id)).GetProperty("secondsLeft").GetInt32());
+        }
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await Limit(10, 0)).StatusCode);
-        await OkAsync(isWeekend ? Limit(10, 20) : Limit(20, 10));
-        await OkAsync(parent.PostAsync($"/api/children/{id}/timer/start", null));
-        Assert.InRange(await SecondsLeftAsync(), 1100, 1200);
-        Assert.Equal(isWeekend ? 20 : 10, (await ChildAsync(parent, id)).GetProperty("weekend").GetProperty("dailyLimitMinutes").GetInt32());
+        var minutes = new { dailyLimitMinutes = 20, weekend = new { dailyLimitMinutes = 10 } };
+        var saturday = At(10, 12, 0);
+        var (emma, left) = await StartAsync(saturday, minutes);
+        Assert.Equal(600, left);
+        Assert.Equal(10, (await ChildAsync(saturday, emma)).GetProperty("weekend").GetProperty("dailyLimitMinutes").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await saturday.PutAsJsonAsync($"/api/children/{emma}/limits", new { weekend = new { dailyLimitMinutes = 0 } })).StatusCode);
+        await OkAsync(saturday.PutAsJsonAsync($"/api/children/{emma}/limits", new { dailyLimitMinutes = 30 }));
+        var child = await ChildAsync(saturday, emma);
+        Assert.Equal((1800, JsonValueKind.Null), (child.GetProperty("secondsLeft").GetInt32(), child.GetProperty("weekend").ValueKind));
 
-        // No limits today, and the other days keep theirs.
-        await OkAsync(isWeekend ? Limit(10, null) : Limit(null, 10));
-        Assert.InRange(await SecondsLeftAsync(), 5900, 6000);
-        await OkAsync(parent.PutAsJsonAsync($"/api/children/{id}/limits", new { dailyLimitMinutes = 30 }));
-        Assert.InRange(await SecondsLeftAsync(), 1700, 1800);
-        Assert.Equal(JsonValueKind.Null, (await ChildAsync(parent, id)).GetProperty("weekend").ValueKind);
+        Assert.Equal(1200, (await StartAsync(At(12, 12, 0), minutes)).SecondsLeft);
+
+        // Sunday night does not go on into Monday, which has other limits. Saturday does go on into Sunday.
+        var hours = new { allowedFromMinute = 900, allowedToMinute = 1200, weekend = new { } };
+        Assert.Equal(600, (await StartAsync(At(11, 23, 50), hours)).SecondsLeft);
+        Assert.Equal(6000, (await StartAsync(At(10, 23, 50), hours)).SecondsLeft);
+        Assert.Equal(6000, (await StartAsync(At(11, 23, 50), new { dailyLimitMinutes = 100 })).SecondsLeft);
     }
 
     [Fact]

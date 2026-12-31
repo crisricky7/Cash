@@ -230,8 +230,12 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
         var limits = LimitsOn(child, start);
         var minutes = limits.DailyLimitMinutes is { } limit ? Math.Min(child.BalanceMinutes, Math.Max(0, limit - UsedToday(child, start))) : child.BalanceMinutes;
         var end = start.AddMinutes(minutes);
-        if (limits is not { AllowedFromMinute: { } from, AllowedToMinute: { } to }) return end;
-        var time = calendar.ToLocal(start).TimeOfDay;
+        var local = calendar.ToLocal(start);
+        // Friday and Sunday end at midnight when the next day has other limits.
+        var changesAtMidnight = child.HasWeekendLimits && WeekdayOf(local) is (4 or 6);
+        var from = limits.AllowedFromMinute ?? 0;
+        if ((limits.AllowedToMinute ?? (changesAtMidnight ? MinutesPerDay : null)) is not { } to) return end;
+        var time = local.TimeOfDay;
         if (time < TimeSpan.FromMinutes(from) || time >= TimeSpan.FromMinutes(to)) return start;
         var closes = start + (TimeSpan.FromMinutes(to) - time);
         return closes < end ? closes : end;
