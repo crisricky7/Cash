@@ -1,7 +1,10 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using Cash.Application;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 
 namespace Cash.Api.Tests;
@@ -58,6 +61,22 @@ public sealed class CashApiFixture : IAsyncLifetime
 
     public HttpClient CreateClientWithAuthLimit(int perMinute, string? clientIpHeader = null) =>
         _factory!.WithWebHostBuilder(b => b.UseSetting("RateLimit:AuthPerMinute", perMinute.ToString()).UseSetting("RateLimit:ClientIpHeader", clientIpHeader)).CreateClient();
+
+    /// <summary>The same person, on a server where it is always that time.</summary>
+    public HttpClient ClientAt(HttpClient person, DateTimeOffset now)
+    {
+        var clock = new FixedClock(now);
+        var client = _factory!.WithWebHostBuilder(b => b.ConfigureTestServices(services => services
+            .AddSingleton<TimeProvider>(clock)
+            .AddSingleton(new HouseholdCalendar(TimeZoneInfo.FindSystemTimeZoneById("America/Guayaquil"), clock)))).CreateClient();
+        client.DefaultRequestHeaders.Authorization = person.DefaultRequestHeaders.Authorization;
+        return client;
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
+    }
 
     public static string NewEmail() => $"{Guid.NewGuid():N}@example.com";
 

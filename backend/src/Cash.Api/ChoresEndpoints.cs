@@ -46,7 +46,7 @@ public static class ChoresEndpoints
         children.MapGet("/{id:guid}/weeks", async (Guid id, ScreenTime screenTime, CancellationToken ct) => Results.Ok(await screenTime.GetWeeksAsync(id, ct)));
 
         children.MapPut("/{id:guid}/limits", (Guid id, LimitsRequest req, ScreenTime screenTime, CancellationToken ct) =>
-            NoContentAsync(screenTime.SetLimitsAsync(id, req.DailyLimitMinutes, req.AllowedFromMinute, req.AllowedToMinute, ct)));
+            NoContentAsync(screenTime.SetLimitsAsync(id, new DayLimits(req.DailyLimitMinutes, req.AllowedFromMinute, req.AllowedToMinute), req.Weekend, ct)));
 
         children.MapPost("/{id:guid}/timer/start", (Guid id, ScreenTime screenTime, CancellationToken ct) => NoContentAsync(screenTime.StartAsync(id, ct)));
         children.MapPost("/{id:guid}/timer/stop", (Guid id, ScreenTime screenTime, CancellationToken ct) => NoContentAsync(screenTime.StopAsync(id, ct)));
@@ -65,7 +65,7 @@ public static class ChoresEndpoints
             {
                 if (await uow.Children.GetByIdAsync(childId, ct) is null) throw new KeyNotFoundException("Ese perfil ya no existe.");
                 var chore = new Chore { ChildId = childId };
-                Apply(chore, req.Title, req.Minutes, req.Repeat);
+                Apply(chore, req.Title, req.Minutes, req.Repeat, req.Days);
                 await uow.Chores.AddAsync(chore, ct);
             }
             await uow.SaveChangesAsync(ct);
@@ -76,7 +76,7 @@ public static class ChoresEndpoints
         {
             var chore = await uow.Chores.GetByIdAsync(id, ct);
             if (chore is null) return Results.NotFound();
-            Apply(chore, req.Title, req.Minutes, req.Repeat);
+            Apply(chore, req.Title, req.Minutes, req.Repeat, req.Days);
             await uow.SaveChangesAsync(ct);
             return Results.NoContent();
         });
@@ -110,19 +110,21 @@ public static class ChoresEndpoints
         return name;
     }
 
-    private static void Apply(Chore chore, string? title, int minutes, ChoreRepeat repeat)
+    private static void Apply(Chore chore, string? title, int minutes, ChoreRepeat repeat, int days)
     {
         if (minutes is < 1 or > ScreenTime.MaxChoreMinutes) throw new InvalidRequestException($"Los minutos deben estar entre 1 y {ScreenTime.MaxChoreMinutes}.");
         if (!Enum.IsDefined(repeat)) throw new InvalidRequestException("La repetición no es válida.");
+        if (days is < 1 or > Chore.EveryDay) throw new InvalidRequestException("Elige al menos un día.");
         chore.Title = PlanningEndpoints.RequireText(title);
         chore.Minutes = minutes;
         chore.Repeat = repeat;
+        chore.Days = repeat == ChoreRepeat.Daily ? days : Chore.EveryDay;
     }
 }
 
 public record ChildRequest(string? Name);
 public record AdjustMinutesRequest(int Minutes, string? Reason = null);
-/// <summary>Hours are minutes since midnight. A missing value removes that limit.</summary>
-public record LimitsRequest(int? DailyLimitMinutes = null, int? AllowedFromMinute = null, int? AllowedToMinute = null);
-public record CreateChoreRequest(IReadOnlyList<Guid>? ChildIds, string? Title, int Minutes, ChoreRepeat Repeat = ChoreRepeat.Once);
-public record EditChoreRequest(string? Title, int Minutes, ChoreRepeat Repeat);
+/// <summary>Hours are minutes since midnight. A missing value removes that limit. Without a weekend, the same limits apply every day.</summary>
+public record LimitsRequest(int? DailyLimitMinutes = null, int? AllowedFromMinute = null, int? AllowedToMinute = null, DayLimits? Weekend = null);
+public record CreateChoreRequest(IReadOnlyList<Guid>? ChildIds, string? Title, int Minutes, ChoreRepeat Repeat = ChoreRepeat.Once, int Days = Chore.EveryDay);
+public record EditChoreRequest(string? Title, int Minutes, ChoreRepeat Repeat, int Days = Chore.EveryDay);

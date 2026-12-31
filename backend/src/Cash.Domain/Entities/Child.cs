@@ -17,6 +17,11 @@ public class Child : IHouseholdOwned
     // The hours when minutes can be used, in minutes since local midnight. Both are set, or neither.
     public int? AllowedFromMinute { get; set; }
     public int? AllowedToMinute { get; set; }
+    // When it is on, Saturday and Sunday use these limits instead. All null means no limits on those days.
+    public bool HasWeekendLimits { get; set; }
+    public int? WeekendDailyLimitMinutes { get; set; }
+    public int? WeekendAllowedFromMinute { get; set; }
+    public int? WeekendAllowedToMinute { get; set; }
     // Minutes used on UsageDay, for the daily limit. A timer counts for the day it started.
     public DateOnly? UsageDay { get; set; }
     public int UsageDayMinutes { get; set; }
