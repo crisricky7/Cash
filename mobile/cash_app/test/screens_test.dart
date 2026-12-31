@@ -87,6 +87,7 @@ void main() {
       (2, 1, 'Viaje', ['+ Nueva Meta', 'Abonar']),
       (2, 2, 'Próximos', <String>[]),
       (2, 2, 'Regla 50% Necesidades', <String>[]),
+      (3, 0, 'Todavía no se puede: ', <String>[]),
       (3, 0, 'Para quedar a mano', ['Mi código de recuperación', 'Eliminar mi cuenta']),
       (4, 0, 'Tareas que dan tiempo de uso', ['Agregar hijo/a']),
       // The same tab once there is a child.

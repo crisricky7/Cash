@@ -461,9 +461,11 @@ const english = <String, String>{
       'Personal mode (only 1 person)',
   'Los gastos de todas las personas se suman y se calcula cuánto corresponde a cada una.':
       'The expenses of every person are added up to work out how much each one has to put in.',
-  'Cuando haya más de una persona, verás los gastos de cada una y el reparto.':
-      'When there is more than one person, you will see the expenses of each one and the split.',
+  'Pasa automáticamente a Modo Familiar cuando hay más de una persona. Entonces verás los gastos de cada una y el reparto.':
+      'It changes to Family mode automatically when there is more than one person. Then you will see the expenses of each one and the split.',
   'Invitar a tu hogar': 'Invite to your household',
+  'Todavía no se puede: {} guarda tus datos solo en este dispositivo. Más adelante podrás enviar desde aquí un enlace, y cada persona entrará desde su teléfono con su propia cuenta.':
+      'Not possible yet: {} keeps your data only on this device. Later you will be able to send a link from here, and each person will come in from their own phone with their own account.',
   'Agregar una persona': 'Add a person',
   '{} de {}': '{} of {}',
   'Nombre del Familiar': 'Name of the person',
