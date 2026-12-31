@@ -94,7 +94,7 @@ public sealed class ChoresTests(CashApiFixture api)
         Assert.Equal(HttpStatusCode.Forbidden, (await device.PutAsJsonAsync($"/api/children/{id}/limits", new { })).StatusCode);
 
         // Ten minutes from now to the end of the day, or the day before when that is not possible, are never allowed.
-        var minute = (int)TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, "America/Guayaquil").TimeOfDay.TotalMinutes;
+        var minute = (int)HouseholdNow.TimeOfDay.TotalMinutes;
         await OkAsync(Limit(minute < 720 ? new { allowedFromMinute = minute + 10, allowedToMinute = 1440 } : new { allowedFromMinute = 0, allowedToMinute = minute - 10 }));
         Assert.Equal(HttpStatusCode.Conflict, (await device.PostAsync("/api/child/timer/start", null)).StatusCode);
 
@@ -127,6 +127,66 @@ public sealed class ChoresTests(CashApiFixture api)
         Assert.Equal(minute < 13 ? 90 : 80, child.GetProperty("balanceMinutes").GetInt32());
         Assert.Equal(JsonValueKind.Number, child.GetProperty("secondsLeft").ValueKind);
         Assert.Equal(-300, child.GetProperty("utcOffsetMinutes").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_daily_chore_is_only_done_on_its_days()
+    {
+        var parent = await api.RegisterAsync("Demo");
+        var id = await AddChildAsync(parent, "Emma");
+        var device = await LinkAsync(parent, id);
+        var chore = await AddChoreAsync(parent, id, 20, repeat: 1);
+        var saved = (await ChildAsync(parent, id)).GetProperty("chores")[0];
+        Assert.Equal((127, true), (saved.GetProperty("days").GetInt32(), saved.GetProperty("isDueToday").GetBoolean()));
+        Task<HttpResponseMessage> Edit(int days, int repeat = 1) => parent.PutAsJsonAsync($"/api/chores/{chore}", new { title = "Ordenar", minutes = 20, repeat, days });
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Edit(0)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Edit(128)).StatusCode);
+        var today = 1 << ((int)HouseholdNow.DayOfWeek + 6) % 7;
+        await OkAsync(Edit(127 - today));
+        Assert.False((await ChildAsync(parent, id)).GetProperty("chores")[0].GetProperty("isDueToday").GetBoolean());
+        Assert.Equal(HttpStatusCode.Conflict, (await device.PostAsync($"/api/child/chores/{chore}/done", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await parent.PostAsync($"/api/chores/{chore}/done", null)).StatusCode);
+
+        await OkAsync(Edit(today));
+        await OkAsync(device.PostAsync($"/api/child/chores/{chore}/done", null));
+        // Days are only for daily chores.
+        await OkAsync(Edit(1, repeat: 2));
+        Assert.Equal(127, (await ChildAsync(parent, id)).GetProperty("chores")[0].GetProperty("days").GetInt32());
+    }
+
+    [Fact]
+    public async Task The_weekend_can_have_other_limits()
+    {
+        var parent = await api.RegisterAsync("Demo");
+        // The tenth of January of 2026 is a Saturday.
+        HttpClient At(int day, int hour, int minute) => api.ClientAt(parent, new DateTimeOffset(2026, 1, day, hour, minute, 0, TimeSpan.FromHours(-5)));
+        async Task<(Guid Id, int SecondsLeft)> StartAsync(HttpClient client, object limits)
+        {
+            var id = await AddChildAsync(client, $"Emma {Guid.NewGuid():N}"[..20]);
+            await OkAsync(client.PostAsJsonAsync($"/api/children/{id}/minutes", new { minutes = 100 }));
+            await OkAsync(client.PutAsJsonAsync($"/api/children/{id}/limits", limits));
+            await OkAsync(client.PostAsync($"/api/children/{id}/timer/start", null));
+            return (id, (await ChildAsync(client, id)).GetProperty("secondsLeft").GetInt32());
+        }
+
+        var minutes = new { dailyLimitMinutes = 20, weekend = new { dailyLimitMinutes = 10 } };
+        var saturday = At(10, 12, 0);
+        var (emma, left) = await StartAsync(saturday, minutes);
+        Assert.Equal(600, left);
+        Assert.Equal(10, (await ChildAsync(saturday, emma)).GetProperty("weekend").GetProperty("dailyLimitMinutes").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await saturday.PutAsJsonAsync($"/api/children/{emma}/limits", new { weekend = new { dailyLimitMinutes = 0 } })).StatusCode);
+        await OkAsync(saturday.PutAsJsonAsync($"/api/children/{emma}/limits", new { dailyLimitMinutes = 30 }));
+        var child = await ChildAsync(saturday, emma);
+        Assert.Equal((1800, JsonValueKind.Null), (child.GetProperty("secondsLeft").GetInt32(), child.GetProperty("weekend").ValueKind));
+
+        Assert.Equal(1200, (await StartAsync(At(12, 12, 0), minutes)).SecondsLeft);
+
+        // Sunday night does not go on into Monday, which has other limits. Saturday does go on into Sunday.
+        var hours = new { allowedFromMinute = 900, allowedToMinute = 1200, weekend = new { } };
+        Assert.Equal(600, (await StartAsync(At(11, 23, 50), hours)).SecondsLeft);
+        Assert.Equal(6000, (await StartAsync(At(10, 23, 50), hours)).SecondsLeft);
+        Assert.Equal(6000, (await StartAsync(At(11, 23, 50), new { dailyLimitMinutes = 100 })).SecondsLeft);
     }
 
     [Fact]
@@ -226,7 +286,7 @@ public sealed class ChoresTests(CashApiFixture api)
             {
                 new
                 {
-                    name = "Emma",
+                    name = "Emma", dailyLimitMinutes = 60, weekend = new { dailyLimitMinutes = 90 },
                     chores = new[] { new { id = "c1", title = "Leer", minutes = 15, repeat = 0, createdAt = now } },
                     completions = new[] { new { choreId = "c1", title = "Leer", minutes = 15, period = "2000-01-01", status = 0, createdAt = now } },
                     history = new[] { new { minutes = 40, description = "Premio", date = now }, new { minutes = -used, description = "Tiempo de uso", date = now } }
@@ -240,8 +300,12 @@ public sealed class ChoresTests(CashApiFixture api)
         var child = (await parent.GetFromJsonAsync<JsonElement>("/api/children"))[0];
         Assert.Equal((30, 0), (child.GetProperty("balanceMinutes").GetInt32(), Status(child)));
         Assert.Equal(1, child.GetProperty("requests").GetArrayLength());
+        Assert.Equal((60, 90), (child.GetProperty("dailyLimitMinutes").GetInt32(), child.GetProperty("weekend").GetProperty("dailyLimitMinutes").GetInt32()));
+        Assert.Equal(127, child.GetProperty("chores")[0].GetProperty("days").GetInt32());
         Assert.Equal(HttpStatusCode.Conflict, (await parent.PostAsJsonAsync("/api/import", Data(used: 10))).StatusCode);
     }
+
+    private static DateTimeOffset HouseholdNow => TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, "America/Guayaquil");
 
     private static int? Status(JsonElement child) =>
         child.GetProperty("chores")[0].GetProperty("status") is { ValueKind: JsonValueKind.Number } status ? status.GetInt32() : null;
