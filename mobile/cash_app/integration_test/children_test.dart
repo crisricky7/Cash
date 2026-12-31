@@ -1,8 +1,10 @@
+import 'package:cash_app/api_client.dart';
 import 'package:cash_app/chores.dart';
 import 'package:cash_app/chores_view.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/providers.dart';
 import 'package:cash_app/storage.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,8 +13,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _email = 'children@example.com';
 
-/// Without a server, as in the published app. tool/test_release.sh types the first name with the keyboard of the phone,
-/// because a release build ignores the text that a test sends.
+/// Without a server, as in the published app. A release build ignores the text that a test sends, so there
+/// tool/test_release.sh types the first name with the keyboard of the phone.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -36,7 +38,12 @@ void main() {
     }
 
     await openForm();
-    debugPrint('Type Mateo and Enter now');
+    if (kReleaseMode) {
+      debugPrint('Type Mateo and Enter now');
+    } else {
+      await tester.enterText(find.byType(TextField), 'Mateo');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+    }
     await formCloses();
     expect(find.text('Mateo'), findsOneWidget);
 
@@ -49,5 +56,5 @@ void main() {
     await globalPrefs.reload();
     expect(LocalChores(_email).profiles().map((c) => c.name), ['Mateo', '👧🏽 Sofía']);
     await tester.pumpWidget(const SizedBox());
-  });
+  }, skip: AppConfig.isShared);
 }
