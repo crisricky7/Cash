@@ -197,6 +197,8 @@ Future<void> _editChild(BuildContext context, WidgetRef ref,
         [ChildProfile? child]) =>
     showDialog<void>(
       context: context,
+      // Al tocar fuera para cerrar el teclado se perdería lo escrito.
+      barrierDismissible: false,
       builder: (_) => _TextDialog(
         title: child == null ? tr('Agregar hijo/a') : tr('Cambiar nombre'),
         label: tr('Nombre'),
@@ -231,6 +233,7 @@ class _TextDialog extends StatefulWidget {
 
 class _TextDialogState extends State<_TextDialog> {
   late final _ctrl = TextEditingController(text: widget.initial);
+  final _saveButton = GlobalKey<SaveButtonState>();
   String? _error;
 
   @override
@@ -269,6 +272,8 @@ class _TextDialogState extends State<_TextDialog> {
               controller: _ctrl,
               autofocus: true,
               textCapitalization: widget.capitalization,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _saveButton.currentState?.press(),
               decoration: InputDecoration(
                   labelText: widget.label,
                   errorText: _error,
@@ -281,7 +286,8 @@ class _TextDialogState extends State<_TextDialog> {
           TextButton(
               onPressed: () => Navigator.pop(context),
               child: Text(tr('Cancelar'))),
-          SaveButton(onPressed: _save, label: widget.button),
+          SaveButton(
+              key: _saveButton, onPressed: _save, label: widget.button),
         ],
       );
 }
@@ -307,6 +313,22 @@ class _ChildCard extends ConsumerWidget {
             context: context, child: _History(child: child));
       case 'rename':
         await _editChild(context, ref, child);
+      case 'link' when !AppConfig.isShared:
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(tr('Vincular su dispositivo')),
+            scrollable: true,
+            content: Text(tr(
+                'Todavía no se puede: {} guarda todo solo en este dispositivo. Mientras tanto, {} puede ver aquí sus tareas y sus minutos con "Pasarle este dispositivo".',
+                [appName, child.name])),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(tr('Entendido'))),
+            ],
+          ),
+        );
       case 'link':
         String? code;
         if (await runAction(
@@ -380,7 +402,7 @@ class _ChildCard extends ConsumerWidget {
           children: [
             Row(
               children: [
-                CircleAvatar(child: Text(child.name[0].toUpperCase())),
+                CircleAvatar(child: Text(initialOf(child.name))),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -414,9 +436,9 @@ class _ChildCard extends ConsumerWidget {
                         value: 'weeks', child: Text(tr('Resumen semanal'))),
                     PopupMenuItem(
                         value: 'history', child: Text(tr('Ver historial'))),
+                    PopupMenuItem(
+                        value: 'link', child: Text(tr('Vincular su dispositivo'))),
                     if (AppConfig.isShared) ...[
-                      PopupMenuItem(
-                          value: 'link', child: Text(tr('Vincular su dispositivo'))),
                       if (child.hasLinkedDevice)
                         PopupMenuItem(
                             value: 'unlink',

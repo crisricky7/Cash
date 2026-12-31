@@ -150,7 +150,7 @@ void main() {
     for (final (tab, name, options) in [
       (1, 'Mariana Demo', ['Corregir', 'Dar por saldado']),
       (3, 'Luis Demo', ['Quitar del hogar']),
-      (4, 'Sofía', ['Dar o quitar minutos', 'Límites de uso', 'Resumen semanal', 'Ver historial']),
+      (4, 'Sofía', ['Dar o quitar minutos', 'Límites de uso', 'Resumen semanal', 'Ver historial', 'Vincular su dispositivo']),
     ]) {
       container.read(navIndexProvider.notifier).state = tab;
       await tester.pumpAndSettle();

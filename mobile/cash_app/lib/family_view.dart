@@ -272,7 +272,7 @@ class _FamilyViewState
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
             child: ItemTile(
-              leading: CircleAvatar(child: Text(m.name[0])),
+              leading: CircleAvatar(child: Text(initialOf(m.name))),
               title: Text(m.name,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text(

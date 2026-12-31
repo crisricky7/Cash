@@ -338,7 +338,7 @@ Cash/
 │   │   ├── shopping.dart, shopping_view.dart  # Shopping list
 │   │   ├── models.dart, providers.dart, storage.dart
 │   ├── test/                  # Flutter tests
-│   ├── integration_test/      # A full session, the notifications and the photo reader, on a device. Two of them also in a release build
+│   ├── integration_test/      # A full session, adding a child, the notifications and the photo reader, on a device. All but the first also in a release build
 │   ├── packages/text_reader/  # Reads the text of a photo with ML Kit on Android and Vision on iOS
 │   ├── app_icon/, android_lock/, android_reminders/, android_signing/, ios_lock/  # What tool/create_platforms.sh adds to the generated folders
 │   ├── tool/                  # Platform folders, APKs and Android test scripts

@@ -1,11 +1,13 @@
 import 'package:cash_app/reminders.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'children_test.dart' as children;
 import 'receipt_test.dart' as receipt;
 import 'reminders_test.dart' as reminders;
 
 /// What tool/test_release.sh runs inside a release build. It is a normal app start, so the results go to the log.
 void main() {
+  children.main();
   reminders.main();
   receipt.main();
 
