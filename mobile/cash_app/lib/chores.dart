@@ -26,6 +26,14 @@ enum ChoreStatus { pending, approved, rejected }
 const maxChoreMinutes = 600;
 const maxAdjustmentMinutes = 1440;
 
+/// Los días de una tarea diaria, en un número como el de la API: 1 es lunes, 2 martes, 4 miércoles...
+const everyDay = 127;
+const weekdayNames = [
+  'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo' //
+];
+
+bool _includes(int days, DateTime date) => days >> (date.weekday - 1) & 1 == 1;
+
 class Chore {
   final String id;
   final String title;
@@ -34,9 +42,31 @@ class Chore {
 
   /// null: todavía por hacer hoy, esta semana o la única vez.
   final ChoreStatus? status;
-  const Chore(this.id, this.title, this.minutes, this.repeat, [this.status]);
+  final int days;
 
-  bool get canBeDone => status == null || status == ChoreStatus.rejected;
+  /// Una tarea diaria solo toca en sus días.
+  final bool isDueToday;
+  const Chore(this.id, this.title, this.minutes, this.repeat,
+      {this.status, this.days = everyDay, this.isDueToday = true});
+
+  bool get canBeDone =>
+      isDueToday && (status == null || status == ChoreStatus.rejected);
+
+  /// Lo que ve el hijo o hija: lo que toca hoy, y lo que ya hizo aunque los días hayan cambiado.
+  bool get isForToday =>
+      isDueToday ||
+      status == ChoreStatus.pending ||
+      status == ChoreStatus.approved;
+
+  String get repeatLabel => switch ((repeat, days)) {
+        (ChoreRepeat.daily, 31) => 'Lunes a viernes',
+        (ChoreRepeat.daily, 96) => 'Sábado y domingo',
+        (ChoreRepeat.daily, != everyDay) => [
+            for (final (i, name) in weekdayNames.indexed)
+              if (days >> i & 1 == 1) name.substring(0, 3)
+          ].join(', '),
+        _ => repeat.label,
+      };
 }
 
 class ChoreRequest {
@@ -62,63 +92,88 @@ class UseLimits {
   final int? from;
   final int? to;
 
+  /// Los límites del sábado y el domingo, si son distintos.
+  final UseLimits? weekend;
+
   /// La hora del hogar según el servidor. Sin servidor vale la hora del dispositivo.
   final int? utcOffsetMinutes;
   const UseLimits(
-      {this.dailyMinutes, this.from, this.to, this.utcOffsetMinutes});
+      {this.dailyMinutes,
+      this.from,
+      this.to,
+      this.weekend,
+      this.utcOffsetMinutes});
 
   factory UseLimits.fromJson(Map<String, dynamic> j) => UseLimits(
       dailyMinutes: j['dailyLimitMinutes'],
       from: j['allowedFromMinute'],
       to: j['allowedToMinute'],
+      weekend: j['weekend'] == null ? null : UseLimits.fromJson(j['weekend']),
       utcOffsetMinutes: j['utcOffsetMinutes']);
 
   Map<String, dynamic> toJson() => {
         'dailyLimitMinutes': dailyMinutes,
         'allowedFromMinute': from,
         'allowedToMinute': to,
+        'weekend': weekend?.toJson(),
       };
 
-  bool get isEmpty => dailyMinutes == null && from == null;
+  bool get isEmpty =>
+      dailyMinutes == null && from == null && (weekend?.isEmpty ?? true);
+
+  DateTime _local(DateTime date) {
+    final offset = utcOffsetMinutes;
+    return offset == null
+        ? date
+        : date.toUtc().add(Duration(minutes: offset));
+  }
+
+  UseLimits _on(DateTime date) =>
+      _local(date).weekday >= DateTime.saturday ? weekend ?? this : this;
 
   /// Hasta cuándo se pueden usar los minutos si se empieza en [start]. Es [start] cuando no se puede.
   DateTime endFrom(DateTime start, int balance, int usedToday) {
-    final daily = dailyMinutes;
+    final UseLimits(dailyMinutes: daily, :from, :to) = _on(start);
     final minutes =
         daily == null ? balance : min(balance, max(0, daily - usedToday));
     final end = start.add(Duration(minutes: minutes));
     if (from == null || to == null) return end;
-    final offset = utcOffsetMinutes;
-    final local = offset == null
-        ? start
-        : start.toUtc().add(Duration(minutes: offset));
+    final local = _local(start);
     final time = Duration(
         hours: local.hour,
         minutes: local.minute,
         seconds: local.second,
         milliseconds: local.millisecond,
         microseconds: local.microsecond);
-    if (time < Duration(minutes: from!) || time >= Duration(minutes: to!)) {
+    if (time < Duration(minutes: from) || time >= Duration(minutes: to)) {
       return start;
     }
-    final closes = start.add(Duration(minutes: to!) - time);
+    final closes = start.add(Duration(minutes: to) - time);
     return closes.isBefore(end) ? closes : end;
   }
 
   /// Por qué no se pueden usar minutos ahora, o null si se puede.
   String? whyNot(DateTime now, int usedToday) {
-    if (usedToday >= (dailyMinutes ?? usedToday + 1)) {
-      return 'El límite de hoy es de ${minutesLabel(dailyMinutes!)} y ya se usó.';
+    final UseLimits(dailyMinutes: daily, :from, :to) = _on(now);
+    if (daily != null && usedToday >= daily) {
+      return 'El límite de hoy es de ${minutesLabel(daily)} y ya se usó.';
     }
     return endFrom(now, 1, 0).isAfter(now)
         ? null
         : 'El horario para usar el tiempo es de ${hourLabel(from!)} a ${hourLabel(to!)}.';
   }
 
-  String get label => [
-        if (dailyMinutes != null) 'Hasta ${minutesLabel(dailyMinutes!)} por día',
-        if (from != null) 'De ${hourLabel(from!)} a ${hourLabel(to!)}',
-      ].join(' • ');
+  String get _ownLabel => dailyMinutes == null && from == null
+      ? 'sin límites'
+      : [
+          if (dailyMinutes != null)
+            'hasta ${minutesLabel(dailyMinutes!)} por día',
+          if (from != null) 'de ${hourLabel(from!)} a ${hourLabel(to!)}',
+        ].join(' • ');
+
+  String get label => weekend == null
+      ? _ownLabel[0].toUpperCase() + _ownLabel.substring(1)
+      : 'Lunes a viernes: $_ownLabel\nFin de semana: ${weekend!._ownLabel}';
 }
 
 String hourLabel(int minute) =>
@@ -252,7 +307,12 @@ class ChildProfile {
           for (final c in j['chores'])
             Chore(c['id'], c['title'], c['minutes'],
                 ChoreRepeat.values[c['repeat']],
-                c['status'] == null ? null : ChoreStatus.values[c['status']])
+                status: c['status'] == null
+                    ? null
+                    : ChoreStatus.values[c['status']],
+                // Lo guardado por una versión anterior no los tiene.
+                days: c['days'] ?? everyDay,
+                isDueToday: c['isDueToday'] ?? true)
         ],
         requests: [
           for (final r in j['requests'])
@@ -296,9 +356,11 @@ abstract class ChoreActions {
   Future<void> renameChild(ChildProfile child, String name);
   Future<void> deleteChild(ChildProfile child);
   Future<void> addChore(
-      List<String> childIds, String title, int minutes, ChoreRepeat repeat);
+      List<String> childIds, String title, int minutes, ChoreRepeat repeat,
+      {int days = everyDay});
   Future<void> updateChore(
-      Chore chore, String title, int minutes, ChoreRepeat repeat);
+      Chore chore, String title, int minutes, ChoreRepeat repeat,
+      {int days = everyDay});
   Future<void> deleteChore(Chore chore);
 
   /// Da los minutos sin esperar a que el hijo o hija la marque.
@@ -352,18 +414,24 @@ class SharedChoreActions implements ChoreActions {
       _change(() => _api.delete('/api/children/${child.id}'));
   @override
   Future<void> addChore(List<String> childIds, String title, int minutes,
-          ChoreRepeat repeat) =>
+          ChoreRepeat repeat, {int days = everyDay}) =>
       _change(() => _api.post('/api/chores', {
             'childIds': childIds,
             'title': title,
             'minutes': minutes,
             'repeat': repeat.index,
+            'days': days,
           }));
   @override
   Future<void> updateChore(
-          Chore chore, String title, int minutes, ChoreRepeat repeat) =>
-      _change(() => _api.put('/api/chores/${chore.id}',
-          {'title': title, 'minutes': minutes, 'repeat': repeat.index}));
+          Chore chore, String title, int minutes, ChoreRepeat repeat,
+          {int days = everyDay}) =>
+      _change(() => _api.put('/api/chores/${chore.id}', {
+            'title': title,
+            'minutes': minutes,
+            'repeat': repeat.index,
+            'days': days,
+          }));
   @override
   Future<void> deleteChore(Chore chore) =>
       _change(() => _api.delete('/api/chores/${chore.id}'));
@@ -427,12 +495,14 @@ class LocalChoreActions implements ChoreActions {
       _change((s) => s.deleteChild(child.id));
   @override
   Future<void> addChore(List<String> childIds, String title, int minutes,
-          ChoreRepeat repeat) =>
-      _change((s) => s.addChore(childIds, title, minutes, repeat));
+          ChoreRepeat repeat, {int days = everyDay}) =>
+      _change((s) => s.addChore(childIds, title, minutes, repeat, days: days));
   @override
   Future<void> updateChore(
-          Chore chore, String title, int minutes, ChoreRepeat repeat) =>
-      _change((s) => s.updateChore(chore.id, title, minutes, repeat));
+          Chore chore, String title, int minutes, ChoreRepeat repeat,
+          {int days = everyDay}) =>
+      _change(
+          (s) => s.updateChore(chore.id, title, minutes, repeat, days: days));
   @override
   Future<void> deleteChore(Chore chore) =>
       _change((s) => s.deleteChore(chore.id));
@@ -599,7 +669,7 @@ class LocalChores {
       _change((children, _) => children.removeWhere((c) => c['id'] == id));
 
   Future<void> addChore(List<String> childIds, String title, int minutes,
-          ChoreRepeat repeat) =>
+          ChoreRepeat repeat, {int days = everyDay}) =>
       _change((children, now) {
         for (final id in childIds) {
           (_find(children, id)['chores'] as List).add({
@@ -607,15 +677,28 @@ class LocalChores {
             'title': title,
             'minutes': minutes,
             'repeat': repeat.index,
+            'days': _daysOf(repeat, days),
             'createdAt': now.toIso8601String(),
           });
         }
       });
 
   Future<void> updateChore(
-          String id, String title, int minutes, ChoreRepeat repeat) =>
-      _change((children, _) => _findIn(children, 'chores', id).$2.addAll(
-          {'title': title, 'minutes': minutes, 'repeat': repeat.index}));
+          String id, String title, int minutes, ChoreRepeat repeat,
+          {int days = everyDay}) =>
+      _change((children, _) => _findIn(children, 'chores', id).$2.addAll({
+            'title': title,
+            'minutes': minutes,
+            'repeat': repeat.index,
+            'days': _daysOf(repeat, days),
+          }));
+
+  static int _daysOf(ChoreRepeat repeat, int days) =>
+      repeat == ChoreRepeat.daily ? days : everyDay;
+
+  /// Las tareas guardadas por una versión anterior son de todos los días.
+  static bool _isDue(Map<String, dynamic> chore, DateTime now) =>
+      _includes(chore['days'] ?? everyDay, now);
 
   Future<void> deleteChore(String id) => _change((children, _) {
         final (child, _) = _findIn(children, 'chores', id);
@@ -637,6 +720,9 @@ class LocalChores {
   Future<void> complete(String choreId, {required bool byChild}) =>
       _change((children, now) {
         final (child, chore) = _findIn(children, 'chores', choreId);
+        if (!_isDue(chore, now)) {
+          throw const CashActionException('Esta tarea no toca hoy.');
+        }
         final last = _lastCompletion(child, chore, now);
         if (last != null && last['status'] != ChoreStatus.rejected.index) {
           throw const CashActionException(
@@ -800,7 +886,10 @@ class LocalChores {
             .isBefore(DateTime(now.year, now.month, now.day))) {
       return null;
     }
-    return Chore(chore['id'], chore['title'], chore['minutes'], repeat, status);
+    return Chore(chore['id'], chore['title'], chore['minutes'], repeat,
+        status: status,
+        days: chore['days'] ?? everyDay,
+        isDueToday: _isDue(chore, now));
   }
 
   /// Como lo recibe el servidor al copiar los datos de este dispositivo.

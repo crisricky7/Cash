@@ -38,6 +38,7 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
         if (chore is null || (byChildId is not null && chore.ChildId != byChildId)) throw new KeyNotFoundException("La tarea ya no existe.");
         var child = await LockAsync(chore.ChildId, ct);
 
+        if (!IsDueToday(chore)) throw new ConflictException("Esta tarea no toca hoy.");
         var period = PeriodOf(chore.Repeat);
         if (await unitOfWork.ChoreCompletions.AnyAsync(c => c.ChoreId == chore.Id && c.Period == period && c.Status != ChoreStatus.Rejected, ct))
             throw new ConflictException("Esta tarea ya está marcada como hecha.");
@@ -79,20 +80,20 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
         if (child.TimerStartedAt is not null) return;
         if (child.BalanceMinutes <= 0) throw new ConflictException("No quedan minutos disponibles.");
         var now = Now;
+        var limits = LimitsOn(child, now);
         if (EndFrom(child, now) <= now)
-            throw new ConflictException(UsedToday(child, now) >= child.DailyLimitMinutes
-                ? $"El límite de hoy es de {child.DailyLimitMinutes} minutos y ya se usó."
-                : $"El horario para usar el tiempo es de {HourLabel(child.AllowedFromMinute)} a {HourLabel(child.AllowedToMinute)}.");
+            throw new ConflictException(UsedToday(child, now) >= limits.DailyLimitMinutes
+                ? $"El límite de hoy es de {limits.DailyLimitMinutes} minutos y ya se usó."
+                : $"El horario para usar el tiempo es de {HourLabel(limits.AllowedFromMinute)} a {HourLabel(limits.AllowedToMinute)}.");
         child.TimerStartedAt = now;
     }, ct);
 
     /// <summary>Limits also apply to minutes that are being used now.</summary>
-    public Task SetLimitsAsync(Guid childId, int? dailyMinutes, int? fromMinute, int? toMinute, CancellationToken ct) => ChangeAsync(async () =>
+    public Task SetLimitsAsync(Guid childId, DayLimits limits, DayLimits? weekend, CancellationToken ct) => ChangeAsync(async () =>
     {
-        CheckLimits(dailyMinutes, fromMinute, toMinute);
         var child = await LockAsync(childId, ct);
         var used = UsedMinutes(child);
-        (child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute) = (dailyMinutes, fromMinute, toMinute);
+        SetLimits(child, limits, weekend);
         if (!HasRunOut(child)) return;
         var now = Now;
         await CloseTimerAsync(child, used, now, ct);
@@ -100,8 +101,20 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
         if (EndFrom(child, now) > now) child.TimerStartedAt = now;
     }, ct);
 
-    public static void CheckLimits(int? dailyMinutes, int? fromMinute, int? toMinute)
+    /// <summary>Without weekend limits, the same limits apply every day.</summary>
+    public static void SetLimits(Child child, DayLimits limits, DayLimits? weekend)
     {
+        Check(limits);
+        if (weekend is not null) Check(weekend);
+        (child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute) = (limits.DailyLimitMinutes, limits.AllowedFromMinute, limits.AllowedToMinute);
+        child.HasWeekendLimits = weekend is not null;
+        (child.WeekendDailyLimitMinutes, child.WeekendAllowedFromMinute, child.WeekendAllowedToMinute) =
+            (weekend?.DailyLimitMinutes, weekend?.AllowedFromMinute, weekend?.AllowedToMinute);
+    }
+
+    private static void Check(DayLimits limits)
+    {
+        var (dailyMinutes, fromMinute, toMinute) = limits;
         if (dailyMinutes is < 1 or > MinutesPerDay) throw new InvalidRequestException($"El límite por día debe estar entre 1 y {MinutesPerDay} minutos.");
         if (fromMinute is null != toMinute is null || fromMinute is < 0 || toMinute > MinutesPerDay || fromMinute >= toMinute)
             throw new InvalidRequestException("El horario debe terminar después de empezar, el mismo día.");
@@ -137,10 +150,10 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
             child.Id, child.Name, child.BalanceMinutes,
             EndsAt(child) is { } end ? Math.Max(0, (int)(end - Now).TotalSeconds) : null,
             child.TimerStartedAt is { } start ? Math.Max(0, (int)(Now - start).TotalSeconds) : null,
-            child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute, UsedToday(child, Now), utcOffset,
+            child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute, child.HasWeekendLimits ? WeekendLimits(child) : null, UsedToday(child, Now), utcOffset,
             child.HasLinkedDevice,
             chores[child.Id].OrderBy(c => c.CreatedAt).Select(c => (Chore: c, Last: LastOf(c, completions))).Where(c => !IsFinished(c.Chore, c.Last))
-                .Select(c => new ChoreDto(c.Chore.Id, c.Chore.Title, c.Chore.Minutes, c.Chore.Repeat, c.Last?.Status)).ToList(),
+                .Select(c => new ChoreDto(c.Chore.Id, c.Chore.Title, c.Chore.Minutes, c.Chore.Repeat, c.Chore.Days, IsDueToday(c.Chore), c.Last?.Status)).ToList(),
             completions.Where(c => c.ChildId == child.Id && c.Status == ChoreStatus.Pending).OrderBy(c => c.CreatedAt)
                 .Select(c => new ChoreRequestDto(c.Id, c.Title, c.Minutes, c.CreatedAt)).ToList(),
             entries[child.Id].OrderByDescending(e => e.Date).Take(50).Select(e => new ScreenTimeEntryDto(e.Id, e.Minutes, e.Description, e.Date)).ToList()
@@ -183,6 +196,11 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
         return completions.Where(c => c.ChoreId == chore.Id && c.Period == period).OrderByDescending(c => c.Status != ChoreStatus.Rejected).ThenByDescending(c => c.CreatedAt).FirstOrDefault();
     }
 
+    private bool IsDueToday(Chore chore) => chore.Repeat != ChoreRepeat.Daily || (chore.Days >> WeekdayOf(calendar.Today) & 1) == 1;
+
+    // Monday is 0.
+    private static int WeekdayOf(DateTime date) => ((int)date.DayOfWeek + 6) % 7;
+
     // A chore that happens once leaves the list the day after it is done.
     private bool IsFinished(Chore chore, ChoreCompletion? last) =>
         chore.Repeat == ChoreRepeat.Once && last is { Status: ChoreStatus.Approved } && calendar.ToLocal(last.CreatedAt).Date < calendar.Today;
@@ -209,14 +227,20 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
     /// <summary>When a timer started at that time ends: no minutes left, the daily limit, or the end of the allowed hours.</summary>
     private DateTime EndFrom(Child child, DateTime start)
     {
-        var minutes = child.DailyLimitMinutes is { } limit ? Math.Min(child.BalanceMinutes, Math.Max(0, limit - UsedToday(child, start))) : child.BalanceMinutes;
+        var limits = LimitsOn(child, start);
+        var minutes = limits.DailyLimitMinutes is { } limit ? Math.Min(child.BalanceMinutes, Math.Max(0, limit - UsedToday(child, start))) : child.BalanceMinutes;
         var end = start.AddMinutes(minutes);
-        if (child is not { AllowedFromMinute: { } from, AllowedToMinute: { } to }) return end;
+        if (limits is not { AllowedFromMinute: { } from, AllowedToMinute: { } to }) return end;
         var time = calendar.ToLocal(start).TimeOfDay;
         if (time < TimeSpan.FromMinutes(from) || time >= TimeSpan.FromMinutes(to)) return start;
         var closes = start + (TimeSpan.FromMinutes(to) - time);
         return closes < end ? closes : end;
     }
+
+    private DayLimits LimitsOn(Child child, DateTime date) => child.HasWeekendLimits && WeekdayOf(calendar.ToLocal(date)) >= 5
+        ? WeekendLimits(child) : new DayLimits(child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute);
+
+    private static DayLimits WeekendLimits(Child child) => new(child.WeekendDailyLimitMinutes, child.WeekendAllowedFromMinute, child.WeekendAllowedToMinute);
 
     private DateOnly DayOf(DateTime date) => DateOnly.FromDateTime(calendar.ToLocal(date));
 
@@ -247,12 +271,15 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
     }
 }
 
+/// <summary>Hours are minutes since midnight. A missing value means no limit.</summary>
+public record DayLimits(int? DailyLimitMinutes = null, int? AllowedFromMinute = null, int? AllowedToMinute = null);
+/// <summary>Weekend is null when Saturday and Sunday have the same limits as the other days.</summary>
 public record ChildDto(Guid Id, string Name, int BalanceMinutes, int? SecondsLeft, int? SecondsUsed,
-    int? DailyLimitMinutes, int? AllowedFromMinute, int? AllowedToMinute, int UsedTodayMinutes, int UtcOffsetMinutes, bool HasLinkedDevice, IReadOnlyList<ChoreDto> Chores, IReadOnlyList<ChoreRequestDto> Requests, IReadOnlyList<ScreenTimeEntryDto> History);
+    int? DailyLimitMinutes, int? AllowedFromMinute, int? AllowedToMinute, DayLimits? Weekend, int UsedTodayMinutes, int UtcOffsetMinutes, bool HasLinkedDevice, IReadOnlyList<ChoreDto> Chores, IReadOnlyList<ChoreRequestDto> Requests, IReadOnlyList<ScreenTimeEntryDto> History);
 public record ChildWeekDto(DateOnly Start, IReadOnlyList<ChildDayDto> Days);
 /// <summary>Earned includes extra minutes that an adult gave. Removed are minutes that an adult took away.</summary>
 public record ChildDayDto(int ChoresDone, int EarnedMinutes, int UsedMinutes, int RemovedMinutes);
-/// <summary>Status is null while the chore is still to be done today, this week or ever.</summary>
-public record ChoreDto(Guid Id, string Title, int Minutes, ChoreRepeat Repeat, ChoreStatus? Status);
+/// <summary>Status is null while the chore is still to be done today, this week or ever. Days are those of <see cref="Chore.Days"/>.</summary>
+public record ChoreDto(Guid Id, string Title, int Minutes, ChoreRepeat Repeat, int Days, bool IsDueToday, ChoreStatus? Status);
 public record ChoreRequestDto(Guid Id, string Title, int Minutes, DateTime CreatedAt);
 public record ScreenTimeEntryDto(Guid Id, int Minutes, string Description, DateTime Date);

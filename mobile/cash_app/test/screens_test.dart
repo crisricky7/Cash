@@ -180,7 +180,7 @@ void main() {
       await tester.pumpAndSettle();
       if (option == 'Límites de uso') {
         // Each limit shows its fields once it is on.
-        for (final (limit, field) in [('Máximo por día', 'Minutos por día'), ('Solo en un horario', 'Desde')]) {
+        for (final (limit, field) in [('Máximo por día', 'Minutos por día'), ('Solo en un horario', 'Desde'), ('Otros límites el fin de semana', 'Sin límites')]) {
           await tester.ensureVisible(find.text(limit));
           await tester.tap(find.text(limit));
           await tester.pumpAndSettle();

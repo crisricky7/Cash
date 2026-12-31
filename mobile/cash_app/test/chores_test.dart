@@ -104,6 +104,43 @@ void main() {
     expect((child().balanceMinutes, child().timerEndsAt), (5, null));
   });
 
+  test('a daily chore is only done on its days', () async {
+    final id = child().id;
+    // Mondays and Thursdays. Today is Wednesday.
+    await store.addChore([id], 'Sacar la basura', 10, ChoreRepeat.daily, days: 9);
+    final chore = child().chores.single;
+    expect((chore.repeatLabel, chore.canBeDone, chore.isForToday), ('Lun, Jue', false, false));
+    await expectLater(store.complete(chore.id, byChild: true), fails);
+    now = DateTime(2026, 1, 8, 9);
+    expect(child().chores.single.canBeDone, isTrue);
+    await store.complete(chore.id, byChild: true);
+
+    await store.updateChore(chore.id, 'Sacar la basura', 10, ChoreRepeat.daily, days: 31);
+    expect(child().chores.single.repeatLabel, 'Lunes a viernes');
+    await store.updateChore(chore.id, 'Sacar la basura', 10, ChoreRepeat.weekly, days: 1);
+    expect((child().chores.single.days, child().chores.single.repeatLabel), (everyDay, 'Cada semana'));
+  });
+
+  test('the weekend can have other limits', () async {
+    final id = child().id;
+    await store.adjust(id, 100, '');
+    await store.setLimits(id, const UseLimits(dailyMinutes: 30, weekend: UseLimits(from: 600, to: 1200)));
+    expect(child().limits.label, 'Lunes a viernes: hasta 30 min por día\nFin de semana: de 10:00 a 20:00');
+    await store.startTimer(id);
+    expect(child().available(now), const Duration(minutes: 30));
+    now = DateTime(2026, 1, 10, 9);
+    await expectLater(store.startTimer(id), fails);
+    now = DateTime(2026, 1, 10, 19);
+    await store.startTimer(id);
+    expect(child().available(now), const Duration(minutes: 60));
+    expect(store.forServer().single['weekend'], {'dailyLimitMinutes': null, 'allowedFromMinute': 600, 'allowedToMinute': 1200, 'weekend': null});
+
+    expect(const UseLimits(weekend: UseLimits()).isEmpty, isTrue);
+    // Friday night in the household is already Saturday in UTC.
+    const limits = UseLimits(dailyMinutes: 10, weekend: UseLimits(dailyMinutes: 20), utcOffsetMinutes: -300);
+    expect(limits.endFrom(DateTime.utc(2026, 1, 10, 2), 60, 0), DateTime.utc(2026, 1, 10, 2, 10));
+  });
+
   test('a daily limit keeps the other minutes for another day', () async {
     final id = child().id;
     await store.adjust(id, 100, '');
@@ -211,6 +248,18 @@ void main() {
     await tester.tap(find.text('Guardar límites'));
     await tester.pumpAndSettle();
     expect(find.text('Hasta 20 min por día'), findsOneWidget);
+    await tester.tap(find.byTooltip('Opciones de Emma'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Límites de uso'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Otros límites el fin de semana'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sin límites el sábado y el domingo.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Guardar límites'));
+    await tester.tap(find.text('Guardar límites'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lunes a viernes: hasta 20 min por día\nFin de semana: sin límites'), findsOneWidget);
+    await real.setLimits(id, const UseLimits(dailyMinutes: 20));
 
     final device = ChildDevice(id, 'Emma', email: _email);
     Future<void> open() async {
@@ -271,6 +320,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Tarea'), 'Leer');
     await tester.enterText(find.widgetWithText(TextField, 'Minutos que gana'), '25');
+    for (var i = 0; i < 7; i++) {
+      await tester.tap(find.byTooltip(weekdayNames[i]));
+    }
+    await tester.tap(find.text('Guardar tarea'));
+    await tester.pumpAndSettle();
+    expect(find.text('Elige al menos un día.'), findsOneWidget);
+    for (var i = 0; i < 7; i++) {
+      await tester.tap(find.byTooltip(weekdayNames[i]));
+    }
     await tester.tap(find.text('Guardar tarea'));
     await tester.pumpAndSettle();
     expect(find.text('25 min • Cada día'), findsOneWidget);
