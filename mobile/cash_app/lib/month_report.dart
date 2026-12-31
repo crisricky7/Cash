@@ -313,12 +313,19 @@ class MonthsChart extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 16,
+          runSpacing: 4,
           children: [
-            legend(tr('Ingresos'), incomeColor),
-            const SizedBox(width: 16),
-            legend(tr('Gastos'), expenseColor),
-            const Spacer(),
+            Wrap(
+              spacing: 16,
+              children: [
+                legend(tr('Ingresos'), incomeColor),
+                legend(tr('Gastos'), expenseColor),
+              ],
+            ),
             Text(tr('Máximo {}', [currency.format(top)]),
                 style: TextStyle(fontSize: 11, color: context.scheme.onSurfaceVariant)),
           ],
@@ -365,13 +372,17 @@ class MonthsChart extends StatelessWidget {
                             ),
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 5),
-                              child: Text(monthName(m.month).substring(0, 3),
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: i == selected
-                                          ? FontWeight.bold
-                                          : FontWeight.normal)),
+                              // Con doce meses y letra grande no caben a su tamaño.
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(monthName(m.month).substring(0, 3),
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: i == selected
+                                            ? FontWeight.bold
+                                            : FontWeight.normal)),
+                              ),
                             ),
                           ],
                         ),

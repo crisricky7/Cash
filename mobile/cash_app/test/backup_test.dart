@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:cash_app/api_client.dart';
 import 'package:cash_app/backup.dart';
+import 'package:cash_app/files.dart';
 import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/providers.dart';
@@ -130,6 +131,93 @@ void main() {
     await expectLater(container.read(householdActionsProvider).restore(copy), throwsA(isA<CashActionException>()));
     expect(Backup.of(ana.email, DateTime(2026)).text, before);
     container.dispose();
+  });
+
+  test('a backup is due when something from a month ago is in none', () {
+    TxItem on(DateTime day) => TxItem(
+        id: '$day', description: 'Mercado', amount: 1, type: 2, categoryName: '', accountName: '', memberName: '', date: day);
+    final movements = [on(DateTime(2026, 11, 2, 9)), on(DateTime(2026, 12, 1, 18))];
+    bool due(DateTime today, {DateTime? saved, DateTime? postponed}) =>
+        needsBackup(movements, BackupDates(saved, postponed), today);
+
+    expect(needsBackup(const [], const BackupDates(null, null), DateTime(2026, 12, 31)), isFalse);
+    expect(due(DateTime(2026, 12, 2)), isFalse);
+    expect(due(DateTime(2026, 12, 3)), isTrue);
+    // What was recorded after the backup waits a month too.
+    final saved = DateTime(2026, 12, 1, 12);
+    expect(due(DateTime(2026, 12, 31), saved: saved), isFalse);
+    expect(due(DateTime(2027, 1, 1), saved: saved), isTrue);
+    expect(due(DateTime(2027, 3, 1), saved: DateTime(2026, 12, 2)), isFalse);
+    // "Not now" is for a month.
+    final postponed = DateTime(2026, 12, 5, 12);
+    expect(due(DateTime(2027, 1, 4), postponed: postponed), isFalse);
+    expect(due(DateTime(2027, 1, 5), postponed: postponed), isTrue);
+  });
+
+  testWidgets('the first tab asks for a backup until there is one or the person says no', (tester) async {
+    late ProviderContainer container;
+    await tester.runAsync(() async => container = await device(ana));
+    container.dispose();
+    var now = DateTime(2026, 12, 1, 12);
+    var closes = true;
+    final files = <String, String>{};
+    container = ProviderContainer(overrides: [
+      clockProvider.overrideWithValue(() => now),
+      saveTextFileProvider.overrideWithValue((button, name, text, mimeType) async {
+        if (closes) return false;
+        files[name] = text;
+        return true;
+      }),
+    ]);
+    addTearDown(container.dispose);
+    container.read(authSessionProvider.notifier).state = ana;
+    final account = container.read(accountsProvider).first.name;
+    Future<void> spend(String id) => container.read(householdActionsProvider).addMovement(TxItem(
+        id: id, description: 'Mercado', amount: 12.5, type: 2,
+        categoryName: 'Transporte y Combustible', accountName: account, memberName: 'Ana Demo', date: now));
+    Future<void> pass(int days) async {
+      now = DateTime(now.year, now.month, now.day + days, 12);
+      container.invalidate(todayProvider);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(home: Scaffold(body: ListView(children: const [BackupReminder(), BackupCard()])))));
+    addTearDown(() => tester.pumpWidget(const SizedBox()));
+    final reminder = find.text('Guarda una copia de tus datos');
+    await tester.runAsync(() => spend('t1'));
+    await pass(10);
+    expect(reminder, findsNothing);
+    await pass(21);
+    expect(reminder, findsOneWidget);
+    expect(find.textContaining('todavía no has guardado ninguna'), findsOneWidget);
+
+    // Closing the options of the phone saves nothing.
+    await tester.tap(find.text('Guardar una copia').first);
+    await tester.pumpAndSettle();
+    expect(reminder, findsOneWidget);
+    expect(find.textContaining('Última copia'), findsNothing);
+
+    await tester.tap(find.text('Ahora no'));
+    await tester.pumpAndSettle();
+    expect(reminder, findsNothing);
+    await pass(31);
+    expect(reminder, findsOneWidget);
+
+    closes = false;
+    await tester.tap(find.text('Guardar una copia').first);
+    await tester.pumpAndSettle();
+    expect(Backup.parse(files['casmy-2027-02-01.json']!).movements, 1);
+    expect(reminder, findsNothing);
+    expect(find.text('Última copia: 01/02/2027'), findsOneWidget);
+
+    await pass(60);
+    expect(reminder, findsNothing);
+    await tester.runAsync(() => spend('t2'));
+    await pass(31);
+    expect(reminder, findsOneWidget);
+    expect(find.textContaining('Tu última copia es del 01/02/2027'), findsOneWidget);
   });
 
   test('a backup from when the app was called Cash still opens', () {

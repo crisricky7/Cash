@@ -56,6 +56,8 @@ void main() {
       for (final (id, who) in [('1', 'Ana Demo'), ('2', 'Luis Demo')])
         TxItem(id: 't$id', description: 'Compra de la semana en el supermercado', amount: 1234.56, type: 2,
             categoryName: category, accountName: bank, memberName: who, memberId: id, date: DateTime.now()),
+      TxItem(id: 't3', description: 'Taxi', amount: 4, type: 2, categoryName: category, accountName: bank,
+          memberName: 'Ana Demo', memberId: '1', date: DateTime.now().subtract(const Duration(days: 345))),
     ]);
     await CashStorageEngine.saveMembers(_email, [
       ...CashStorageEngine.getMembers(_email),
@@ -73,6 +75,7 @@ void main() {
     await screens.show(const CompleteHomeShell(), container: container);
 
     for (final (tab, part, text, forms) in [
+      (0, 0, 'Guarda una copia de tus datos', <String>[]),
       (0, 0, 'Últimos movimientos', ['Factura', 'Registrar', 'Compra de la semana en el supermercado']),
       (1, 0, '4. Tipos de Gastos', [
         '+ Cuenta', '+ Billetera Digital', 'Traer movimientos del banco', '+ Nuevo Pago Fijo', '+ Ingreso Fijo',

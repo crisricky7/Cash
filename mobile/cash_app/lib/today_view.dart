@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'account_dialogs.dart';
 import 'api_client.dart';
+import 'backup.dart';
 import 'household_actions.dart';
 import 'household_cards.dart';
 import 'invoice_view.dart';
@@ -333,6 +334,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                   ? openLoanPayment(context, p.loan!)
                   : openInstallmentPayment(context, ref, p.installment!),
         ),
+        const BackupReminder(),
         const ShoppingCard(),
         const SizedBox(height: 18),
 

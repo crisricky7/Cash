@@ -115,6 +115,12 @@ const english = <String, String>{
       'The backup could not be restored. Your data is as it was.',
   'Copia de {}': '{} backup',
   'Copia de seguridad': 'Backup',
+  'Guarda una copia de tus datos': 'Save a backup of your data',
+  'Están solo en este dispositivo, y todavía no has guardado ninguna copia.':
+      'It is only on this device, and you have not saved a backup yet.',
+  'Están solo en este dispositivo. Tu última copia es del {}.':
+      'It is only on this device. Your last backup is from {}.',
+  'Última copia: {}': 'Last backup: {}',
   'Los datos del hogar están en el servidor. Guarda una copia de vez en cuando, por si se pierden. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.':
       'The data of the household is on the server. Save a backup from time to time, in case it is lost. Anyone who opens the file can read it, so keep it somewhere private.',
   'Tus datos están solo en este dispositivo. Guarda una copia para no perderlos, o para pasarlos a otro. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.':

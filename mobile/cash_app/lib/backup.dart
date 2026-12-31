@@ -179,17 +179,108 @@ class Backup {
 
 final _day = DateFormat('dd/MM/yyyy');
 
+/// Cuándo se guardó la última copia desde este dispositivo, y cuándo se dejó para después.
+class BackupDates {
+  final DateTime? saved, postponed;
+  const BackupDates(this.saved, this.postponed);
+}
+
+final backupDatesProvider =
+    NotifierProvider<BackupDatesNotifier, BackupDates>(BackupDatesNotifier.new);
+
+class BackupDatesNotifier extends Notifier<BackupDates> {
+  static const _saved = 'backup_saved', _postponed = 'backup_postponed';
+
+  @override
+  BackupDates build() {
+    final email = ref.watch(authSessionProvider)?.email;
+    if (email == null) return const BackupDates(null, null);
+    DateTime? read(String part) =>
+        DateTime.tryParse(globalPrefs.getString(Backup._key(email, part)) ?? '');
+    return BackupDates(read(_saved), read(_postponed));
+  }
+
+  Future<void> save(DateTime when) => _write(_saved, when);
+
+  Future<void> postpone() => _write(_postponed, ref.read(clockProvider)());
+
+  Future<void> _write(String part, DateTime when) async {
+    final email = ref.read(authSessionProvider)?.email;
+    if (email == null) return;
+    await globalPrefs.setString(
+        Backup._key(email, part), when.toIso8601String());
+    ref.invalidateSelf();
+  }
+}
+
+/// Si toca recordar la copia: algo anotado hace 30 días o más no está en ninguna.
+bool needsBackup(
+    Iterable<TxItem> movements, BackupDates dates, DateTime today) {
+  final monthAgo = DateTime(today.year, today.month, today.day - 30);
+  if (dates.postponed?.isAfter(monthAgo) ?? false) return false;
+  return movements.any((m) =>
+      !m.date.isAfter(monthAgo) &&
+      (dates.saved == null || m.date.isAfter(dates.saved!)));
+}
+
+/// [button] es el que se tocó.
+Future<void> saveBackup(BuildContext button, WidgetRef ref) {
+  final dates = ref.read(backupDatesProvider.notifier);
+  final saveFile = ref.read(saveTextFileProvider);
+  return runAction(button, () async {
+    final copy = await ref.read(householdActionsProvider).backup();
+    if (!button.mounted) return;
+    final day = DateFormat('yyyy-MM-dd').format(copy.savedAt);
+    final saved = await saveFile(button, '${appName.toLowerCase()}-$day.json',
+        copy.text, 'application/json');
+    if (saved) await dates.save(copy.savedAt);
+  });
+}
+
+/// En Hoy, cuando los datos están solo en este dispositivo y hace tiempo que no se copian.
+class BackupReminder extends ConsumerWidget {
+  const BackupReminder({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (AppConfig.isShared) return const SizedBox.shrink();
+    final dates = ref.watch(backupDatesProvider);
+    if (!needsBackup(ref.watch(transactionsListProvider), dates,
+        ref.watch(todayProvider))) {
+      return const SizedBox.shrink();
+    }
+    return Card(
+      margin: const EdgeInsets.only(top: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr('Guarda una copia de tus datos'),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Text(dates.saved == null
+                ? tr('Están solo en este dispositivo, y todavía no has guardado ninguna copia.')
+                : tr('Están solo en este dispositivo. Tu última copia es del {}.', [_day.format(dates.saved!)])),
+            const SizedBox(height: 12),
+            Builder(
+              builder: (button) => SaveButton(
+                  onPressed: () => saveBackup(button, ref),
+                  label: tr('Guardar una copia')),
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+                onPressed: ref.read(backupDatesProvider.notifier).postpone,
+                child: Text(tr('Ahora no'))),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class BackupCard extends ConsumerWidget {
   const BackupCard({super.key});
-
-  Future<void> _save(BuildContext context, WidgetRef ref) =>
-      runAction(context, () async {
-        final copy = await ref.read(householdActionsProvider).backup();
-        if (!context.mounted) return;
-        final day = DateFormat('yyyy-MM-dd').format(copy.savedAt);
-        await saveTextFile(context, '${appName.toLowerCase()}-$day.json',
-            copy.text, 'application/json');
-      });
 
   Future<void> _restore(BuildContext context, WidgetRef ref) async {
     final file = await openFile(acceptedTypeGroups: [
@@ -215,6 +306,7 @@ class BackupCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final canRestore = !AppConfig.isShared ||
         ref.watch(canInviteProvider) && ref.watch(isHouseholdEmptyProvider);
+    final lastSaved = ref.watch(backupDatesProvider).saved;
     return Card(
       margin: const EdgeInsets.only(top: 16),
       child: Padding(
@@ -228,10 +320,15 @@ class BackupCard extends ConsumerWidget {
             Text(AppConfig.isShared
                 ? tr('Los datos del hogar están en el servidor. Guarda una copia de vez en cuando, por si se pierden. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.')
                 : tr('Tus datos están solo en este dispositivo. Guarda una copia para no perderlos, o para pasarlos a otro. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.')),
+            if (lastSaved != null) ...[
+              const SizedBox(height: 6),
+              Text(tr('Última copia: {}', [_day.format(lastSaved)]),
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+            ],
             const SizedBox(height: 12),
             Builder(
               builder: (button) => SaveButton(
-                  onPressed: () => _save(button, ref),
+                  onPressed: () => saveBackup(button, ref),
                   label: tr('Guardar una copia')),
             ),
             const SizedBox(height: 6),
@@ -275,6 +372,8 @@ Future<void> restoreBackup(
   final restored = await runAction(
       context, () => ref.read(householdActionsProvider).restore(backup));
   if (!restored || !context.mounted) return;
+  await ref.read(backupDatesProvider.notifier).save(backup.savedAt);
+  if (!context.mounted) return;
   ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(tr('Copia restaurada.'))));
 }
