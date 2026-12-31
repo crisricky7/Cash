@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'api_client.dart';
+import 'backup.dart';
 import 'chores.dart';
 import 'models.dart';
 import 'money.dart';
@@ -89,6 +90,12 @@ abstract class HouseholdActions {
 
   /// Reemplaza el código para recuperar la contraseña propia. Devuelve el nuevo.
   Future<String> newRecoveryCode(String password);
+
+  /// Una copia de todo lo anotado, para guardarla en un archivo.
+  Future<Backup> backup();
+
+  /// En el dispositivo reemplaza todo. Un hogar compartido debe estar vacío.
+  Future<void> restore(Backup copy);
 
   // Lo que sigue solo existe en un hogar compartido.
   Future<void> leaveHousehold();
@@ -565,6 +572,28 @@ class LocalHouseholdActions implements HouseholdActions {
         recoveryCodeHash:
             await PasswordHasher.hash(RecoveryCode.normalize(code))));
     return code;
+  }
+
+  @override
+  Future<Backup> backup() async =>
+      Backup.of(_user.email, _ref.read(clockProvider)());
+
+  @override
+  Future<void> restore(Backup copy) async {
+    await copy.restore(_user);
+    for (final provider in [
+      accountsProvider,
+      categoriesProvider,
+      transactionsListProvider,
+      installmentsProvider,
+      savingsGoalsProvider,
+      recurringBillsProvider,
+      householdMembersProvider,
+      childrenProvider,
+      shoppingProvider,
+    ]) {
+      _ref.invalidate(provider);
+    }
   }
 
   static const _onlyShared = CashActionException(
@@ -1395,8 +1424,42 @@ class SharedHouseholdActions implements HouseholdActions {
   }
 
   @override
+  Future<Backup> backup() async {
+    // Antes se envía lo pendiente, para que también esté en la copia.
+    await refresh();
+    try {
+      return Backup.shared(
+          await _api.get('/api/export'), _ref.read(clockProvider)());
+    } on CashActionException catch (e) {
+      if (e.sessionExpired) await _expireSession();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> restore(Backup copy) async {
+    final user = _ref.read(authSessionProvider);
+    if (user == null) return;
+    final data = await copy.forServer(user);
+    await _change(() => _api.post('/api/import', data));
+  }
+
+  @override
   Future<void> signOut() => _expireSession();
 }
+
+/// Si el hogar no tiene nada anotado. El servidor solo recibe una copia así.
+final isHouseholdEmptyProvider = Provider<bool>((ref) {
+  final shopping = ref.watch(shoppingProvider);
+  return ref.watch(transactionsListProvider).isEmpty &&
+      ref.watch(recurringBillsProvider).isEmpty &&
+      ref.watch(installmentsProvider).isEmpty &&
+      ref.watch(savingsGoalsProvider).isEmpty &&
+      ref.watch(childrenProvider).isEmpty &&
+      shopping.items.isEmpty &&
+      shopping.frequent.isEmpty &&
+      ref.watch(accountsProvider).every((a) => a.balance == 0);
+});
 
 /// Lo que una persona guardó en este dispositivo, como lo recibe el servidor.
 Map<String, dynamic> deviceData(String email) {

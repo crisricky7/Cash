@@ -140,6 +140,8 @@ protectedApi.MapPut("/family/owner", async (ChangeOwnerCommand cmd, ISender send
     return Results.NoContent();
 }).RequireRateLimiting(AuthLimit);
 
+protectedApi.MapGet("/export", async (ISender sender, CancellationToken ct) => TypedResults.Ok(await sender.Send(new ExportQuery(), ct)));
+
 protectedApi.MapPost("/import", async (ImportCommand cmd, ISender sender, CancellationToken ct) =>
 {
     await sender.Send(cmd, ct);

@@ -1,5 +1,6 @@
 import 'package:cash_app/api_client.dart';
 import 'package:cash_app/auth_screen.dart';
+import 'package:cash_app/backup.dart';
 import 'package:cash_app/chores.dart';
 import 'package:cash_app/home_shell.dart';
 import 'package:cash_app/household_actions.dart';
@@ -16,6 +17,16 @@ import 'screen_checker.dart';
 class _Chores implements ChoreActions {
   @override
   Future<String> linkCode(ChildProfile child) async => 'ABCD2345';
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Household implements HouseholdActions {
+  Backup? restored;
+  @override
+  Future<void> refresh() async {}
+  @override
+  Future<void> restore(Backup copy) async => restored = copy;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -88,5 +99,39 @@ void main() {
     container.read(navIndexProvider.notifier).state = 3;
     await tester.pumpAndSettle();
     if (!await screens.goDown(list, find.text('Unirme'))) screens.report('it cannot join another household');
+
+    final restore = find.text('Restaurar una copia');
+    if (await screens.goDown(list, restore)) screens.report('a copy would mix with what is there');
+    screens.place = 'Empty';
+    container.read(childrenProvider.notifier).state = [];
+    await tester.pumpAndSettle();
+    if (!await screens.goDown(list, restore)) screens.report('it cannot restore a copy');
+  });
+
+  testScreens('restoring a copy in a shared household', (screens) async {
+    final tester = screens.tester;
+    SharedPreferences.setMockInitialValues({});
+    globalPrefs = await SharedPreferences.getInstance();
+    final household = _Household();
+    final container = ProviderContainer(overrides: [householdActionsProvider.overrideWithValue(household)]);
+    container.read(authSessionProvider.notifier).state =
+        RegisteredUser(id: '1', fullName: 'Ana Demo', email: 'ana@example.com', passwordHash: '', role: 'Titular');
+    final copy = Backup.shared(const {'movements': [{}]}, DateTime(2026, 12, 24));
+    await screens.show(
+        Scaffold(
+            body: Consumer(
+                builder: (context, ref, _) =>
+                    TextButton(onPressed: () => restoreBackup(context, ref, copy), child: const Text('Abrir')))),
+        container: container);
+
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    screens.place = 'Question';
+    await screens.check();
+    expect(find.textContaining('La copia es del 24/12/2026 y tiene 1 movimiento. Pasa todo a tu hogar'), findsOneWidget);
+    await tester.tap(find.text('Restaurar'));
+    await tester.pumpAndSettle();
+    expect(household.restored, copy);
+    expect(find.text('Copia restaurada.'), findsOneWidget);
   });
 }

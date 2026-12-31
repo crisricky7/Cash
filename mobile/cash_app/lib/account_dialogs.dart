@@ -303,15 +303,11 @@ class DeviceDataCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!AppConfig.isShared || !ref.watch(canInviteProvider)) {
+    if (!AppConfig.isShared ||
+        !ref.watch(canInviteProvider) ||
+        !ref.watch(isHouseholdEmptyProvider)) {
       return const SizedBox.shrink();
     }
-    final isEmpty = ref.watch(transactionsListProvider).isEmpty &&
-        ref.watch(recurringBillsProvider).isEmpty &&
-        ref.watch(installmentsProvider).isEmpty &&
-        ref.watch(savingsGoalsProvider).isEmpty &&
-        ref.watch(accountsProvider).every((a) => a.balance == 0);
-    if (!isEmpty) return const SizedBox.shrink();
     final users = CashStorageEngine.usersWithData();
     if (users.isEmpty) return const SizedBox.shrink();
 

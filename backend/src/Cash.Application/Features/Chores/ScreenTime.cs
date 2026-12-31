@@ -244,7 +244,7 @@ public class ScreenTime(IUnitOfWork unitOfWork, HouseholdCalendar calendar, Time
     private DayLimits LimitsOn(Child child, DateTime date) => child.HasWeekendLimits && WeekdayOf(calendar.ToLocal(date)) >= 5
         ? WeekendLimits(child) : new DayLimits(child.DailyLimitMinutes, child.AllowedFromMinute, child.AllowedToMinute);
 
-    private static DayLimits WeekendLimits(Child child) => new(child.WeekendDailyLimitMinutes, child.WeekendAllowedFromMinute, child.WeekendAllowedToMinute);
+    public static DayLimits WeekendLimits(Child child) => new(child.WeekendDailyLimitMinutes, child.WeekendAllowedFromMinute, child.WeekendAllowedToMinute);
 
     private DateOnly DayOf(DateTime date) => DateOnly.FromDateTime(calendar.ToLocal(date));
 

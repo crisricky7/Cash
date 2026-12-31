@@ -18,12 +18,12 @@ public record ImportedScreenTime(int Minutes, string? Description, DateTimeOffse
 public record ImportedChild(string? Name, DateTimeOffset? TimerStartedAt, IReadOnlyList<ImportedChore> Chores, IReadOnlyList<ImportedCompletion> Completions, IReadOnlyList<ImportedScreenTime> History,
     int? DailyLimitMinutes = null, int? AllowedFromMinute = null, int? AllowedToMinute = null, DateOnly? UsageDay = null, int UsageDayMinutes = 0,
     Chores.DayLimits? Weekend = null);
-public record ImportedShoppingItem(string? Name, string? Quantity, decimal? Price, bool IsChecked, DateTimeOffset CreatedAt, DateTimeOffset? BoughtAt);
+public record ImportedShoppingItem(string? Name, string? Quantity, decimal? Price, bool IsChecked, DateTimeOffset CreatedAt, DateTimeOffset? BoughtAt, string? AddedBy = null);
 public record ImportedGoal(string? Title, decimal TargetAmount, decimal CurrentAmount, DateTimeOffset TargetDate);
 
 /// <summary>
-/// Copies the data that the app kept on one device into an empty household. It is all or nothing, and a second try
-/// fails because the household is no longer empty, so nothing is duplicated.
+/// Copies the data that the app kept on one device, or a copy of another household, into an empty household. It is all
+/// or nothing, and a second try fails because the household is no longer empty, so nothing is duplicated.
 /// </summary>
 public record ImportCommand(
     IReadOnlyList<ImportedAccount> Accounts, IReadOnlyList<ImportedCategory> Categories, IReadOnlyList<ImportedMovement> Movements,
@@ -96,24 +96,26 @@ public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUs
             if (paidMonths.Add((bill.Id, day.Year, day.Month)))
                 await unitOfWork.BillPayments.AddAsync(new BillPayment { RecurringBillId = bill.Id, Year = day.Year, Month = day.Month, TransactionId = movement.Id }, ct);
         }
-        foreach (var c in request.Children ?? []) await AddChildAsync(c, ct);
+        // As with the accounts, their order is the one of the copy.
+        var createdAt = DateTime.UtcNow;
+        foreach (var c in request.Children ?? []) await AddChildAsync(c, createdAt = createdAt.AddMilliseconds(1), ct);
         foreach (var i in request.Shopping ?? [])
             await unitOfWork.Shopping.AddAsync(new ShoppingItem
             {
                 Name = Text(i.Name, "Producto"), Quantity = i.Quantity?.Trim() ?? "", Price = i.Price is > 0 ? Round(i.Price.Value) : null,
-                AddedBy = currentUser.FullName, IsChecked = i.IsChecked, CreatedAt = i.CreatedAt.UtcDateTime, BoughtAt = i.BoughtAt?.UtcDateTime
+                AddedBy = Text(i.AddedBy, currentUser.FullName), IsChecked = i.IsChecked, CreatedAt = i.CreatedAt.UtcDateTime, BoughtAt = i.BoughtAt?.UtcDateTime
             }, ct);
         await unitOfWork.SaveChangesAsync(ct);
         return true;
     }, ct);
 
-    private async Task AddChildAsync(ImportedChild imported, CancellationToken ct)
+    private async Task AddChildAsync(ImportedChild imported, DateTime createdAt, CancellationToken ct)
     {
         if (imported is not { Chores: not null, Completions: not null, History: not null }) throw new InvalidRequestException("Faltan datos para completar la copia.");
         var child = new Child
         {
             Name = Text(imported.Name, "Hijo/a"), BalanceMinutes = imported.History.Sum(h => h.Minutes), TimerStartedAt = imported.TimerStartedAt?.UtcDateTime,
-            UsageDay = imported.UsageDay, UsageDayMinutes = Math.Max(0, imported.UsageDayMinutes)
+            UsageDay = imported.UsageDay, UsageDayMinutes = Math.Max(0, imported.UsageDayMinutes), CreatedAt = createdAt
         };
         Chores.ScreenTime.SetLimits(child, new(imported.DailyLimitMinutes, imported.AllowedFromMinute, imported.AllowedToMinute), imported.Weekend);
         if (child.BalanceMinutes < 0) throw new InvalidRequestException($"Los minutos de {child.Name} no son válidos.");
@@ -154,7 +156,13 @@ public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUs
         var startingNames = HouseholdDefaults.Accounts(householdId).Select(a => Key(a.Name)).ToHashSet();
         foreach (var existing in await unitOfWork.Accounts.GetAllAsync(ct))
             if (startingNames.Contains(Key(existing.Name)) || result.ContainsKey(Key(existing.Name))) unitOfWork.Accounts.Delete(existing);
-        foreach (var account in result.Values) await unitOfWork.Accounts.AddAsync(account, ct);
+        // The app lists them in the order they were created.
+        var createdAt = DateTime.UtcNow;
+        foreach (var account in result.Values)
+        {
+            account.CreatedAt = createdAt = createdAt.AddMilliseconds(1);
+            await unitOfWork.Accounts.AddAsync(account, ct);
+        }
         return result;
     }
 

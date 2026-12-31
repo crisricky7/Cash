@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cash_app/api_client.dart';
+import 'package:cash_app/backup.dart';
 import 'package:cash_app/chores.dart';
 import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/loans.dart';
@@ -732,6 +733,46 @@ void main() {
     expect(person.read(savingsGoalsProvider).single.deadline, '15/07/2027');
     expect(CashStorageEngine.hasData(local.email), isTrue);
     await expectLater(person.actions.importFromDevice(local, 'device-pass'),
+        throwsA(isA<CashActionException>()));
+
+    // The same data, from a file saved on another device.
+    final other = await _Person.enter(await anonymous.register('Eva Demo',
+        'file${DateTime.now().microsecondsSinceEpoch}@example.com', 'demo-password'));
+    await other.actions.restore(Backup.parse(Backup.of(local.email, DateTime.now()).text));
+    expect(other.balance('Banco'), 146.67);
+    expect(other.read(transactionsListProvider).map((t) => t.memberName).toSet(),
+        {'Eva Demo'});
+    expect(other.read(recurringBillsProvider).single.isPaidIn(DateTime.now()), isTrue);
+  }, skip: _url == null ? 'Set CASH_TEST_API to run it' : false);
+
+  test('a copy of a household is restored in an empty one', () async {
+    final run = DateTime.now().microsecondsSinceEpoch;
+    final ana = await _Person.enter(await anonymous.register(
+        'Ana Demo', 'copy$run@example.com', 'demo-password'));
+    await ana.actions.addAccount('Banco', 'Banco', 200);
+    final category =
+        ana.read(categoriesProvider).firstWhere((c) => c.type == 2).name;
+    await ana.actions.addBill(RecurringBillModel(
+        id: '', title: 'Luz', category: category, amount: 20, dueDay: 5));
+    await ana.actions.payBill(
+        ana.read(recurringBillsProvider).single, 'Banco', category, 20);
+    // What is still waiting for a connection goes into the copy too.
+    ana.api.network = _Network.off;
+    await ana.actions.addMovement(_expense(12.5, category));
+    ana.api.network = _Network.on;
+    final text = (await ana.actions.backup()).text;
+
+    final luis = await _Person.enter(await anonymous.register(
+        'Luis Demo', 'restore$run@example.com', 'demo-password'));
+    expect(luis.read(isHouseholdEmptyProvider), isTrue);
+    await luis.actions.restore(Backup.parse(text));
+
+    expect(luis.read(isHouseholdEmptyProvider), isFalse);
+    expect(luis.balance('Banco'), 167.5);
+    expect(luis.read(transactionsListProvider).map((t) => (t.amount, t.memberName)),
+        unorderedEquals([(20, 'Ana Demo'), (12.5, 'Ana Demo')]));
+    expect(luis.read(recurringBillsProvider).single.isPaidIn(DateTime.now()), isTrue);
+    await expectLater(luis.actions.restore(Backup.parse(text)),
         throwsA(isA<CashActionException>()));
   }, skip: _url == null ? 'Set CASH_TEST_API to run it' : false);
 }

@@ -17,21 +17,26 @@ import 'shopping.dart';
 import 'storage.dart';
 
 // ============================================================================
-// COPIA DE SEGURIDAD DE LO GUARDADO EN ESTE DISPOSITIVO
+// COPIA DE SEGURIDAD
 // ============================================================================
-/// Todo lo que una persona anotó, en un archivo de texto. No lleva la contraseña ni el código de recuperación.
+/// Todo lo anotado, en un archivo de texto. No lleva contraseñas ni códigos de recuperación.
 class Backup {
   /// No cambia con el nombre de la app: así se abren las copias anteriores.
   static const _app = 'cash';
-  static const _version = 1;
+
+  /// Las versiones del archivo. Una app anterior a los hogares compartidos pide actualizarse para abrir la segunda.
+  static const _ofDevice = 1, _ofHousehold = 2;
   static const _parts = [
     'accounts', 'categories', 'tx', 'installments', 'goals', 'bills', //
     'members', 'children', 'shopping'
   ];
 
   final DateTime savedAt;
+
+  /// De un hogar compartido, como el servidor la da y la recibe. Si no, es lo que guardó un dispositivo.
+  final bool isShared;
   final Map<String, List<dynamic>> _data;
-  const Backup._(this.savedAt, this._data);
+  const Backup._(this.savedAt, this._data, {this.isShared = false});
 
   static String _key(String email, String part) =>
       'cash_u_${email.toLowerCase().trim()}_$part';
@@ -42,20 +47,27 @@ class Backup {
             part: jsonDecode(raw)
       });
 
+  /// Con lo que respondió el servidor.
+  factory Backup.shared(Map<String, dynamic> household, DateTime now) =>
+      Backup._(now, _lists(household), isShared: true);
+
+  static Map<String, List<dynamic>> _lists(Map<String, dynamic> data) => {
+        for (final MapEntry(:key, :value) in data.entries)
+          if (value is List) key: value
+      };
+
   /// Lanza [CashActionException] si el texto no es una copia de esta app.
   factory Backup.parse(String text) {
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;
-      if (json['app'] == _app && json['version'] > _version) {
+      if (json['app'] == _app && json['version'] > _ofHousehold) {
         throw const CashActionException(
             'La copia es de una versión más nueva de $appName. Actualiza la app y vuelve a intentarlo.');
       }
       if (json['app'] == _app) {
-        final data = json['data'] as Map<String, dynamic>;
-        return Backup._(DateTime.parse(json['savedAt']).toLocal(), {
-          for (final part in _parts)
-            if (data[part] case final List<dynamic> list) part: list
-        });
+        return Backup._(
+            DateTime.parse(json['savedAt']).toLocal(), _lists(json['data']),
+            isShared: json['version'] == _ofHousehold);
       }
     } on CashActionException {
       rethrow;
@@ -68,15 +80,35 @@ class Backup {
 
   String get text => jsonEncode({
         'app': _app,
-        'version': _version,
+        'version': isShared ? _ofHousehold : _ofDevice,
         'savedAt': savedAt.toUtc().toIso8601String(),
         'data': _data,
       });
 
-  int get movements => _data['tx']?.length ?? 0;
+  int get movements => _data[isShared ? 'movements' : 'tx']?.length ?? 0;
+
+  /// Como la recibe el servidor. Quien era titular en un dispositivo pasa a ser [user].
+  Future<Map<String, dynamic>> forServer(RegisteredUser user) async {
+    if (isShared) return _data;
+    // Pasa un momento por este dispositivo, para leerla igual que lo guardado en él por cualquier versión.
+    const nobody = 'copia';
+    await restore(RegisteredUser(
+        id: user.id, fullName: user.fullName, email: nobody, passwordHash: '', role: user.role));
+    try {
+      return deviceData(nobody);
+    } finally {
+      for (final part in _parts) {
+        await globalPrefs.remove(_key(nobody, part));
+      }
+    }
+  }
 
   /// Reemplaza todo lo que [user] tiene en este dispositivo. Si algo falla, deja lo que había.
   Future<void> restore(RegisteredUser user) async {
+    if (isShared) {
+      throw const CashActionException(
+          'Esa copia es de un hogar compartido, y esta versión de $appName guarda los datos solo en este dispositivo.');
+    }
     final before = {
       for (final part in _parts)
         part: globalPrefs.getString(_key(user.email, part))
@@ -146,20 +178,17 @@ class Backup {
 
 final _day = DateFormat('dd/MM/yyyy');
 
-/// En un hogar compartido los datos están en el servidor, así que no hace falta.
 class BackupCard extends ConsumerWidget {
   const BackupCard({super.key});
 
-  Future<void> _save(BuildContext context, WidgetRef ref) async {
-    final user = ref.read(authSessionProvider);
-    if (user == null) return;
-    final now = ref.read(clockProvider)();
-    final name = '${appName.toLowerCase()}-${DateFormat('yyyy-MM-dd').format(now)}.json';
-    await runAction(
-        context,
-        () => saveTextFile(context, name, Backup.of(user.email, now).text,
-            'application/json'));
-  }
+  Future<void> _save(BuildContext context, WidgetRef ref) =>
+      runAction(context, () async {
+        final copy = await ref.read(householdActionsProvider).backup();
+        if (!context.mounted) return;
+        final day = DateFormat('yyyy-MM-dd').format(copy.savedAt);
+        await saveTextFile(context, '${appName.toLowerCase()}-$day.json',
+            copy.text, 'application/json');
+      });
 
   Future<void> _restore(BuildContext context, WidgetRef ref) async {
     final file = await openFile(acceptedTypeGroups: const [
@@ -183,7 +212,8 @@ class BackupCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (AppConfig.isShared) return const SizedBox.shrink();
+    final canRestore = !AppConfig.isShared ||
+        ref.watch(canInviteProvider) && ref.watch(isHouseholdEmptyProvider);
     return Card(
       margin: const EdgeInsets.only(top: 16),
       child: Padding(
@@ -194,18 +224,23 @@ class BackupCard extends ConsumerWidget {
             const Text('Copia de seguridad',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
-            const Text(
-                'Tus datos están solo en este dispositivo. Guarda una copia para no perderlos, o para pasarlos a otro. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.'),
+            Text(AppConfig.isShared
+                ? 'Los datos del hogar están en el servidor. Guarda una copia de vez en cuando, por si se pierden. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.'
+                : 'Tus datos están solo en este dispositivo. Guarda una copia para no perderlos, o para pasarlos a otro. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.'),
             const SizedBox(height: 12),
             Builder(
-              builder: (button) => FilledButton.tonal(
+              builder: (button) => SaveButton(
                   onPressed: () => _save(button, ref),
-                  child: const Text('Guardar una copia')),
+                  label: 'Guardar una copia'),
             ),
             const SizedBox(height: 6),
-            TextButton(
-                onPressed: () => _restore(context, ref),
-                child: const Text('Restaurar una copia')),
+            canRestore
+                ? TextButton(
+                    onPressed: () => _restore(context, ref),
+                    child: const Text('Restaurar una copia'))
+                : const Text(
+                    'Una copia se restaura en un hogar vacío, y lo hace quien es titular.',
+                    style: TextStyle(fontSize: 12)),
           ],
         ),
       ),
@@ -221,28 +256,24 @@ Future<void> restoreBackup(
   final count = backup.movements == 1
       ? '1 movimiento'
       : '${backup.movements} movimientos';
+  final String effect;
+  if (AppConfig.isShared) {
+    effect =
+        ' Pasa todo a tu hogar, menos las demás personas y los dispositivos vinculados.';
+  } else {
+    effect = CashStorageEngine.hasData(user.email)
+        ? ' Reemplaza todo lo que tienes ahora en este dispositivo.'
+        : '';
+  }
   final sure = await confirmAction(context,
       title: 'Restaurar la copia',
       message:
-          'La copia es del ${_day.format(backup.savedAt)} y tiene $count.${CashStorageEngine.hasData(user.email) ? ' Reemplaza todo lo que tienes ahora en este dispositivo.' : ''}',
+          'La copia es del ${_day.format(backup.savedAt)} y tiene $count.$effect',
       action: 'Restaurar');
   if (!sure || !context.mounted) return;
-  final restored = await runAction(context, () => backup.restore(user));
-  if (!restored) return;
-  for (final provider in [
-    accountsProvider,
-    categoriesProvider,
-    transactionsListProvider,
-    installmentsProvider,
-    savingsGoalsProvider,
-    recurringBillsProvider,
-    householdMembersProvider,
-    childrenProvider,
-    shoppingProvider,
-  ]) {
-    ref.invalidate(provider);
-  }
-  if (!context.mounted) return;
+  final restored = await runAction(
+      context, () => ref.read(householdActionsProvider).restore(backup));
+  if (!restored || !context.mounted) return;
   ScaffoldMessenger.of(context)
       .showSnackBar(const SnackBar(content: Text('Copia restaurada.')));
 }

@@ -1,3 +1,4 @@
+using System.Data;
 using System.Linq.Expressions;
 using Cash.Domain;
 using Cash.Domain.Entities;
@@ -186,6 +187,12 @@ public class UnitOfWork(CashDbContext context) : IUnitOfWork
         var result = await work();
         await transaction.CommitAsync(ct);
         return result;
+    }
+
+    public async Task<T> SnapshotAsync<T>(Func<Task<T>> read, CancellationToken ct = default)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        return await read();
     }
 
     public void Dispose() => context.Dispose();

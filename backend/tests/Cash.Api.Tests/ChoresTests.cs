@@ -232,7 +232,7 @@ public sealed class ChoresTests(CashApiFixture api)
         var leosChore = await AddChoreAsync(parent, leo, 10);
         var device = await LinkAsync(parent, emma);
 
-        foreach (var path in new[] { "dashboard", "catalogs", "transactions", "transactions/recent", "bills", "installments", "goals", "family", "children", "reports/export-csv" })
+        foreach (var path in new[] { "dashboard", "catalogs", "transactions", "transactions/recent", "bills", "installments", "goals", "family", "children", "reports/export-csv", "export" })
             Assert.Equal(HttpStatusCode.Forbidden, (await device.GetAsync($"/api/{path}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await device.PostAsJsonAsync($"/api/children/{emma}/minutes", new { minutes = 60 })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await device.PostAsync($"/api/chores/{leosChore}/done", null)).StatusCode);
