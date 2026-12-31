@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Cash.Application.Features.Households;
+using Cash.Domain.Entities;
+using Cash.Domain.Enums;
 
 namespace Cash.Api.Tests;
 
@@ -195,6 +199,60 @@ public sealed class MembershipTests(CashApiFixture api)
 
         Assert.Equal(HttpStatusCode.Conflict, (await owner.Client.PostAsJsonAsync("/api/import", data)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await (await RegisterAsync()).Client.PostAsJsonAsync("/api/import", new { })).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_copy_of_a_household_restores_everything_in_an_empty_one()
+    {
+        static DateTimeOffset At(int day) => new(2026, 1, day, 15, 30, 0, TimeSpan.Zero);
+        string bill = Guid.NewGuid().ToString(), plan = Guid.NewGuid().ToString(), chore = Guid.NewGuid().ToString();
+        var copy = new ImportCommand(
+            [new("Banco Demo", "Ahorro", 250.10m), new("Ana Demo", "Préstamo", -80.00m, new(2027, 1, 15))],
+            [new("Servicios", TransactionType.Expense, 80.00m, "Deseos / Estilo de Vida (30%)"), new("Sueldo", TransactionType.Income, 0.00m, "Necesidades (50%)")],
+            [
+                new("Luz de enero", 40.00m, TransactionType.Expense, "Servicios", "Banco Demo", null, "Luis Demo", At(9), bill, null),
+                new("Cuota", 33.33m, TransactionType.Expense, "Servicios", "Banco Demo", null, "Luis Demo", At(8), null, plan),
+                new("Préstamo", 20.00m, TransactionType.Transfer, null, "Banco Demo", "Ana Demo", "Luis Demo", At(7), null, null),
+                new("Enero", 500.00m, TransactionType.Income, "Sueldo", "Banco Demo", null, "Luis Demo", At(6), null, null)
+            ],
+            [new(bill, "Luz", "Servicios", 40.00m, 5, 2, 12)],
+            [new(plan, "Visa", "Silla", 100.00m, 3, 1, 33.33m, 15, 2)],
+            [new("Viaje", 500.00m, 50.00m, At(30))],
+            [
+                new("Emma", null,
+                    [new(chore, "Leer", 15, ChoreRepeat.Daily, At(1), Days: 31)],
+                    [new(chore, "Leer mucho", 20, new(2026, 1, 2), ChoreStatus.Approved, At(2))],
+                    [new(20, "Leer mucho", At(2)), new(-10, "Tiempo de uso", At(3))], 60, 480, 1200, new(2026, 1, 3), 10, new(90, 600, 1300)),
+                new("Bruno", null, [], [], [new(30, "Premio", At(4))])
+            ],
+            [new("Arroz", "2 kg", 3.50m, true, At(4), null, "Luis Demo"), new("Leche", "", null, false, At(5), At(6), "Luis Demo")]);
+        var owner = await RegisterAsync();
+        (await owner.Client.PostAsJsonAsync("/api/import", copy)).EnsureSuccessStatusCode();
+        // Minutes in use do not run while the copy waits in a file.
+        var bruno = (await GetAsync(owner.Client, "/api/children"))[1].GetProperty("id").GetGuid();
+        (await owner.Client.PostAsync($"/api/children/{bruno}/timer/start", null)).EnsureSuccessStatusCode();
+
+        var member = await RegisterAsync(await InviteAsync(owner));
+        var saved = await ExportAsync(member);
+        Assert.Equal(WithoutIds(copy), WithoutIds(saved));
+
+        var other = await RegisterAsync();
+        Assert.Empty((await ExportAsync(other)).Movements);
+        (await other.Client.PostAsJsonAsync("/api/import", saved)).EnsureSuccessStatusCode();
+        Assert.Equal(WithoutIds(copy), WithoutIds(await ExportAsync(other)));
+    }
+
+    private static async Task<ImportCommand> ExportAsync(Person person) => (await person.Client.GetFromJsonAsync<ImportCommand>("/api/export"))!;
+
+    /// <summary>The ids only link the parts of a copy, so each one becomes its place in the text.</summary>
+    private static string WithoutIds(ImportCommand copy)
+    {
+        var ids = new List<string>();
+        return Regex.Replace(JsonSerializer.Serialize(copy), "[0-9a-f-]{36}", id =>
+        {
+            if (!ids.Contains(id.Value)) ids.Add(id.Value);
+            return $"id {ids.IndexOf(id.Value)}";
+        });
     }
 
     private sealed record Person(HttpClient Client, Guid Id, string Email, string? RecoveryCode);

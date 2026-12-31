@@ -29,7 +29,8 @@ public static class ApiDocs
         ["DELETE /api/family/members/{id}"] = "Take a person out, or leave with your own id and get a new session",
         ["POST /api/family/members/{id}/recovery-code"] = "Create a recovery code for another member. Owner only",
         ["POST /api/family/join"] = "Join a household with an existing account, when its own household is empty",
-        ["POST /api/import"] = "Copy the data of one device into an empty household. Owner only",
+        ["GET /api/export"] = "Get a copy of everything the household recorded, as the import takes it",
+        ["POST /api/import"] = "Put the data of one device, or a copy of a household, into an empty one. Owner only",
 
         ["GET /api/dashboard"] = "Balance, totals, spending by member and budgets of a month",
         ["GET /api/reports/months"] = "Income, expenses and spending by category of the last months",

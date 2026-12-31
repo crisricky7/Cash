@@ -49,7 +49,7 @@ These features work in both modes:
 - A shopping list for the household. What was bought becomes one expense, and items can be checked without a connection.
 - Bills that repeat every 1, 2, 3, 6 or 12 months, with how much to set aside each month
 - Money lent to or borrowed from other people, with partial payments. It is part of the net worth, but not an expense, an income or money to spend.
-- A backup file of the data kept on a device, to restore it there or on another one
+- A backup file with everything recorded. The one of a device can be restored there, on another device or in an empty shared household, and the one of a shared household in another empty one.
 - Correcting movements, categories, bills and goals after saving them
 - Small-expense ("gastos hormiga") detection
 - Household members, an equal expense split and who should pay whom
@@ -83,7 +83,7 @@ In a shared household:
 | Membership | `PUT /api/family/owner`, `DELETE /api/family/members/{id}`, `POST /api/family/members/{id}/recovery-code`, `POST /api/family/join` | Change the owner, remove a person or leave, help someone recover their password, and join with an existing account |
 | Chores | `/api/children`, `/api/chores`, `/api/chore-requests` | Children, their chores, approvals, minutes, limits, timer and linked devices |
 | Child's device | `POST /api/auth/child`, `/api/child` | Link a device with a code that works once for 15 minutes. Its session only reaches the child's own chores and timer. |
-| Import | `POST /api/import` | Copy the data of one device into an empty household |
+| Copies | `GET /api/export`, `POST /api/import` | Get a copy of everything the household recorded, and put one, or the data of a device, into an empty household |
 | Reports | `GET /api/reports/months?count=12`, `GET /api/reports/export-csv` | Income, expenses and spending by category for each month, or export transactions as CSV with the same filters |
 | Health | `GET /health`, `GET /health/live`, `GET /api/version` | Tell whether the API responds, with or without its database, and whether there may be something new to load |
 | Reference | `GET /openapi/v1.json` | Describes every endpoint in OpenAPI |
@@ -97,6 +97,7 @@ In a shared household:
 | Invoice reading | XML is parsed from pasted text. There is no OCR or camera capture. |
 | Invitations | The owner sends the link themselves. Casmy sends no emails. Invitations expire after 7 days and only work for the invited email. |
 | Members | Up to 7 people per household. A person with data in their own household cannot join another one. |
+| Backup | Someone has to save the file, nothing does it by itself. In a shared household only the owner can restore one, while the household is empty, and the other people and the children's devices join again. A copy with more than 50,000 movements cannot be restored in one. |
 | Authentication | Without the recovery code, and without a household owner who can create another, a forgotten password cannot be changed. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
 | Android | CI runs the app on an emulator. It has not been tested on a real phone. It is not in Google Play, so each new version is downloaded and installed by hand. |
 | Screen time lock on Android | Only in `casmy-ninos.apk`. Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |
@@ -283,6 +284,7 @@ The API creates its tables on the first start. On the free plans:
 
 - Render stops the API after 15 minutes without use, and the next visit waits about a minute. The app says so while it waits.
 - Render and Neon each include 5 GB of traffic a month. An open app asks every minute whether something changed, and only then downloads the data again.
+- Neon keeps only a few hours of history to go back to, so save a copy from the Familia tab now and then.
 - Neon stops the database after 5 minutes without use and gives it about 400 hours a month. Render checks `/health/live`, which does not use the database, so it can stop.
 - Render only builds the API again when `backend/` changes, because it includes 500 build minutes a month.
 
@@ -317,7 +319,7 @@ Cash/
 │   │   ├── reminders.dart     # Phone notifications for due payments
 │   │   ├── forecast.dart      # The next 60 days of payments and the money left
 │   │   ├── loans.dart         # Money lent and borrowed
-│   │   ├── backup.dart        # Backup file of the data on a device
+│   │   ├── backup.dart        # Backup files, of a device or a shared household
 │   │   ├── money.dart         # Amounts, movements, CSV, free text and SRI invoices
 │   │   ├── planning.dart      # Months, due payments, budgets and who owes whom
 │   │   ├── month_report.dart, household_cards.dart  # Months, reminders and split
