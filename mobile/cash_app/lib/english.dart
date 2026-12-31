@@ -115,6 +115,17 @@ const english = <String, String>{
       'The backup could not be restored. Your data is as it was.',
   'Copia de {}': '{} backup',
   'Copia de seguridad': 'Backup',
+  'Este navegador puede borrar tus datos si pasas siete días sin abrir la página. Desde la pantalla de inicio no los borra.':
+      'This browser can delete your data if you do not open the page for seven days. From the Home Screen it does not.',
+  'Toca Compartir, que puede estar dentro de "···", y elige "Agregar a Inicio".':
+      'Tap Share, which may be inside "···", and choose "Add to Home Screen".',
+  'Primero, agrega {} a tu pantalla de inicio':
+      'First, add {} to your Home Screen',
+  'Luego abre {} desde ahí.': 'Then open {} from there.',
+  'Pasa {} a tu pantalla de inicio': 'Move {} to your Home Screen',
+  '1. Guarda aquí una copia.': '1. Save a backup here.',
+  '3. Abre {} desde ahí, crea tu cuenta y toca "Restaurar una copia".':
+      '3. Open {} from there, create your account, and tap "Restore a backup".',
   'Guarda una copia de tus datos': 'Save a backup of your data',
   'Están solo en este dispositivo, y todavía no has guardado ninguna copia.':
       'It is only on this device, and you have not saved a backup yet.',
@@ -787,6 +798,8 @@ const english = <String, String>{
   'Últimos movimientos': 'Latest transactions',
   'Tu cuenta está limpia y lista para usar':
       'Your account is clean and ready to use',
+  '¿Ya usabas {} en otro dispositivo o navegador? Trae tus datos con una copia.':
+      'Did you already use {} on another device or browser? Bring your data with a backup.',
   'Registra tu saldo inicial en la pestaña "Billeteras" o anota tu primer ingreso/gasto con el botón "+ Registrar".':
       'Record your starting balance in the "Wallets" tab, or your first income or expense with "+ Record".',
   'Buscar y ver todos': 'Search and see all',

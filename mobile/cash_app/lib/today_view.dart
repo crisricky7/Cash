@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'account_dialogs.dart';
 import 'api_client.dart';
+import 'app_name.dart';
 import 'backup.dart';
 import 'household_actions.dart';
 import 'household_cards.dart';
@@ -359,6 +360,15 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
                   ),
+                  if (ref.watch(canRestoreProvider)) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      tr('¿Ya usabas {} en otro dispositivo o navegador? Trae tus datos con una copia.', [appName]),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
+                    ),
+                    const RestoreButton(),
+                  ],
                 ],
               ),
             ),

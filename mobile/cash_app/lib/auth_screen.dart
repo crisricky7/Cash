@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'account_dialogs.dart';
 import 'api_client.dart';
 import 'app_name.dart';
+import 'backup.dart';
 import 'chores_view.dart';
 import 'common_widgets.dart';
 import 'household_actions.dart';
@@ -241,6 +242,9 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                     }),
                   ),
                   const SizedBox(height: 16),
+                  if (ref.watch(browserForgetsProvider) &&
+                      CashStorageEngine.getRegisteredUsers().isEmpty)
+                    const HomeScreenNote(),
                   if (_comesFromDevice)
                     Card(
                       margin: const EdgeInsets.fromLTRB(4, 0, 4, 16),

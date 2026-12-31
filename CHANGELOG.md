@@ -6,6 +6,9 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Added
 
+- On an iPhone or iPad, the web app explains how to move to the Home Screen, because their browsers can delete the data of a page that nobody opens for seven days. Every browser is asked to keep it.
+- A new account can restore a backup from Hoy.
+- The search of a shared household finds the names that the app gives also in English. `GET /api/transactions/search` takes several `text` values and looks for any of them.
 - A reminder in Hoy to save a backup, once a month and only when something changed, while the data is only on the device. The card in Familia shows the date of the last one.
 - The app in English. It starts in the language of the device, except for whoever already used it, and can be changed in Familia or before signing in. `lib/english.dart` has the English of each text, and a test finds the missing ones.
 - The import of bank statements and the free-text entry understand English words too.

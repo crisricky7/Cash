@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:cryptography/dart.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +10,7 @@ import 'package:intl/intl.dart';
 import 'account_dialogs.dart';
 import 'api_client.dart';
 import 'app_name.dart';
+import 'browser.dart' if (dart.library.js_interop) 'browser_web.dart';
 import 'chores.dart';
 import 'files.dart';
 import 'household_actions.dart';
@@ -236,12 +238,49 @@ class LastBackupNotifier extends Notifier<LastBackup> {
   }
 }
 
+/// Un navegador de iPhone o iPad puede borrar lo que guarda una página si pasan siete días de uso sin abrirla. A una
+/// app de la pantalla de inicio no le pasa: https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/
+final browserForgetsProvider = Provider<bool>((_) =>
+    kIsWeb &&
+    defaultTargetPlatform == TargetPlatform.iOS &&
+    isInBrowserTab &&
+    !AppConfig.isShared);
+
+String get _browserForgets =>
+    tr('Este navegador puede borrar tus datos si pasas siete días sin abrir la página. Desde la pantalla de inicio no los borra.');
+
+String get _addToHomeScreen =>
+    tr('Toca Compartir, que puede estar dentro de "···", y elige "Agregar a Inicio".');
+
+/// Antes de crear una cuenta en un navegador que puede borrarla.
+class HomeScreenNote extends StatelessWidget {
+  const HomeScreenNote({super.key});
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(tr('Primero, agrega {} a tu pantalla de inicio', [appName]),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              Text(_browserForgets),
+              const SizedBox(height: 6),
+              Text('$_addToHomeScreen ${tr('Luego abre {} desde ahí.', [appName])}'),
+            ],
+          ),
+        ),
+      );
+}
+
 /// Si toca recordar la copia: la última es de hace 30 días o más y algo cambió desde entonces, o no hay ninguna y lo
 /// anotado ya tiene ese tiempo.
 bool needsBackup(LastBackup last, DateTime today, List<TxItem> movements,
     String Function() fingerprint) {
-  final monthAgo = DateTime(today.year, today.month, today.day - 30);
-  bool isRecent(DateTime? date) => date != null && date.isAfter(monthAgo);
+  bool isRecent(DateTime? date) => _isWithin(30, date, today);
   if (movements.isEmpty || isRecent(last.postponed) || isRecent(last.saved)) {
     return false;
   }
@@ -249,6 +288,10 @@ bool needsBackup(LastBackup last, DateTime today, List<TxItem> movements,
       ? movements.any((m) => !isRecent(m.date))
       : last.fingerprint != fingerprint();
 }
+
+bool _isWithin(int days, DateTime? date, DateTime today) =>
+    date != null &&
+    date.isAfter(DateTime(today.year, today.month, today.day - days));
 
 /// [button] es el que se tocó.
 Future<void> saveBackup(BuildContext button, WidgetRef ref) {
@@ -264,7 +307,7 @@ Future<void> saveBackup(BuildContext button, WidgetRef ref) {
   });
 }
 
-/// En Hoy, cuando los datos están solo en este dispositivo y hace tiempo que no se copian.
+/// En Hoy, cuando los datos están solo en este dispositivo y hace tiempo que no se copian, o el navegador puede borrarlos.
 class BackupReminder extends ConsumerWidget {
   const BackupReminder({super.key});
 
@@ -273,13 +316,14 @@ class BackupReminder extends ConsumerWidget {
     final user = ref.watch(authSessionProvider);
     if (AppConfig.isShared || user == null) return const SizedBox.shrink();
     final last = ref.watch(lastBackupProvider);
-    if (!needsBackup(
-        last,
-        ref.watch(todayProvider),
-        ref.watch(transactionsListProvider),
-        () => Backup.fingerprint(user.email))) {
-      return const SizedBox.shrink();
-    }
+    final today = ref.watch(todayProvider);
+    final movements = ref.watch(transactionsListProvider);
+    final browserForgets = ref.watch(browserForgetsProvider);
+    final isDue = browserForgets
+        ? movements.isNotEmpty && !_isWithin(7, last.postponed, today)
+        : needsBackup(last, today, movements,
+            () => Backup.fingerprint(user.email));
+    if (!isDue) return const SizedBox.shrink();
     return Card(
       margin: const EdgeInsets.only(top: 16),
       child: Padding(
@@ -287,12 +331,23 @@ class BackupReminder extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(tr('Guarda una copia de tus datos'),
+            Text(
+                browserForgets
+                    ? tr('Pasa {} a tu pantalla de inicio', [appName])
+                    : tr('Guarda una copia de tus datos'),
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
-            Text(last.saved == null
-                ? tr('Están solo en este dispositivo, y todavía no has guardado ninguna copia.')
-                : tr('Están solo en este dispositivo. Tu última copia es del {}.', [_day.format(last.saved!)])),
+            for (final line in browserForgets
+                ? [
+                    _browserForgets,
+                    tr('1. Guarda aquí una copia.'),
+                    '2. $_addToHomeScreen',
+                    tr('3. Abre {} desde ahí, crea tu cuenta y toca "Restaurar una copia".', [appName]),
+                  ]
+                : [
+                    last.saved == null
+                        ? tr('Están solo en este dispositivo, y todavía no has guardado ninguna copia.')
+                        : tr('Están solo en este dispositivo. Tu última copia es del {}.', [_day.format(last.saved!)])
+                  ]) ...[const SizedBox(height: 6), Text(line)],
             const SizedBox(height: 12),
             Builder(
               builder: (button) => SaveButton(
@@ -310,8 +365,13 @@ class BackupReminder extends ConsumerWidget {
   }
 }
 
-class BackupCard extends ConsumerWidget {
-  const BackupCard({super.key});
+/// Si esta persona puede traer aquí una copia. En un hogar compartido, solo quien es titular y mientras esté vacío.
+final canRestoreProvider = Provider<bool>((ref) =>
+    !AppConfig.isShared ||
+    ref.watch(canInviteProvider) && ref.watch(isHouseholdEmptyProvider));
+
+class RestoreButton extends ConsumerWidget {
+  const RestoreButton({super.key});
 
   Future<void> _restore(BuildContext context, WidgetRef ref) async {
     final file = await openFile(acceptedTypeGroups: [
@@ -334,9 +394,16 @@ class BackupCard extends ConsumerWidget {
   }
 
   @override
+  Widget build(BuildContext context, WidgetRef ref) => TextButton(
+      onPressed: () => _restore(context, ref),
+      child: Text(tr('Restaurar una copia')));
+}
+
+class BackupCard extends ConsumerWidget {
+  const BackupCard({super.key});
+
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canRestore = !AppConfig.isShared ||
-        ref.watch(canInviteProvider) && ref.watch(isHouseholdEmptyProvider);
     final lastSaved = ref.watch(lastBackupProvider).saved;
     return Card(
       margin: const EdgeInsets.only(top: 16),
@@ -363,10 +430,8 @@ class BackupCard extends ConsumerWidget {
                   label: tr('Guardar una copia')),
             ),
             const SizedBox(height: 6),
-            canRestore
-                ? TextButton(
-                    onPressed: () => _restore(context, ref),
-                    child: Text(tr('Restaurar una copia')))
+            ref.watch(canRestoreProvider)
+                ? const RestoreButton()
                 : Text(
                     tr('Una copia se restaura en un hogar vacío, y lo hace quien es titular.'),
                     style: const TextStyle(fontSize: 12)),
@@ -400,11 +465,12 @@ Future<void> restoreBackup(
           tr('La copia es del {} y tiene {}.{}', [_day.format(backup.savedAt), count, effect]),
       action: tr('Restaurar'));
   if (!sure || !context.mounted) return;
+  // El botón puede desaparecer cuando ya hay datos.
+  final last = ref.read(lastBackupProvider.notifier);
+  final messenger = ScaffoldMessenger.of(context);
   final restored = await runAction(
       context, () => ref.read(householdActionsProvider).restore(backup));
-  if (!restored || !context.mounted) return;
-  await ref.read(lastBackupProvider.notifier).save(backup.savedAt);
-  if (!context.mounted) return;
-  ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(tr('Copia restaurada.'))));
+  if (!restored) return;
+  await last.save(backup.savedAt);
+  messenger.showSnackBar(SnackBar(content: Text(tr('Copia restaurada.'))));
 }

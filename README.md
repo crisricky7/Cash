@@ -48,7 +48,7 @@ These features work in both modes:
 - Marking a bill as paid with a movement that is already recorded, without a second expense
 - A shopping list for the household. What was bought becomes one expense, and items can be checked without a connection.
 - Bills that repeat every 1, 2, 3, 6 or 12 months, with how much to set aside each month
-- A backup file with everything recorded. The one of a device can be restored there, on another device or in an empty shared household, and the one of a shared household in another empty one. While the data is only on the device, Hoy asks for a new backup about once a month.
+- A backup file with everything recorded. The one of a device can be restored there, on another device or in an empty shared household, and the one of a shared household in another empty one. While the data is only on the device, Hoy asks for a new backup about once a month, and a new account can start from one.
 - Correcting movements, categories, bills and goals after saving them
 - Small-expense ("gastos hormiga") detection
 - Household members, an equal expense split and who should pay whom
@@ -101,10 +101,11 @@ In a shared household:
 | Backup | The app reminds, but someone has to save the file. In a shared household only the owner can restore one, while the household is empty, and the other people and the children's devices join again. A copy with more than 50,000 movements cannot be restored in one. |
 | Authentication | Without the recovery code, and without a household owner who can create another, a forgotten password cannot be changed. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
 | Android | CI runs the app on an emulator, also as the release build that people install. It has not been tested on a real phone. It is not in Google Play, so each new version is downloaded and installed by hand. |
+| Web app on iPhone and iPad | Their browsers can delete what a page keeps [after seven days of use without opening it](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/). In local mode the app says so, and how to move the data to the Home Screen, where that does not happen. It has not been tried on a real one. |
 | Screen time lock on Android | Only in `casmy-ninos.apk`. Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |
 | Screen time lock on iPhone and iPad | Built and its rules tested, but never seen blocking: that needs a real device with a child's Apple account in Family Sharing. Apple must also approve the [Family Controls](https://developer.apple.com/documentation/familycontrols) distribution permission for the app and for its `.monitor` extension. Turning a timer on or off from another device takes effect when the child opens the app. `ios_lock/install.rb` adds the lock to the generated project, only on a Mac. |
 | Accessibility | Tests check the names of the buttons, the contrast and letters at twice the size. Nobody has used it with a real screen reader yet. |
-| Languages | Each device has its own. What a person writes is not translated. The names that the app gives, such as the first categories, are stored in Spanish and shown in English, so in a shared household, searching for them needs the Spanish word. |
+| Languages | Each device has its own. What a person writes is not translated. The names that the app gives, such as the first categories, are stored in Spanish and shown in English. |
 | Tests | CI runs the API and app tests on each pull request. Each run has a coverage report in its summary. |
 
 ## Screenshots

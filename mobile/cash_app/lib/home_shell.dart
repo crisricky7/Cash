@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'account_dialogs.dart';
 import 'api_client.dart';
 import 'app_name.dart';
+import 'browser.dart' if (dart.library.js_interop) 'browser_web.dart';
 import 'chores.dart';
 import 'chores_view.dart';
 import 'common_widgets.dart';
@@ -49,6 +50,7 @@ class _HouseholdSyncState extends ConsumerState<HouseholdSync>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _readLostPhoto();
+    keepBrowserData();
     if (!AppConfig.isShared) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _start();
