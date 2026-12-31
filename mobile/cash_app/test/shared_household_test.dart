@@ -747,9 +747,11 @@ void main() {
 
   test('a copy of a household is restored in an empty one', () async {
     final run = DateTime.now().microsecondsSinceEpoch;
-    final ana = await _Person.enter(await anonymous.register(
-        'Ana Demo', 'copy$run@example.com', 'demo-password'));
+    final session = await anonymous.register(
+        'Ana Demo', 'copy$run@example.com', 'demo-password');
+    final ana = await _Person.enter(session);
     await ana.actions.addAccount('Banco', 'Banco', 200);
+    await ana.actions.addAccount('Otra', 'Banco', 0);
     final category =
         ana.read(categoriesProvider).firstWhere((c) => c.type == 2).name;
     await ana.actions.addBill(RecurringBillModel(
@@ -759,7 +761,15 @@ void main() {
     // What is still waiting for a connection goes into the copy too.
     ana.api.network = _Network.off;
     await ana.actions.addMovement(_expense(12.5, category));
+    await ana.actions.addMovement(_expense(5, category, 'Otra'));
+    final other = ana.read(accountsProvider).firstWhere((a) => a.name == 'Otra');
+    await ApiClient(baseUrl: _url!, token: () => session.token)
+        .delete('/api/catalogs/accounts/${other.id}');
     ana.api.network = _Network.on;
+    // The server rejects the one without its account, so the copy would not have it.
+    await expectLater(ana.actions.backup(), throwsA(isA<CashActionException>()));
+    await ana.actions.deleteMovement(
+        ana.read(transactionsListProvider).firstWhere((t) => t.isPending));
     final text = (await ana.actions.backup()).text;
 
     final luis = await _Person.enter(await anonymous.register(

@@ -1425,8 +1425,9 @@ class SharedHouseholdActions implements HouseholdActions {
 
   @override
   Future<Backup> backup() async {
-    // Antes se envía lo pendiente, para que también esté en la copia.
+    // Antes se envía lo pendiente. Si algo no se pudo enviar, la copia estaría incompleta.
     await refresh();
+    _requireNothingPending();
     try {
       return Backup.shared(
           await _api.get('/api/export'), _ref.read(clockProvider)());
