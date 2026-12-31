@@ -7,9 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'account_dialogs.dart';
 import 'api_client.dart';
 import 'app_name.dart';
+import 'backup.dart';
 import 'chores_view.dart';
 import 'common_widgets.dart';
 import 'household_actions.dart';
+import 'language.dart';
+import 'language_view.dart';
 import 'models.dart';
 import 'providers.dart';
 import 'storage.dart';
@@ -77,7 +80,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
 
   Future<void> _authenticateOnServer(String email, String pass) async {
     if (_isRegisterMode && _nameCtrl.text.trim().isEmpty) {
-      setState(() => _errorMsg = 'Ingresa tu nombre completo.');
+      setState(() => _errorMsg = tr('Ingresa tu nombre completo.'));
       return;
     }
     final api = ref.read(apiClientProvider);
@@ -108,7 +111,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
             RecoveryCode.normalize(_codeCtrl.text), hash)) {
       if (!mounted) return;
       setState(() => _errorMsg =
-          'El correo o el código de recuperación no es correcto.');
+          tr('El correo o el código de recuperación no es correcto.'));
       return;
     }
     final code = RecoveryCode.create();
@@ -128,17 +131,17 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
     final pass = _passCtrl.text;
 
     if (email.isEmpty || !email.contains('@')) {
-      setState(() => _errorMsg = 'Ingresa un correo electrónico válido.');
+      setState(() => _errorMsg = tr('Ingresa un correo electrónico válido.'));
       return;
     }
     if (_isRegisterMode || _isRecoverMode) {
       if (pass.length < 8) {
         setState(() =>
-            _errorMsg = 'La contraseña debe tener al menos 8 caracteres.');
+            _errorMsg = tr('La contraseña debe tener al menos 8 caracteres.'));
         return;
       }
       if (pass != _confirmPassCtrl.text) {
-        setState(() => _errorMsg = 'Las contraseñas no coinciden.');
+        setState(() => _errorMsg = tr('Las contraseñas no coinciden.'));
         return;
       }
     }
@@ -152,12 +155,12 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
     if (_isRegisterMode) {
       final fullName = _nameCtrl.text.trim();
       if (fullName.isEmpty) {
-        setState(() => _errorMsg = 'Ingresa tu nombre completo.');
+        setState(() => _errorMsg = tr('Ingresa tu nombre completo.'));
         return;
       }
       if (users.any((u) => u.email.toLowerCase() == email)) {
         setState(() =>
-            _errorMsg = 'Este correo ya está registrado. Cambia a "Iniciar Sesión".');
+            _errorMsg = tr('Este correo ya está registrado. Cambia a "Iniciar Sesión".'));
         return;
       }
 
@@ -186,7 +189,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
           !await PasswordHasher.verify(pass, match.passwordHash)) {
         if (!mounted) return;
         setState(() =>
-            _errorMsg = 'Correo o contraseña incorrectos. Si eres nuevo, pulsa "Crear Cuenta".');
+            _errorMsg = tr('Correo o contraseña incorrectos. Si eres nuevo, pulsa "Crear Cuenta".'));
         return;
       }
       await CashStorageEngine.initializeCleanWorkspaceForNewUser(match);
@@ -211,7 +214,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                   const Text(appName,
                       style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
                   Text(
-                    'Control financiero personal y familiar',
+                    tr('Control financiero personal y familiar'),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: context.scheme.onSurfaceVariant, fontSize: 13),
                   ),
@@ -219,16 +222,16 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
 
                   // Selector: Iniciar Sesión vs Crear Cuenta Nueva
                   SegmentedButton<bool>(
-                    segments: const [
+                    segments: [
                       ButtonSegment<bool>(
                         value: false,
-                        icon: Icon(Icons.login, size: 18),
-                        label: Text('Iniciar Sesión'),
+                        icon: const Icon(Icons.login, size: 18),
+                        label: Text(tr('Iniciar Sesión')),
                       ),
                       ButtonSegment<bool>(
                         value: true,
-                        icon: Icon(Icons.person_add_alt_1, size: 18),
-                        label: Text('Crear Cuenta'),
+                        icon: const Icon(Icons.person_add_alt_1, size: 18),
+                        label: Text(tr('Crear Cuenta')),
                       ),
                     ],
                     selected: {_isRegisterMode},
@@ -239,13 +242,16 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                     }),
                   ),
                   const SizedBox(height: 16),
+                  if (ref.watch(browserForgetsProvider) &&
+                      CashStorageEngine.getRegisteredUsers().isEmpty)
+                    const HomeScreenNote(),
                   if (_comesFromDevice)
-                    const Card(
-                      margin: EdgeInsets.fromLTRB(4, 0, 4, 16),
+                    Card(
+                      margin: const EdgeInsets.fromLTRB(4, 0, 4, 16),
                       child: Padding(
-                        padding: EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(16),
                         child: Text(
-                            'Lo que anotaste sigue guardado en este dispositivo. Ahora $appName usa un servidor para compartir el hogar: crea una cuenta, puede ser con el mismo correo, y al entrar podrás pasar esos datos.'),
+                            tr('Lo que anotaste sigue guardado en este dispositivo. Ahora {} usa un servidor para compartir el hogar: crea una cuenta, puede ser con el mismo correo, y al entrar podrás pasar esos datos.', [appName])),
                       ),
                     ),
 
@@ -261,10 +267,10 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                         children: [
                           Text(
                             _isRecoverMode
-                                ? 'Recuperar mi Contraseña'
+                                ? tr('Recuperar mi Contraseña')
                                 : _isRegisterMode
-                                ? 'Crear mi Cuenta desde Cero'
-                                : 'Ingresa con tus Credenciales',
+                                ? tr('Crear mi Cuenta desde Cero')
+                                : tr('Ingresa con tus Credenciales'),
                             style: const TextStyle(
                                 fontSize: 18, fontWeight: FontWeight.bold),
                           ),
@@ -273,10 +279,10 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                             TextField(
                               controller: _nameCtrl,
                               textCapitalization: TextCapitalization.words,
-                              decoration: const InputDecoration(
-                                labelText: 'Tu Nombre Completo',
-                                hintText: 'Ej. Alex Ejemplo',
-                                prefixIcon: Icon(Icons.person_outline),
+                              decoration: InputDecoration(
+                                labelText: tr('Tu Nombre Completo'),
+                                hintText: tr('Ej. Alex Ejemplo'),
+                                prefixIcon: const Icon(Icons.person_outline),
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -284,10 +290,10 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                           TextField(
                             controller: _emailCtrl,
                             keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(
-                              labelText: 'Correo Electrónico',
-                              hintText: 'tu@correo.com',
-                              prefixIcon: Icon(Icons.email_outlined),
+                            decoration: InputDecoration(
+                              labelText: tr('Correo Electrónico'),
+                              hintText: tr('tu@correo.com'),
+                              prefixIcon: const Icon(Icons.email_outlined),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -296,11 +302,11 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                               controller: _codeCtrl,
                               textCapitalization: TextCapitalization.characters,
                               decoration: InputDecoration(
-                                labelText: 'Código de recuperación',
+                                labelText: tr('Código de recuperación'),
                                 hintText: 'ABCD-EFGH-JKMN-PQRS',
                                 helperText: AppConfig.isShared
-                                    ? 'Si no lo guardaste, quien es titular del hogar puede darte otro.'
-                                    : 'Lo recibiste al crear tu cuenta.',
+                                    ? tr('Si no lo guardaste, quien es titular del hogar puede darte otro.')
+                                    : tr('Lo recibiste al crear tu cuenta.'),
                                 helperMaxLines: 2,
                                 prefixIcon: const Icon(Icons.key_outlined),
                               ),
@@ -312,8 +318,8 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                             obscureText: true,
                             decoration: InputDecoration(
                               labelText: _isRecoverMode
-                                  ? 'Contraseña nueva'
-                                  : 'Contraseña',
+                                  ? tr('Contraseña nueva')
+                                  : tr('Contraseña'),
                               prefixIcon: const Icon(Icons.lock_outline),
                             ),
                           ),
@@ -322,20 +328,20 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                             TextField(
                               controller: _confirmPassCtrl,
                               obscureText: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Confirmar Contraseña',
-                                prefixIcon: Icon(Icons.verified_user_outlined),
+                              decoration: InputDecoration(
+                                labelText: tr('Confirmar Contraseña'),
+                                prefixIcon: const Icon(Icons.verified_user_outlined),
                               ),
                             ),
                             if (AppConfig.isShared && _isRegisterMode) ...[
                               const SizedBox(height: 12),
                               TextField(
                                 controller: _inviteCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Invitación (opcional)',
+                                decoration: InputDecoration(
+                                  labelText: tr('Invitación (opcional)'),
                                   helperText:
-                                      'Pega el enlace o código para unirte a un hogar.',
-                                  prefixIcon: Icon(Icons.group_add_outlined),
+                                      tr('Pega el enlace o código para unirte a un hogar.'),
+                                  prefixIcon: const Icon(Icons.group_add_outlined),
                                 ),
                               ),
                             ],
@@ -367,12 +373,12 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                                 ? Icons.check_circle_outline
                                 : Icons.login),
                             label: Text(_submitting
-                                ? 'Conectando...'
+                                ? tr('Conectando...')
                                 : _isRecoverMode
-                                    ? 'Cambiar contraseña'
+                                    ? tr('Cambiar contraseña')
                                     : _isRegisterMode
-                                        ? 'Crear cuenta'
-                                        : 'Iniciar Sesión'),
+                                        ? tr('Crear cuenta')
+                                        : tr('Iniciar Sesión')),
                           ),
                           const SlowServerNote(),
                           if (!_isRegisterMode)
@@ -382,14 +388,15 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                                 _errorMsg = null;
                               }),
                               child: Text(_isRecoverMode
-                                  ? 'Volver a iniciar sesión'
-                                  : '¿Olvidaste tu contraseña?'),
+                                  ? tr('Volver a iniciar sesión')
+                                  : tr('¿Olvidaste tu contraseña?')),
                             ),
                         ],
                       ),
                     ),
                   ),
                   if (AppConfig.isShared) const LinkChildDeviceButton(),
+                  OtherLanguageButton(enabled: !_submitting),
                 ],
               ),
             ),

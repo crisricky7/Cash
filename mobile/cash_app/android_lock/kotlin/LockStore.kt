@@ -19,6 +19,13 @@ import javax.crypto.spec.PBEKeySpec
 class LockStore(private val context: Context) {
     val prefs: SharedPreferences = context.getSharedPreferences("cash_device_lock", Context.MODE_PRIVATE)
 
+    private val isEnglish
+        get() = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            .getString("flutter.cash_language", null) == "en"
+
+    /** The text in the language that lib/language.dart saved. */
+    fun say(spanish: String, english: String) = if (isEnglish) english else spanish
+
     val isConfigured get() = prefs.contains(PIN_HASH)
     val allowedApps: Set<String> get() = prefs.getStringSet(ALLOWED, emptySet())!!.toSet()
 
@@ -65,7 +72,8 @@ class LockStore(private val context: Context) {
     fun checkPin(pin: String): String? {
         val now = System.currentTimeMillis()
         val wait = prefs.getLong(WAIT_UNTIL, 0) - now
-        if (wait > 0) return "Demasiados intentos. Espera ${wait / 60_000 + 1} min."
+        val minutes = wait / 60_000 + 1
+        if (wait > 0) return say("Demasiados intentos. Espera $minutes min.", "Too many attempts. Wait $minutes min.")
         val salt = Base64.decode(prefs.getString(PIN_SALT, "")!!, Base64.NO_WRAP)
         val expected = prefs.getString(PIN_HASH, "")!!
         if (MessageDigest.isEqual(hash(pin, salt).toByteArray(), expected.toByteArray())) {
@@ -76,7 +84,7 @@ class LockStore(private val context: Context) {
         val edit = prefs.edit().putInt(FAILURES, failures)
         if (failures >= 5) edit.putLong(WAIT_UNTIL, now + minOf(failures - 4, 30) * 60_000L)
         edit.apply()
-        return "El PIN no es correcto."
+        return say("El PIN no es correcto.", "The PIN is not correct.")
     }
 
     private fun hash(pin: String, salt: ByteArray): String {

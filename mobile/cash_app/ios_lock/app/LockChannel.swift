@@ -92,6 +92,11 @@ class LockChannel: NSObject, FlutterPlugin {
   }
 }
 
+/// The text in the language that lib/language.dart saved. The app translates the other ones when it shows them.
+private func say(_ spanish: String, _ english: String) -> String {
+  UserDefaults.standard.string(forKey: "flutter.cash_language") == "en" ? english : spanish
+}
+
 private struct AllowedAppsPicker: View {
   @State var selection: FamilyActivitySelection
   /// Gets nil when nothing changes.
@@ -100,11 +105,11 @@ private struct AllowedAppsPicker: View {
   var body: some View {
     NavigationStack {
       FamilyActivityPicker(selection: $selection)
-        .navigationTitle("Siempre permitidas")
+        .navigationTitle(say("Siempre permitidas", "Always allowed"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-          ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { onClose(nil) } }
-          ToolbarItem(placement: .confirmationAction) { Button("Guardar") { onClose(selection) } }
+          ToolbarItem(placement: .cancellationAction) { Button(say("Cancelar", "Cancel")) { onClose(nil) } }
+          ToolbarItem(placement: .confirmationAction) { Button(say("Guardar", "Save")) { onClose(selection) } }
         }
     }
   }

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'app_name.dart';
 import 'device_lock.dart';
 import 'household_actions.dart';
+import 'language.dart';
 import 'theme.dart';
 import 'updates.dart';
 
@@ -38,9 +39,9 @@ class _PinDialogState extends State<_PinDialog> {
     if (!widget.isNew) {
       error = await DeviceLock.checkPin(pin);
     } else if (!RegExp(r'^\d{4,8}$').hasMatch(pin)) {
-      error = 'Usa de 4 a 8 números.';
+      error = tr('Usa de 4 a 8 números.');
     } else if (pin != _repeatCtrl.text) {
-      error = 'Los dos PIN no son iguales.';
+      error = tr('Los dos PIN no son iguales.');
     } else {
       await DeviceLock.setPin(pin);
     }
@@ -54,7 +55,7 @@ class _PinDialogState extends State<_PinDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.isNew ? 'Crea un PIN' : 'PIN de la persona adulta'),
+        title: Text(widget.isNew ? tr('Crea un PIN') : tr('PIN de la persona adulta')),
         scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -62,8 +63,8 @@ class _PinDialogState extends State<_PinDialog> {
           children: [
             if (widget.isNew) ...[
               Text(DeviceLock.isApple
-                  ? 'Solo tú debes conocerlo. Sirve para cambiar o quitar el bloqueo en $appName.'
-                  : 'Solo tú debes conocerlo. Sirve para abrir los ajustes de este dispositivo y para quitar el bloqueo.'),
+                  ? tr('Solo tú debes conocerlo. Sirve para cambiar o quitar el bloqueo en {}.', [appName])
+                  : tr('Solo tú debes conocerlo. Sirve para abrir los ajustes de este dispositivo y para quitar el bloqueo.')),
               const SizedBox(height: 14),
             ],
             TextField(
@@ -80,7 +81,7 @@ class _PinDialogState extends State<_PinDialog> {
                 controller: _repeatCtrl,
                 obscureText: true,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Repite el PIN'),
+                decoration: InputDecoration(labelText: tr('Repite el PIN')),
               ),
             ],
           ],
@@ -88,8 +89,8 @@ class _PinDialogState extends State<_PinDialog> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar')),
-          SaveButton(onPressed: _submit, label: 'Continuar'),
+              child: Text(tr('Cancelar'))),
+          SaveButton(onPressed: _submit, label: tr('Continuar')),
         ],
       );
 }
@@ -118,19 +119,19 @@ Future<void> openLockSettings(BuildContext context, String childName) async {
     return showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Bloqueo del dispositivo'),
+        title: Text(tr('Bloqueo del dispositivo')),
         scrollable: true,
-        content: const LockDownload(
-            'Esta versión de $appName no bloquea las demás apps. Descarga la versión con bloqueo e instálala encima de esta, sin borrarla. Las tareas y los minutos se quedan.'),
+        content: LockDownload(
+            tr('Esta versión de {} no bloquea las demás apps. Descarga la versión con bloqueo e instálala encima de esta, sin borrarla. Las tareas y los minutos se quedan.', [appName])),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar')),
+              onPressed: () => Navigator.pop(ctx), child: Text(tr('Cerrar'))),
           FilledButton(
               onPressed: () {
                 Navigator.pop(ctx);
                 openLink(context, LockDownload.address);
               },
-              child: const Text('Descargar')),
+              child: Text(tr('Descargar'))),
         ],
       ),
     );
@@ -204,7 +205,7 @@ class _DeviceLockSettingsState extends State<DeviceLockSettings>
     try {
       await action();
     } on PlatformException catch (e) {
-      error = e.message;
+      error = DeviceLock.reason(e);
     }
     if (mounted) setState(() => _error = error);
     await _load();
@@ -222,7 +223,7 @@ class _DeviceLockSettingsState extends State<DeviceLockSettings>
     final status = _status;
     final bold = Theme.of(context).textTheme.titleMedium;
     return Scaffold(
-      appBar: AppBar(title: const Text('Bloqueo del dispositivo')),
+      appBar: AppBar(title: Text(tr('Bloqueo del dispositivo'))),
       body: status == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -234,25 +235,25 @@ class _DeviceLockSettingsState extends State<DeviceLockSettings>
                         status.isActive ? Icons.lock : Icons.lock_open,
                         color: status.isActive ? context.cashColors.done : context.cashColors.waiting),
                     title: Text(status.isActive
-                        ? 'Bloqueo activo'
+                        ? tr('Bloqueo activo')
                         : status.isConfigured
-                            ? 'Falta un permiso de ${DeviceLock.isApple ? 'Apple' : 'Android'}'
-                            : 'Bloqueo apagado'),
+                            ? tr('Falta un permiso de {}', [DeviceLock.isApple ? 'Apple' : 'Android'])
+                            : tr('Bloqueo apagado')),
                     subtitle: Text(
-                        'Las demás apps solo se abren mientras ${widget.childName} usa sus minutos.'),
+                        tr('Las demás apps solo se abren mientras {} usa sus minutos.', [widget.childName])),
                   ),
                 ),
                 const SizedBox(height: 16),
                 if (!status.isConfigured) ...[
-                  Text('Qué hace $appName con el permiso', style: bold),
+                  Text(tr('Qué hace {} con el permiso', [appName]), style: bold),
                   const SizedBox(height: 6),
                   Text(DeviceLock.isApple
-                      ? 'Para bloquear, $appName usa Tiempo en Pantalla de Apple. iOS cierra las demás apps y no le dice a $appName cuáles son ni cuáles se usan. También impide borrar apps y cambiar la hora de este dispositivo mientras el bloqueo esté activo.'
-                      : 'Para bloquear, $appName usa el servicio de accesibilidad de Android. Con él sabe qué app está abierta y muestra su pantalla de bloqueo encima. No lee lo que hay en la pantalla ni lo que se escribe, y no guarda ni envía a nadie qué apps se usan.'),
+                      ? tr('Para bloquear, {} usa Tiempo en Pantalla de Apple. iOS cierra las demás apps y no le dice a {} cuáles son ni cuáles se usan. También impide borrar apps y cambiar la hora de este dispositivo mientras el bloqueo esté activo.', [appName, appName])
+                      : tr('Para bloquear, {} usa el servicio de accesibilidad de Android. Con él sabe qué app está abierta y muestra su pantalla de bloqueo encima. No lee lo que hay en la pantalla ni lo que se escribe, y no guarda ni envía a nadie qué apps se usan.', [appName])),
                   const SizedBox(height: 16),
                   FilledButton(
                       onPressed: _turnOn,
-                      child: const Text('Aceptar y crear un PIN')),
+                      child: Text(tr('Aceptar y crear un PIN'))),
                 ] else ...[
                   ...DeviceLock.isApple
                       ? _appleSettings(status, bold)
@@ -260,7 +261,7 @@ class _DeviceLockSettingsState extends State<DeviceLockSettings>
                   const SizedBox(height: 16),
                   OutlinedButton(
                       onPressed: _turnOff,
-                      child: const Text('Apagar el bloqueo')),
+                      child: Text(tr('Apagar el bloqueo'))),
                 ],
               ],
             ),
@@ -269,22 +270,22 @@ class _DeviceLockSettingsState extends State<DeviceLockSettings>
 
   List<Widget> _androidSettings(LockStatus status, TextStyle? bold) => [
         if (!status.hasPermission) ...[
-          Text('Activa el permiso', style: bold),
+          Text(tr('Activa el permiso'), style: bold),
           const SizedBox(height: 6),
-          const Text(
-              '1. Toca "Abrir accesibilidad", elige "$appName: bloqueo por tiempo de uso" y actívalo.\n2. Si Android dice que el ajuste está restringido, toca "Información de la app", abre el menú de arriba, elige "Permitir ajustes restringidos" y repite el paso 1.'),
+          Text(
+              tr('1. Toca "Abrir accesibilidad", elige la opción que empieza con "{}" y actívala.\n2. Si Android dice que el ajuste está restringido, toca "Información de la app", abre el menú de arriba, elige "Permitir ajustes restringidos" y repite el paso 1.', [appName])),
           const SizedBox(height: 10),
-          const FilledButton(
+          FilledButton(
               onPressed: DeviceLock.openPermission,
-              child: Text('Abrir accesibilidad')),
-          const TextButton(
+              child: Text(tr('Abrir accesibilidad'))),
+          TextButton(
               onPressed: DeviceLock.openAppInfo,
-              child: Text('Información de la app')),
+              child: Text(tr('Información de la app'))),
           const SizedBox(height: 16),
         ],
-        Text('Apps siempre permitidas', style: bold),
-        const Text(
-            'El teléfono y las llamadas de emergencia nunca se bloquean. Los ajustes piden tu PIN.'),
+        Text(tr('Apps siempre permitidas'), style: bold),
+        Text(
+            tr('El teléfono y las llamadas de emergencia nunca se bloquean. Los ajustes piden tu PIN.')),
         for (final app in _apps ?? const <LockableApp>[])
           SwitchListTile(
             key: ValueKey(app.id),
@@ -297,27 +298,27 @@ class _DeviceLockSettingsState extends State<DeviceLockSettings>
 
   List<Widget> _appleSettings(LockStatus status, TextStyle? bold) => [
         if (!status.hasPermission) ...[
-          Text('Da el permiso', style: bold),
+          Text(tr('Da el permiso'), style: bold),
           const SizedBox(height: 6),
-          const Text(
-              '1. Este dispositivo debe usar la cuenta infantil de Apple de tu hijo o hija, dentro de tu grupo En familia.\n2. Toca "Dar permiso" y firma con tu propia cuenta de Apple cuando iOS lo pida.'),
+          Text(
+              tr('1. Este dispositivo debe usar la cuenta infantil de Apple de tu hijo o hija, dentro de tu grupo En familia.\n2. Toca "Dar permiso" y firma con tu propia cuenta de Apple cuando iOS lo pida.')),
           const SizedBox(height: 10),
           FilledButton(
               onPressed: () => _askApple(DeviceLock.openPermission),
-              child: const Text('Dar permiso')),
+              child: Text(tr('Dar permiso'))),
         ] else ...[
-          Text('Apps siempre permitidas', style: bold),
+          Text(tr('Apps siempre permitidas'), style: bold),
           Text(switch (status.allowedCount) {
-            0 => 'Ninguna elegida.',
-            1 => '1 app elegida.',
-            final count => '$count apps elegidas.',
+            0 => tr('Ninguna elegida.'),
+            1 => tr('1 app elegida.'),
+            final count => tr('{} apps elegidas.', [count]),
           }),
-          const Text(
-              'El teléfono y las apps que marques en Ajustes > Tiempo en Pantalla > Siempre permitido nunca se bloquean.'),
+          Text(
+              tr('El teléfono y las apps que marques en Ajustes > Tiempo en Pantalla > Siempre permitido nunca se bloquean.')),
           const SizedBox(height: 10),
           FilledButton(
               onPressed: () => _askApple(DeviceLock.chooseAllowed),
-              child: const Text('Elegir apps')),
+              child: Text(tr('Elegir apps'))),
         ],
         if (_error case final error?)
           Padding(

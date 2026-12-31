@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'common_widgets.dart';
 import 'household_actions.dart';
 import 'household_cards.dart';
+import 'language.dart';
 import 'models.dart';
 import 'money.dart';
 import 'providers.dart';
@@ -18,7 +19,7 @@ void openBillPayment(
       context: context,
       child: PayFromAccountForm(
         top: RecordedPayments(bill),
-        title: bill.isIncome ? 'Recibir ${bill.title}' : 'Pagar ${bill.title}',
+        title: bill.isIncome ? tr('Recibir {}', [bill.title]) : tr('Pagar {}', [bill.title]),
         isIncome: bill.isIncome,
         amount: bill.amount,
         suggestedCategory: bill.category,
@@ -33,7 +34,7 @@ void openInstallmentPayment(
     showAdaptiveSheetOrDialog(
       context: context,
       child: PayFromAccountForm(
-        title: 'Pagar cuota ${item.paidMonths + 1}/${item.totalMonths}',
+        title: tr('Pagar cuota {}/{}', [item.paidMonths + 1, item.totalMonths]),
         amount: item.nextQuota,
         amountIsFixed: true,
         onPay: (account, category, amount) => ref
@@ -129,9 +130,9 @@ class _PayFromAccountFormState extends ConsumerState<PayFromAccountForm> {
           controller: _amountCtrl,
           enabled: !widget.amountIsFixed,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Monto (USD)',
-            prefixIcon: Icon(Icons.attach_money),
+          decoration: InputDecoration(
+            labelText: tr('Monto (USD)'),
+            prefixIcon: const Icon(Icons.attach_money),
           ),
         ),
         const SizedBox(height: 12),
@@ -139,11 +140,11 @@ class _PayFromAccountFormState extends ConsumerState<PayFromAccountForm> {
           initialValue: _account,
           isExpanded: true,
           decoration: InputDecoration(
-              labelText: widget.isIncome ? 'Recibir en' : 'Pagar desde'),
+              labelText: widget.isIncome ? tr('Recibir en') : tr('Pagar desde')),
           items: accounts
               .map((a) => DropdownMenuItem(
                     value: a.name,
-                    child: Text('${a.name} (\$${a.balance.toStringAsFixed(2)})',
+                    child: Text('${trFilled(a.name)} (${currency.format(a.balance)})',
                         overflow: TextOverflow.ellipsis),
                   ))
               .toList(),
@@ -153,11 +154,11 @@ class _PayFromAccountFormState extends ConsumerState<PayFromAccountForm> {
         DropdownButtonFormField<String>(
           initialValue: _category,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Categoría'),
+          decoration: InputDecoration(labelText: tr('Categoría')),
           items: categories
               .map((c) => DropdownMenuItem(
                     value: c.name,
-                    child: Text(c.name, overflow: TextOverflow.ellipsis),
+                    child: Text(trFilled(c.name), overflow: TextOverflow.ellipsis),
                   ))
               .toList(),
           onChanged: (v) => setState(() => _category = v),
@@ -165,7 +166,7 @@ class _PayFromAccountFormState extends ConsumerState<PayFromAccountForm> {
         const SizedBox(height: 22),
         FilledButton(
           onPressed: _saving ? null : _pay,
-          child: Text(widget.isIncome ? 'Registrar ingreso' : 'Registrar pago'),
+          child: Text(widget.isIncome ? tr('Registrar ingreso') : tr('Registrar pago')),
         ),
       ],
     );

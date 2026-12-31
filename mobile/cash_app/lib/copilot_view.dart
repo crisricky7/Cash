@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'common_widgets.dart';
 import 'forecast.dart';
 import 'household_actions.dart';
+import 'language.dart';
 import 'models.dart';
 import 'money.dart';
 import 'month_report.dart';
@@ -40,7 +41,6 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
     final subTab = ref.watch(copilotSubTabProvider);
     final installments = ref.watch(installmentsProvider);
     final goals = ref.watch(savingsGoalsProvider);
-    final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
@@ -49,18 +49,18 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
           direction: segmentDirection(context),
           // Three names and their icons do not fit on a phone.
           showSelectedIcon: false,
-          segments: const [
+          segments: [
             ButtonSegment(
               value: 0,
-              label: Text('Tarjetas y Diferidos', textAlign: TextAlign.center),
+              label: Text(tr('Tarjetas y Diferidos'), textAlign: TextAlign.center),
             ),
             ButtonSegment(
               value: 1,
-              label: Text('Metas de Ahorro', textAlign: TextAlign.center),
+              label: Text(tr('Metas de Ahorro'), textAlign: TextAlign.center),
             ),
             ButtonSegment(
               value: 2,
-              label: Text('Meses'),
+              label: Text(tr('Meses')),
             ),
           ],
           selected: {subTab},
@@ -77,12 +77,12 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text('Mis Compras Diferidas y Tarjetas',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              Text(tr('Mis Compras Diferidas y Tarjetas'),
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
               FilledButton.icon(
                 onPressed: () => _openAddInstallmentModal(context),
                 icon: const Icon(Icons.add_card, size: 18),
-                label: const Text('+ Nuevo Diferido'),
+                label: Text(tr('+ Nuevo Diferido')),
               ),
             ],
           ),
@@ -92,7 +92,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
               child: Padding(
                 padding: EdgeInsets.all(20),
                 child: Text(
-                  'Aún no has registrado compras diferidas. Usa el botón "+ Nuevo Diferido" para llevar el control de tus cuotas y fechas de corte.',
+                  tr('Aún no has registrado compras diferidas. Usa el botón "+ Nuevo Diferido" para llevar el control de tus cuotas y fechas de corte.'),
                   style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
                 ),
               ),
@@ -117,7 +117,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                                   fontWeight: FontWeight.bold, fontSize: 15)),
                         ),
                         IconButton(
-                          tooltip: 'Eliminar ${inst.description}',
+                          tooltip: tr('Eliminar {}', [inst.description]),
                           icon: Icon(Icons.delete_outline,
                               size: 18, color: context.scheme.error),
                           onPressed: () => runAction(context, () => ref.read(householdActionsProvider).deleteInstallment(inst)),
@@ -131,13 +131,13 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                         Chip(
                           visualDensity: VisualDensity.compact,
                           label: Text(
-                              'Corte: Día ${inst.cutOffDay} | Pago: Día ${inst.paymentDueDay}',
+                              tr('Corte: Día {} | Pago: Día {}', [inst.cutOffDay, inst.paymentDueDay]),
                               style: const TextStyle(fontSize: 11)),
                         ),
                         Chip(
                           visualDensity: VisualDensity.compact,
                           label: Text(
-                              'Cuota: ${currency.format(inst.nextQuota > 0 ? inst.nextQuota : inst.monthlyQuota)}/mes',
+                              tr('Cuota: {}/mes', [currency.format(inst.nextQuota > 0 ? inst.nextQuota : inst.monthlyQuota)]),
                               style: const TextStyle(fontSize: 11)),
                         ),
                       ],
@@ -152,14 +152,14 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          'Pagadas: ${inst.paidMonths}/${inst.totalMonths} cuotas • Saldo restante: ${currency.format(inst.remainingBalance)}',
+                          tr('Pagadas: {}/{} cuotas • Saldo restante: {}', [inst.paidMonths, inst.totalMonths, currency.format(inst.remainingBalance)]),
                           style: const TextStyle(fontSize: 13),
                         ),
                         if (inst.paidMonths < inst.totalMonths)
                           FilledButton.tonal(
                             onPressed: () =>
                                 openInstallmentPayment(context, ref, inst),
-                            child: const Text('Registrar Cuota Pagada'),
+                            child: Text(tr('Registrar Cuota Pagada')),
                           ),
                       ],
                     ),
@@ -178,12 +178,12 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text('Mis Metas de Ahorro',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              Text(tr('Mis Metas de Ahorro'),
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
               FilledButton.icon(
                 onPressed: () => _openAddGoalModal(context),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('+ Nueva Meta'),
+                icon: const Icon(Icons.savings_outlined, size: 18),
+                label: Text(tr('+ Nueva Meta')),
               ),
             ],
           ),
@@ -193,7 +193,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
               child: Padding(
                 padding: EdgeInsets.all(20),
                 child: Text(
-                  'Crea tu primera meta de ahorro (ej. Fondo de Emergencia, Vacaciones, Vehículo) pulsando "+ Nueva Meta".',
+                  tr('Crea tu primera meta de ahorro (ej. Fondo de Emergencia, Vacaciones, Vehículo) pulsando "+ Nueva Meta".'),
                   style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
                 ),
               ),
@@ -234,7 +234,7 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                     if (g.monthlyNeeded(DateTime.now()) case final needed?) ...[
                       const SizedBox(height: 8),
                       Text(
-                          'Para llegar a tiempo, ahorra ${currency.format(needed)} al mes.',
+                          tr('Para llegar a tiempo, ahorra {} al mes.', [currency.format(needed)]),
                           style: const TextStyle(fontSize: 12)),
                     ],
                     const SizedBox(height: 10),
@@ -245,14 +245,14 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                            'Ahorrado: ${currency.format(g.currentAmount)} de ${currency.format(g.targetAmount)} (${(pct * 100).toInt()}%)'),
+                            tr('Ahorrado: {} de {} ({}%)', [currency.format(g.currentAmount), currency.format(g.targetAmount), (pct * 100).toInt()])),
                         FilledButton.tonalIcon(
                           onPressed: () => showAdaptiveSheetOrDialog(
                             context: context,
                             child: _GoalContributionForm(goal: g),
                           ),
                           icon: const Icon(Icons.add, size: 16),
-                          label: const Text('Abonar'),
+                          label: Text(tr('Abonar')),
                         ),
                       ],
                     ),
@@ -297,20 +297,20 @@ class _AddInstallmentFormState extends ConsumerState<_AddInstallmentForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Registrar Nueva Compra Diferida',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        Text(tr('Registrar Nueva Compra Diferida'),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 14),
         TextField(
           controller: _cardCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Tarjeta de Crédito (Ej. Visa Pichincha, Diners)',
+          decoration: InputDecoration(
+            labelText: tr('Tarjeta de Crédito (Ej. Visa Pichincha, Diners)'),
           ),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _descCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Descripción de la Compra',
+          decoration: InputDecoration(
+            labelText: tr('Descripción de la Compra'),
           ),
         ),
         const SizedBox(height: 12),
@@ -321,8 +321,8 @@ class _AddInstallmentFormState extends ConsumerState<_AddInstallmentForm> {
                 controller: _totalCtrl,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Monto Total (USD)',
+                decoration: InputDecoration(
+                  labelText: tr('Monto Total (USD)'),
                 ),
               ),
             ),
@@ -331,8 +331,8 @@ class _AddInstallmentFormState extends ConsumerState<_AddInstallmentForm> {
               child: TextField(
                 controller: _monthsCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Plazo (Meses)',
+                decoration: InputDecoration(
+                  labelText: tr('Plazo (Meses)'),
                 ),
               ),
             ),
@@ -345,8 +345,8 @@ class _AddInstallmentFormState extends ConsumerState<_AddInstallmentForm> {
               child: TextField(
                 controller: _cutOffCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Día de Corte (1-31)',
+                decoration: InputDecoration(
+                  labelText: tr('Día de Corte (1-31)'),
                 ),
               ),
             ),
@@ -355,8 +355,8 @@ class _AddInstallmentFormState extends ConsumerState<_AddInstallmentForm> {
               child: TextField(
                 controller: _dueDayCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Día Máx. Pago (1-31)',
+                decoration: InputDecoration(
+                  labelText: tr('Día Máx. Pago (1-31)'),
                 ),
               ),
             ),
@@ -365,7 +365,7 @@ class _AddInstallmentFormState extends ConsumerState<_AddInstallmentForm> {
         const SizedBox(height: 20),
         FormButtons(
           save: SaveButton(
-            label: 'Guardar Diferido',
+            label: tr('Guardar Diferido'),
             onPressed: () async {
               final total = parseAmount(_totalCtrl.text) ?? 0.0;
               final months = int.tryParse(_monthsCtrl.text) ?? 12;
@@ -422,31 +422,31 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(_existing == null ? 'Nueva Meta de Ahorro' : 'Editar meta',
+        Text(_existing == null ? tr('Nueva Meta de Ahorro') : tr('Editar meta'),
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 14),
         TextField(
           controller: _titleCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Nombre de la Meta (Ej. Fondo de Emergencia, Viaje)',
+          decoration: InputDecoration(
+            labelText: tr('Nombre de la Meta (Ej. Fondo de Emergencia, Viaje)'),
           ),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _targetCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Monto Objetivo (USD)',
-            prefixIcon: Icon(Icons.attach_money),
+          decoration: InputDecoration(
+            labelText: tr('Monto Objetivo (USD)'),
+            prefixIcon: const Icon(Icons.attach_money),
           ),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _initialCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Ahorrado hasta hoy (USD)',
-            prefixIcon: Icon(Icons.savings_outlined),
+          decoration: InputDecoration(
+            labelText: tr('Ahorrado hasta hoy (USD)'),
+            prefixIcon: const Icon(Icons.savings_outlined),
           ),
         ),
         const SizedBox(height: 12),
@@ -463,12 +463,12 @@ class _AddGoalFormState extends ConsumerState<_AddGoalForm> {
             if (picked != null) setState(() => _deadline = picked);
           },
           icon: const Icon(Icons.event),
-          label: Text('Fecha meta: ${DateFormat('dd/MM/yyyy').format(_deadline)}'),
+          label: Text(tr('Fecha meta: {}', [DateFormat('dd/MM/yyyy').format(_deadline)])),
         ),
         const SizedBox(height: 20),
         FormButtons(
           save: SaveButton(
-            label: 'Guardar Meta',
+            label: tr('Guardar Meta'),
             onPressed: () async {
               final target = parseAmount(_targetCtrl.text) ?? 0.0;
               final title = _titleCtrl.text.trim();
@@ -538,7 +538,7 @@ class _GoalContributionFormState extends ConsumerState<_GoalContributionForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Abonar a ${widget.goal.title}',
+          Text(tr('Abonar a {}', [widget.goal.title]),
               style:
                   const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 14),
@@ -546,14 +546,14 @@ class _GoalContributionFormState extends ConsumerState<_GoalContributionForm> {
             controller: _amountCtrl,
             autofocus: true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Monto (USD)',
-              helperText: 'Marca el avance de la meta. No cambia tus saldos.',
-              prefixIcon: Icon(Icons.attach_money),
+            decoration: InputDecoration(
+              labelText: tr('Monto (USD)'),
+              helperText: tr('Marca el avance de la meta. No cambia tus saldos.'),
+              prefixIcon: const Icon(Icons.attach_money),
             ),
           ),
           const SizedBox(height: 22),
-          SaveButton(onPressed: _save, label: 'Guardar abono'),
+          SaveButton(onPressed: _save, label: tr('Guardar abono')),
         ],
       );
 }

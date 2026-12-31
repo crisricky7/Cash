@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'api_client.dart';
 import 'bank_statement.dart';
 import 'household_actions.dart';
+import 'language.dart';
 import 'models.dart';
 import 'money.dart';
 import 'offline.dart';
@@ -22,7 +23,6 @@ class BankImportForm extends ConsumerStatefulWidget {
 
 class _BankImportFormState extends ConsumerState<BankImportForm> {
   static const _maxRows = 500;
-  static final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
   final _textCtrl = TextEditingController();
   final _balanceCtrl = TextEditingController();
@@ -58,7 +58,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
         (bytes[0] == 0x50 && bytes[1] == 0x4b ||
             bytes[0] == 0xd0 && bytes[1] == 0xcf)) {
       setState(() => _error =
-          'Es un archivo de Excel. Ábrelo, copia las filas con sus títulos y pégalas aquí, o guárdalo como CSV.');
+          tr('Es un archivo de Excel. Ábrelo, copia las filas con sus títulos y pégalas aquí, o guárdalo como CSV.'));
       return;
     }
     String text;
@@ -93,15 +93,15 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
     final rows = statement.rows;
     if (rows.length > _maxRows) {
       setState(() => _error =
-          'Hay ${rows.length} movimientos. Trae hasta $_maxRows a la vez, por ejemplo mes por mes.');
+          tr('Hay {} movimientos. Trae hasta {} a la vez, por ejemplo mes por mes.', [rows.length, _maxRows]));
       return;
     }
     final dates = rows.map((r) => r.date).toList()..sort();
     List<TxItem>? existing;
     final loaded = await runAction(context, () async {
       if (dates.last.difference(dates.first).inDays > 731) {
-        throw const CashActionException(
-            'El archivo abarca más de dos años. Trae un periodo más corto.');
+        throw CashActionException(
+            tr('El archivo abarca más de dos años. Trae un periodo más corto.'));
       }
       existing = await ref.read(householdActionsProvider).movementsBetween(
           dates.first.subtract(const Duration(days: 3)),
@@ -145,7 +145,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
     final balanceText = _balanceCtrl.text.trim();
     final balance = balanceText.isEmpty ? null : parseAmount(balanceText);
     if (balanceText.isNotEmpty && balance == null) {
-      setState(() => _error = 'Escribe un saldo válido o déjalo vacío.');
+      setState(() => _error = tr('Escribe un saldo válido o déjalo vacío.'));
       return;
     }
     final rows = _statement!.rows;
@@ -176,8 +176,8 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
         duration: Duration(seconds: notice == null ? 4 : 10),
         content: Text(notice ??
             (movements.isEmpty
-                ? 'Saldo actualizado.'
-                : 'Movimientos guardados: ${movements.length}.'))));
+                ? tr('Saldo actualizado.')
+                : tr('Movimientos guardados: {}.', [movements.length])))));
   }
 
   @override
@@ -192,8 +192,8 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
       children: [
         Text(
             _statement == null
-                ? 'Traer movimientos del banco'
-                : 'Revisa antes de guardar',
+                ? tr('Traer movimientos del banco')
+                : tr('Revisa antes de guardar'),
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 14),
         AbsorbPointer(
@@ -214,35 +214,35 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
   }
 
   List<Widget> _start(List<AccountModel> accounts) => [
-        const Text(
-            'Descarga tus movimientos en la página de tu banco. Elige el archivo CSV, o copia las filas de Excel con sus títulos y pégalas abajo.',
-            style: TextStyle(fontSize: 13)),
+        Text(
+            tr('Descarga tus movimientos en la página de tu banco. Elige el archivo CSV, o copia las filas de Excel con sus títulos y pégalas abajo.'),
+            style: const TextStyle(fontSize: 13)),
         const SizedBox(height: 14),
         DropdownButtonFormField<String>(
           initialValue: _account,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Cuenta'),
+          decoration: InputDecoration(labelText: tr('Cuenta')),
           items: [
             for (final a in accounts)
-              DropdownMenuItem(value: a.name, child: Text(a.name))
+              DropdownMenuItem(value: a.name, child: Text(trFilled(a.name)))
           ],
           onChanged: _busy ? null : (v) => setState(() => _account = v),
         ),
         const SizedBox(height: 14),
-        SaveButton(onPressed: _openFile, label: 'Elegir archivo CSV'),
+        SaveButton(onPressed: _openFile, label: tr('Elegir archivo CSV')),
         const SizedBox(height: 14),
         TextField(
           controller: _textCtrl,
           minLines: 3,
           maxLines: 6,
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-              labelText: 'O pega aquí las filas', alignLabelWithHint: true),
+          decoration: InputDecoration(
+              labelText: tr('O pega aquí las filas'), alignLabelWithHint: true),
         ),
         if (_textCtrl.text.trim().isNotEmpty) ...[
           const SizedBox(height: 14),
           SaveButton(
-              onPressed: () => _whileBusy(() => _review(_textCtrl.text)), label: 'Revisar'),
+              onPressed: () => _whileBusy(() => _review(_textCtrl.text)), label: tr('Revisar')),
         ],
       ];
 
@@ -258,10 +258,10 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
     return [
       Text(
         [
-          '${rows.length} en el archivo',
-          if (_recorded.isNotEmpty) '${_recorded.length} parecen ya anotados',
+          tr('{} en el archivo', [rows.length]),
+          if (_recorded.isNotEmpty) tr('{} parecen ya anotados', [_recorded.length]),
           if (statement.skipped > 0)
-            '${statement.skipped} filas no se pudieron leer',
+            tr('{} filas no se pudieron leer', [statement.skipped]),
         ].join(' • '),
         style: const TextStyle(fontSize: 13),
       ),
@@ -286,9 +286,9 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                   title: Text(row.description,
                       maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text(
-                      '${DateFormat('dd/MM/yyyy').format(row.date)}${_recorded.contains(i) ? ' • Parece ya anotado' : ''}'),
+                      '${DateFormat('dd/MM/yyyy').format(row.date)}${_recorded.contains(i) ? tr(' • Parece ya anotado') : ''}'),
                   secondary: Text(
-                      '${row.amount > 0 ? '+' : '-'}${_currency.format(row.amount.abs())}',
+                      '${row.amount > 0 ? '+' : '-'}${currency.format(row.amount.abs())}',
                       style: const TextStyle(fontWeight: FontWeight.bold)),
                 ),
                 if (chosen)
@@ -300,7 +300,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                       value: options.contains(_categories[i])
                           ? _categories[i]
                           : null,
-                      hint: const Text('Elige la categoría'),
+                      hint: Text(tr('Elige la categoría')),
                       style: TextStyle(
                           fontSize: 13,
                           color: Theme.of(context).colorScheme.onSurface),
@@ -308,7 +308,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                         for (final name in options)
                           DropdownMenuItem(
                               value: name,
-                              child: Text(name,
+                              child: Text(trFilled(name),
                                   overflow: TextOverflow.ellipsis))
                       ],
                       onChanged: (v) => setState(() => _categories[i] = v),
@@ -321,8 +321,8 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                       alignment: Alignment.centerLeft,
                       child: FilterChip(
                         label: Text(bill.isIncome
-                            ? 'Es tu ingreso fijo: ${bill.title}'
-                            : 'Es tu pago fijo: ${bill.title}'),
+                            ? tr('Es tu ingreso fijo: {}', [bill.title])
+                            : tr('Es tu pago fijo: {}', [bill.title])),
                         selected: _paysBill.contains(i),
                         onSelected: (v) => setState(() =>
                             v ? _paysBill.add(i) : _paysBill.remove(i)),
@@ -340,12 +340,12 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
         onChanged: (_) => setState(() {}),
         keyboardType: const TextInputType.numberWithOptions(
             decimal: true, signed: true),
-        decoration: const InputDecoration(
-          labelText: 'Saldo de hoy según el banco (USD)',
+        decoration: InputDecoration(
+          labelText: tr('Saldo de hoy según el banco (USD)'),
           helperText:
-              'La cuenta queda con este saldo. Si lo dejas vacío, se suman y restan los movimientos.',
+              tr('La cuenta queda con este saldo. Si lo dejas vacío, se suman y restan los movimientos.'),
           helperMaxLines: 2,
-          prefixIcon: Icon(Icons.attach_money),
+          prefixIcon: const Icon(Icons.attach_money),
         ),
       ),
       const SizedBox(height: 16),
@@ -359,7 +359,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                 _statement = null;
                 _error = null;
               }),
-              child: const Text('Volver'),
+              child: Text(tr('Volver')),
             ),
           ),
           const SizedBox(width: 12),
@@ -370,12 +370,12 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                     style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14)),
                     onPressed: null,
-                    child: const Text('Guardar'))
+                    child: Text(tr('Guardar')))
                 : SaveButton(
                     onPressed: () => _whileBusy(_save),
                     label: _chosen.isEmpty
-                        ? 'Actualizar saldo'
-                        : 'Guardar ${_chosen.length}'),
+                        ? tr('Actualizar saldo')
+                        : tr('Guardar {}', [_chosen.length])),
           ),
         ],
       ),

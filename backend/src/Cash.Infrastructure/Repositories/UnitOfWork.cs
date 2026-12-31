@@ -88,14 +88,14 @@ public class TransactionRepository(CashDbContext context) : Repository<Transacti
         if (filter.AccountId is { } account) query = query.Where(t => t.AccountId == account || t.DestinationAccountId == account);
         if (filter.CategoryId is { } category) query = query.Where(t => t.CategoryId == category);
         if (filter.MemberName is { } member) query = query.Where(t => t.MemberName == member);
-        if (filter.Text is { } raw)
+        if (filter.Texts is { Count: > 0 })
         {
-            var text = PlainText.Of(raw);
-            query = query.Where(t => t.Amount == filter.Amount
-                || PlainText.Sql(t.Description).Contains(text)
+            var texts = filter.Texts.Select(PlainText.Of).ToArray();
+            query = query.Where(t => t.Amount == filter.Amount || texts.Any(text =>
+                PlainText.Sql(t.Description).Contains(text)
                 || PlainText.Sql(t.Category!.Name).Contains(text)
                 || PlainText.Sql(t.Account!.Name).Contains(text)
-                || PlainText.Sql(t.DestinationAccount!.Name).Contains(text));
+                || PlainText.Sql(t.DestinationAccount!.Name).Contains(text)));
         }
         else if (filter.Amount is { } amount) query = query.Where(t => t.Amount == amount);
         return query;

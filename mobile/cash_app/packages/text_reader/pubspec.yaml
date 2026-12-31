@@ -1,0 +1,21 @@
+name: text_reader
+description: Reads the text in a photo on the phone, with ML Kit on Android and Vision on iPhone and iPad.
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: io.github.crisricky7.text_reader
+        pluginClass: TextReaderPlugin
+      ios:
+        pluginClass: TextReaderPlugin

@@ -5,6 +5,7 @@ import 'package:cash_app/api_client.dart';
 import 'package:cash_app/backup.dart';
 import 'package:cash_app/chores.dart';
 import 'package:cash_app/household_actions.dart';
+import 'package:cash_app/language.dart';
 import 'package:cash_app/loans.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/movements.dart';
@@ -648,6 +649,11 @@ void main() {
     expect(mixed.totals!.count, 230);
     await ana.refresh();
     expect((await ana.actions.searchMovements(const MovementFilter(text: 'compras'))).items.single.isPending, isFalse);
+
+    // The server keeps "Compras", which someone who uses the app in English sees as "Shopping".
+    final language = ana.container.read(languageProvider.notifier)..choose(Language.english);
+    addTearDown(() => language.choose(Language.spanish));
+    expect((await ana.actions.searchMovements(const MovementFilter(text: 'shopp'))).items.single.description, 'Compras');
   }, skip: _url == null ? 'Set CASH_TEST_API' : false);
 
   test('a person leaves, comes back and is removed', () async {

@@ -3,21 +3,20 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
+import 'language.dart';
 import 'money.dart';
 import 'planning.dart';
 import 'providers.dart';
 import 'theme.dart';
 
-final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
 const monthNames = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', //
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
 ];
 
-String monthName(DateTime month) => monthNames[month.month - 1];
+String monthName(DateTime month) => trFilled(monthNames[month.month - 1]);
 String _capital(String text) => '${text[0].toUpperCase()}${text.substring(1)}';
 String _title(DateTime month) => '${_capital(monthName(month))} ${month.year}';
 
@@ -36,8 +35,8 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
   void _copyCsv() {
     Clipboard.setData(ClipboardData(
         text: generateTransactionsCsv(ref.read(transactionsListProvider))));
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Movimientos copiados. Pégalos en Excel o Google Sheets.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('Movimientos copiados. Pégalos en Excel o Google Sheets.'))));
   }
 
   @override
@@ -71,7 +70,7 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
         Row(
           children: [
             IconButton(
-              tooltip: 'Mes anterior',
+              tooltip: tr('Mes anterior'),
               onPressed: index > 0 ? () => show(index - 1) : null,
               icon: const Icon(Icons.chevron_left),
             ),
@@ -82,7 +81,7 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
                       fontSize: 20, fontWeight: FontWeight.bold)),
             ),
             IconButton(
-              tooltip: 'Mes siguiente',
+              tooltip: tr('Mes siguiente'),
               onPressed:
                   index < months.length - 1 ? () => show(index + 1) : null,
               icon: const Icon(Icons.chevron_right),
@@ -100,11 +99,11 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
                   spacing: 28,
                   runSpacing: 12,
                   children: [
-                    _Figure('Ingresos', month.income, previous?.income,
+                    _Figure(tr('Ingresos'), month.income, previous?.income,
                         previous?.month),
-                    _Figure('Gastos', month.expense, previous?.expense,
+                    _Figure(tr('Gastos'), month.expense, previous?.expense,
                         previous?.month),
-                    _Figure('Te quedó', month.balance, previous?.balance,
+                    _Figure(tr('Te quedó'), month.balance, previous?.balance,
                         previous?.month),
                   ],
                 ),
@@ -115,7 +114,7 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
                   Padding(
                     padding: EdgeInsets.only(top: 14),
                     child: Text(
-                        'Desde el segundo mes con movimientos verás aquí la comparación.',
+                        tr('Desde el segundo mes con movimientos verás aquí la comparación.'),
                         style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
                   ),
               ],
@@ -130,9 +129,9 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('En qué se fue el dinero',
+                  Text(tr('En qué se fue el dinero'),
                       style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                          const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                   for (final e in month.expenseByCategory.entries.toList()
                     ..sort((a, b) => b.value.compareTo(a.value)))
                     _CategoryRow(e.key, e.value,
@@ -150,12 +149,12 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Regla 50% Necesidades / 30% Deseos / 20% Ahorro',
+                Text(tr('Regla 50% Necesidades / 30% Deseos / 20% Ahorro'),
                     style:
-                        TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 14),
                 _RuleBar(
-                  title: 'Necesidades Básicas (Meta <= 50%)',
+                  title: tr('Necesidades Básicas (Meta <= 50%)'),
                   amount: needs,
                   target: month.income * 0.50,
                   ratio: ratio(needs, 0.50),
@@ -163,7 +162,7 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
                 ),
                 const SizedBox(height: 12),
                 _RuleBar(
-                  title: 'Estilo de Vida y Ocio (Meta <= 30%)',
+                  title: tr('Estilo de Vida y Ocio (Meta <= 30%)'),
                   amount: wants,
                   target: month.income * 0.30,
                   ratio: ratio(wants, 0.30),
@@ -171,7 +170,7 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
                 ),
                 const SizedBox(height: 12),
                 _RuleBar(
-                  title: 'Ahorro Neto Disponible (Meta >= 20%)',
+                  title: tr('Ahorro Neto Disponible (Meta >= 20%)'),
                   amount: saved,
                   target: month.income * 0.20,
                   ratio: ratio(saved, 0.20),
@@ -188,17 +187,17 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
               backgroundColor: context.cashColors.waitingContainer,
               child: Icon(Icons.bug_report, color: context.cashColors.waiting),
             ),
-            title: const Text('Gastos hormiga (hasta \$15)',
-                style: TextStyle(fontWeight: FontWeight.bold)),
+            title: Text(tr('Gastos hormiga (hasta \$15)'),
+                style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text(
-                '${month.smallCount} en ${monthName(month.month)}, ${_currency.format(month.smallTotal)} en total. A ese ritmo serían ${_currency.format(month.smallTotal * 12)} al año.'),
+                tr('{} en {}, {} en total. A ese ritmo serían {} al año.', [month.smallCount, monthName(month.month), currency.format(month.smallTotal), currency.format(month.smallTotal * 12)])),
           ),
         ),
         const SizedBox(height: 14),
         OutlinedButton.icon(
           onPressed: _copyCsv,
           icon: const Icon(Icons.copy, size: 18),
-          label: const Text('Copiar movimientos para Excel (CSV)'),
+          label: Text(tr('Copiar movimientos para Excel (CSV)')),
         ),
       ],
     );
@@ -217,11 +216,11 @@ class _Figure extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: const TextStyle(fontSize: 12)),
-          Text(_currency.format(value),
+          Text(currency.format(value),
               style:
                   const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           if (before != null)
-            Text('${_capital(monthName(beforeMonth!))}: ${_currency.format(before)}',
+            Text('${_capital(monthName(beforeMonth!))}: ${currency.format(before)}',
                 style: TextStyle(fontSize: 11, color: context.scheme.onSurfaceVariant)),
         ],
       );
@@ -248,9 +247,9 @@ class _CategoryRow extends StatelessWidget {
                 alignment: WrapAlignment.spaceBetween,
                 spacing: 8,
                 children: [
-                  Text(name,
+                  Text(trFilled(name),
                       style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text(_currency.format(total),
+                  Text(currency.format(total),
                       style: const TextStyle(fontWeight: FontWeight.bold)),
                 ],
               ),
@@ -262,8 +261,7 @@ class _CategoryRow extends StatelessWidget {
                 borderRadius: BorderRadius.circular(3)),
             const SizedBox(height: 4),
             Text(
-              '${(share * 100).round()}% de los gastos'
-              '${beforeMonth == null ? '' : ' • En ${monthName(beforeMonth!)}: ${_currency.format(before)}'}',
+              tr('{}% de los gastos{}', [(share * 100).round(), beforeMonth == null ? '' : tr(' • En {}: {}', [monthName(beforeMonth!), currency.format(before)])]),
               style: TextStyle(fontSize: 11, color: context.scheme.onSurfaceVariant),
             ),
           ],
@@ -315,13 +313,20 @@ class MonthsChart extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 16,
+          runSpacing: 4,
           children: [
-            legend('Ingresos', incomeColor),
-            const SizedBox(width: 16),
-            legend('Gastos', expenseColor),
-            const Spacer(),
-            Text('Máximo ${_currency.format(top)}',
+            Wrap(
+              spacing: 16,
+              children: [
+                legend(tr('Ingresos'), incomeColor),
+                legend(tr('Gastos'), expenseColor),
+              ],
+            ),
+            Text(tr('Máximo {}', [currency.format(top)]),
                 style: TextStyle(fontSize: 11, color: context.scheme.onSurfaceVariant)),
           ],
         ),
@@ -332,7 +337,7 @@ class MonthsChart extends StatelessWidget {
               Expanded(
                 child: Tooltip(
                   message:
-                      '${_title(m.month)}\nIngresos ${_currency.format(m.income)}\nGastos ${_currency.format(m.expense)}',
+                      tr('{}\nIngresos {}\nGastos {}', [_title(m.month), currency.format(m.income), currency.format(m.expense)]),
                   child: Semantics(
                     button: true,
                     selected: i == selected,
@@ -367,13 +372,17 @@ class MonthsChart extends StatelessWidget {
                             ),
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 5),
-                              child: Text(monthName(m.month).substring(0, 3),
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: i == selected
-                                          ? FontWeight.bold
-                                          : FontWeight.normal)),
+                              // Con doce meses y letra grande no caben a su tamaño.
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(monthName(m.month).substring(0, 3),
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: i == selected
+                                            ? FontWeight.bold
+                                            : FontWeight.normal)),
+                              ),
                             ),
                           ],
                         ),
@@ -416,7 +425,7 @@ class _RuleBar extends StatelessWidget {
             Text(title,
                 style:
                     const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-            Text('${_currency.format(amount)} / ${_currency.format(target)}',
+            Text('${currency.format(amount)} / ${currency.format(target)}',
                 style: const TextStyle(fontSize: 12)),
           ],
         ),

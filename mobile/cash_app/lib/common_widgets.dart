@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
+import 'language.dart';
 import 'providers.dart';
 import 'theme.dart';
 
@@ -16,10 +18,10 @@ class SlowServerNote extends ConsumerWidget {
     return Semantics(
       container: true,
       liveRegion: true,
-      child: const Padding(
-        padding: EdgeInsets.all(12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
         child: Text(
-          'Esperando al servidor. Si nadie lo usaba, tarda cerca de un minuto en despertar.',
+          tr('Esperando al servidor. Si nadie lo usaba, tarda cerca de un minuto en despertar.'),
           textAlign: TextAlign.center,
         ),
       ),
@@ -96,14 +98,14 @@ class EditMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
-        tooltip: 'Opciones',
+        tooltip: tr('Opciones'),
         onSelected: (action) => action(),
         itemBuilder: (_) => [
-          PopupMenuItem(value: onEdit, child: const Text('Editar')),
+          PopupMenuItem(value: onEdit, child: Text(tr('Editar'))),
           PopupMenuItem(
               value: onDelete,
               enabled: onDelete != null,
-              child: const Text('Eliminar')),
+              child: Text(tr('Eliminar'))),
         ],
       );
 }
@@ -193,7 +195,7 @@ class FormButtons extends StatelessWidget {
       style: OutlinedButton.styleFrom(
           padding: const EdgeInsets.symmetric(vertical: 14)),
       onPressed: () => Navigator.pop(context),
-      child: const Text('Cancelar'),
+      child: Text(tr('Cancelar')),
     );
     if (hasLargeText(context)) {
       return Column(
@@ -209,4 +211,35 @@ class FormButtons extends StatelessWidget {
       ],
     );
   }
+}
+
+/// El día de un movimiento, que no puede ser futuro. Conserva la hora.
+class DateButton extends StatelessWidget {
+  final DateTime date;
+  final ValueChanged<DateTime> onChanged;
+  const DateButton({super.key, required this.date, required this.onChanged});
+
+  Future<void> _pick(BuildContext context) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: DateTime(2000),
+      lastDate: date.isAfter(now) ? date : now,
+    );
+    if (picked == null) return;
+    onChanged(DateTime(
+        picked.year, picked.month, picked.day, date.hour, date.minute));
+  }
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14)),
+        onPressed: () => _pick(context),
+        icon: const Icon(Icons.event, size: 18),
+        label: Text(DateUtils.isSameDay(date, DateTime.now())
+            ? tr('Fecha: hoy')
+            : tr('Fecha: {}', [DateFormat('dd/MM/yyyy').format(date)])),
+      );
 }

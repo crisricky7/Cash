@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import 'host_answers.dart' if (dart.library.js_interop) 'host_answers_web.dart';
+import 'language.dart';
 import 'models.dart';
 import 'storage.dart';
 
@@ -160,23 +161,23 @@ class ApiClient {
     if (status == null || _isFromHost(e.response)) {
       return CashActionException(
           method == 'GET'
-              ? 'No hay conexión con el servidor.'
-              : 'No hay conexión con el servidor. Revisa si el cambio se guardó antes de repetirlo.',
+              ? tr('No hay conexión con el servidor.')
+              : tr('No hay conexión con el servidor. Revisa si el cambio se guardó antes de repetirlo.'),
           noConnection: true);
     }
     if (status == 401 && signedIn) {
-      return const CashActionException('Tu sesión venció. Vuelve a entrar.',
+      return CashActionException(tr('Tu sesión venció. Vuelve a entrar.'),
           sessionExpired: true);
     }
     if (status == 429) {
-      return const CashActionException(
-          'Demasiados intentos. Espera un minuto y vuelve a probar.');
+      return CashActionException(
+          tr('Demasiados intentos. Espera un minuto y vuelve a probar.'));
     }
     final data = e.response?.data;
     final detail = data is Map ? data['detail'] : null;
     return CashActionException(detail is String && status < 500
-        ? detail
-        : 'El servidor no pudo completar la acción.',
+        ? trFilled(detail)
+        : tr('El servidor no pudo completar la acción.'),
         notFound: status == 404);
   }
 

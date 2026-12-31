@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import 'account_dialogs.dart';
 import 'household_actions.dart';
 import 'common_widgets.dart';
+import 'language.dart';
 import 'payments.dart';
 import 'money.dart';
 import 'offline.dart';
@@ -12,7 +12,6 @@ import 'providers.dart';
 import 'shopping.dart';
 import 'theme.dart';
 
-final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
 /// El acceso a la lista desde Hoy.
 class ShoppingCard extends ConsumerWidget {
@@ -28,13 +27,13 @@ class ShoppingCard extends ConsumerWidget {
       child: ListTile(
         leading: Icon(Icons.shopping_cart_outlined,
             color: context.scheme.primary),
-        title: const Text('Lista de compras',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+        title: Text(tr('Lista de compras'),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
         subtitle: Text(items.isEmpty
-            ? 'Anota lo que falta en casa'
+            ? tr('Anota lo que falta en casa')
             : [
-                '${items.length} por comprar',
-                if (total > 0) 'cerca de ${_currency.format(total)}'
+                tr('{} por comprar', [items.length]),
+                if (total > 0) tr('cerca de {}', [currency.format(total)])
               ].join(' • ')),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.of(context).push(
@@ -98,8 +97,8 @@ class _ShoppingPageState extends ConsumerState<ShoppingPage> {
       context: context,
       child: PayFromAccountForm(
         title: items.length == 1
-            ? 'Registrar la compra de 1 producto'
-            : 'Registrar la compra de ${items.length} productos',
+            ? tr('Registrar la compra de 1 producto')
+            : tr('Registrar la compra de {} productos', [items.length]),
         amount: ShoppingItem.total(items),
         suggestedCategory: SmartInputParser.suggestCategory(
                 'supermercado', categories, 2)
@@ -125,7 +124,7 @@ class _ShoppingPageState extends ConsumerState<ShoppingPage> {
     final suggestions = list.suggestions.take(8).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Lista de compras')),
+      appBar: AppBar(title: Text(tr('Lista de compras'))),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 700),
@@ -136,7 +135,7 @@ class _ShoppingPageState extends ConsumerState<ShoppingPage> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(
-                      '${sync.error!} Puedes marcar productos, y se guardan cuando vuelva la conexión.',
+                      tr('{} Puedes marcar productos, y se guardan cuando vuelva la conexión.', [sync.error!]),
                       style: TextStyle(color: context.scheme.error)),
                 ),
               TextField(
@@ -145,10 +144,10 @@ class _ShoppingPageState extends ConsumerState<ShoppingPage> {
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _addText(),
                 decoration: InputDecoration(
-                  labelText: 'Agregar productos',
-                  hintText: 'Leche, pan, 2 kg de arroz',
+                  labelText: tr('Agregar productos'),
+                  hintText: tr('Leche, pan, 2 kg de arroz'),
                   suffixIcon: IconButton(
-                    tooltip: 'Agregar',
+                    tooltip: tr('Agregar'),
                     icon: const Icon(Icons.add),
                     onPressed: _adding ? null : _addText,
                   ),
@@ -156,7 +155,7 @@ class _ShoppingPageState extends ConsumerState<ShoppingPage> {
               ),
               if (suggestions.isNotEmpty) ...[
                 const SizedBox(height: 14),
-                Text('Lo que sueles comprar',
+                Text(tr('Lo que sueles comprar'),
                     style: TextStyle(
                         fontSize: 12, color: context.scheme.onSurfaceVariant)),
                 const SizedBox(height: 6),
@@ -175,10 +174,10 @@ class _ShoppingPageState extends ConsumerState<ShoppingPage> {
               ],
               const SizedBox(height: 14),
               if (list.items.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
                   child: Text(
-                      'La lista está vacía. Escribe lo que falta y separa varios productos con comas.',
+                      tr('La lista está vacía. Escribe lo que falta y separa varios productos con comas.'),
                       textAlign: TextAlign.center),
                 ),
               for (final item in list.items)
@@ -202,7 +201,7 @@ class _ShoppingPageState extends ConsumerState<ShoppingPage> {
                             : null),
                     subtitle: _details(item),
                     trailing: IconButton(
-                      tooltip: 'Editar ${item.name}',
+                      tooltip: tr('Editar {}', [item.name]),
                       icon: const Icon(Icons.edit_outlined, size: 20),
                       onPressed: () => showAdaptiveSheetOrDialog(
                           context: context, child: _ItemForm(item)),
@@ -229,8 +228,8 @@ class _ShoppingPageState extends ConsumerState<ShoppingPage> {
                   onPressed:
                       checked.isEmpty ? null : () => _checkout(checked),
                   child: Text(checked.isEmpty
-                      ? 'Marca lo que ya tienes en el carrito'
-                      : 'Registrar compra (${checked.length})'),
+                      ? tr('Marca lo que ya tienes en el carrito')
+                      : tr('Registrar compra ({})', [checked.length])),
                 ),
               ),
             ),
@@ -240,7 +239,7 @@ class _ShoppingPageState extends ConsumerState<ShoppingPage> {
   Widget? _details(ShoppingItem item) {
     final text = [
       if (item.quantity.isNotEmpty) item.quantity,
-      if (item.price != null) _currency.format(item.price),
+      if (item.price != null) currency.format(item.price),
       if (ref.watch(isFamilyModeProvider) && item.addedBy.isNotEmpty)
         item.addedBy,
     ].join(' • ');
@@ -275,7 +274,7 @@ class _ItemFormState extends ConsumerState<_ItemForm> {
     final price = parseAmount(_priceCtrl.text);
     if (name.isEmpty ||
         (_priceCtrl.text.trim().isNotEmpty && (price == null || price <= 0))) {
-      setState(() => _error = 'Escribe un nombre, y un precio válido o vacío.');
+      setState(() => _error = tr('Escribe un nombre, y un precio válido o vacío.'));
       return;
     }
     final saved = await runAction(
@@ -288,9 +287,9 @@ class _ItemFormState extends ConsumerState<_ItemForm> {
 
   Future<void> _delete() async {
     if (!await confirmAction(context,
-        title: 'Quitar de la lista',
-        message: '¿Quitar ${widget.item.name} de la lista de compras?',
-        action: 'Quitar')) return;
+        title: tr('Quitar de la lista'),
+        message: tr('¿Quitar {} de la lista de compras?', [widget.item.name]),
+        action: tr('Quitar'))) return;
     if (!mounted) return;
     final deleted = await runAction(context,
         () => ref.read(shoppingActionsProvider).delete(widget.item));
@@ -302,20 +301,20 @@ class _ItemFormState extends ConsumerState<_ItemForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Editar producto',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          Text(tr('Editar producto'),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 14),
           TextField(
               controller: _nameCtrl,
               maxLength: 100,
-              decoration: const InputDecoration(
-                  labelText: 'Producto', counterText: '')),
+              decoration: InputDecoration(
+                  labelText: tr('Producto'), counterText: '')),
           const SizedBox(height: 12),
           TextField(
               controller: _quantityCtrl,
               maxLength: 40,
-              decoration: const InputDecoration(
-                  labelText: 'Cantidad (opcional)',
+              decoration: InputDecoration(
+                  labelText: tr('Cantidad (opcional)'),
                   hintText: '2 kg',
                   counterText: '')),
           const SizedBox(height: 12),
@@ -323,17 +322,17 @@ class _ItemFormState extends ConsumerState<_ItemForm> {
               controller: _priceCtrl,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                  labelText: 'Precio total aproximado (opcional)',
-                  prefixIcon: Icon(Icons.attach_money))),
+              decoration: InputDecoration(
+                  labelText: tr('Precio total aproximado (opcional)'),
+                  prefixIcon: const Icon(Icons.attach_money))),
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(_error!, style: TextStyle(color: context.scheme.error)),
           ],
           const SizedBox(height: 20),
-          SaveButton(onPressed: _save, label: 'Guardar'),
+          SaveButton(onPressed: _save, label: tr('Guardar')),
           TextButton(
-              onPressed: _delete, child: const Text('Quitar de la lista')),
+              onPressed: _delete, child: Text(tr('Quitar de la lista'))),
         ],
       );
 }

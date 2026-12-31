@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'api_client.dart';
 import 'app_name.dart';
 import 'device_lock.dart';
+import 'language.dart';
 import 'providers.dart';
 import 'storage.dart';
 
@@ -67,9 +68,9 @@ Future<void> openLink(BuildContext context, String address) async {
     // No hay un navegador que lo abra.
   }
   await Clipboard.setData(ClipboardData(text: address));
-  messenger.showSnackBar(const SnackBar(
+  messenger.showSnackBar(SnackBar(
       content: Text(
-          'No se pudo abrir el navegador. Copiamos el enlace para que lo pegues en él.')));
+          tr('No se pudo abrir el navegador. Copiamos el enlace para que lo pegues en él.'))));
 }
 
 /// Avisa en "Hoy" de una versión nueva, hasta que se instale o la persona diga que no.
@@ -89,22 +90,22 @@ class NewVersionCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Hay una versión nueva de $appName',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Text(tr('Hay una versión nueva de {}', [appName]),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
-            const Text(
-                'Descárgala, ábrela e instálala encima de esta. Tus datos se quedan.'),
+            Text(
+                tr('Descárgala, ábrela e instálala encima de esta. Tus datos se quedan.')),
             const SizedBox(height: 12),
             FilledButton(
                 onPressed: () => openLink(context, androidDownload),
-                child: const Text('Descargar')),
+                child: Text(tr('Descargar'))),
             const SizedBox(height: 6),
             TextButton(
                 onPressed: () {
                   globalPrefs.setInt(_skippedKey, version);
                   ref.read(skippedVersionProvider.notifier).state = version;
                 },
-                child: const Text('Ahora no')),
+                child: Text(tr('Ahora no'))),
           ],
         ),
       ),
@@ -131,28 +132,28 @@ class AndroidAppCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(onWeb ? '$appName en tu teléfono Android' : 'Versión $installed',
+            Text(onWeb ? tr('{} en tu teléfono Android', [appName]) : tr('Versión {}', [installed]),
                 style:
                     const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
             Text(onWeb
-                ? 'La app te avisa antes de cada pago. ${AppConfig.isShared ? 'Entra con el mismo correo y la misma contraseña.' : 'Los datos de este navegador no pasan solos: guarda una copia aquí y restáurala en el teléfono.'}'
+                ? tr('La app te avisa antes de cada pago. {}', [AppConfig.isShared ? tr('Entra con el mismo correo y la misma contraseña.') : tr('Los datos de este navegador no pasan solos: guarda una copia aquí y restáurala en el teléfono.')])
                 : latest.when(
                     data: (version) => version == null
-                        ? 'Es la última.'
-                        : 'Ya está la $version. Instálala encima de esta: tus datos se quedan.',
-                    error: (_, __) => 'No se pudo ver si hay otra más nueva.',
-                    loading: () => 'Buscando si hay otra más nueva...')),
+                        ? tr('Es la última.')
+                        : tr('Ya está la {}. Instálala encima de esta: tus datos se quedan.', [version]),
+                    error: (_, __) => tr('No se pudo ver si hay otra más nueva.'),
+                    loading: () => tr('Buscando si hay otra más nueva...'))),
             if (canDownload) ...[
               const SizedBox(height: 12),
               FilledButton.tonal(
                   onPressed: () => openLink(context, androidDownload),
-                  child: const Text('Descargar')),
+                  child: Text(tr('Descargar'))),
               const SizedBox(height: 6),
               TextButton(
                   onPressed: () => Clipboard.setData(
                       ClipboardData(text: androidDownload)),
-                  child: const Text('Copiar enlace')),
+                  child: Text(tr('Copiar enlace'))),
             ],
           ],
         ),

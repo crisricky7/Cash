@@ -14,6 +14,7 @@ import 'device_lock.dart';
 import 'device_lock_view.dart';
 import 'household_actions.dart';
 import 'common_widgets.dart';
+import 'language.dart';
 import 'providers.dart';
 import 'storage.dart';
 import 'theme.dart';
@@ -77,18 +78,18 @@ class _ChoresViewState extends ConsumerState<ChoresView> {
             children: [
               const Icon(Icons.task_alt, size: 56),
               const SizedBox(height: 12),
-              const Text('Tareas que dan tiempo de uso',
+              Text(tr('Tareas que dan tiempo de uso'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              const Text(
-                  'Agrega a tus hijos o hijas, crea sus tareas y decide cuántos minutos gana cada una. Los minutos cuentan cuando tú apruebas.',
+              Text(
+                  tr('Agrega a tus hijos o hijas, crea sus tareas y decide cuántos minutos gana cada una. Los minutos cuentan cuando tú apruebas.'),
                   textAlign: TextAlign.center),
               const SizedBox(height: 20),
               FilledButton.icon(
                 onPressed: () => _editChild(context, ref),
                 icon: const Icon(Icons.add),
-                label: const Text('Agregar hijo/a'),
+                label: Text(tr('Agregar hijo/a')),
               ),
             ],
           ),
@@ -107,18 +108,18 @@ class _ChoresViewState extends ConsumerState<ChoresView> {
               onPressed: () => showAdaptiveSheetOrDialog(
                   context: context, child: const ChoreForm()),
               icon: const Icon(Icons.add_task),
-              label: const Text('Nueva tarea'),
+              label: Text(tr('Nueva tarea')),
             ),
             OutlinedButton.icon(
               onPressed: () => _editChild(context, ref),
               icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Agregar hijo/a'),
+              label: Text(tr('Agregar hijo/a')),
             ),
           ],
         ),
         if (requests.isNotEmpty) ...[
           const SizedBox(height: 18),
-          Text('Por aprobar (${requests.length})',
+          Text(tr('Por aprobar ({})', [requests.length]),
               style:
                   const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
@@ -140,12 +141,12 @@ class _ChoresViewState extends ConsumerState<ChoresView> {
                       spacing: 8,
                       children: [
                         _ActionButton(
-                            label: 'Falta terminarla',
+                            label: tr('Falta terminarla'),
                             isMain: false,
                             onPressed: () =>
                                 actions.review(request, approve: false)),
                         _ActionButton(
-                            label: 'Aprobar',
+                            label: tr('Aprobar'),
                             onPressed: () =>
                                 actions.review(request, approve: true)),
                       ],
@@ -197,10 +198,10 @@ Future<void> _editChild(BuildContext context, WidgetRef ref,
     showDialog<void>(
       context: context,
       builder: (_) => _TextDialog(
-        title: child == null ? 'Agregar hijo/a' : 'Cambiar nombre',
-        label: 'Nombre',
+        title: child == null ? tr('Agregar hijo/a') : tr('Cambiar nombre'),
+        label: tr('Nombre'),
         initial: child?.name ?? '',
-        button: 'Guardar',
+        button: tr('Guardar'),
         onSave: (name) {
           final actions = ref.read(choreActionsProvider);
           return child == null
@@ -241,7 +242,7 @@ class _TextDialogState extends State<_TextDialog> {
   Future<void> _save() async {
     final text = _ctrl.text.trim();
     if (text.isEmpty) {
-      setState(() => _error = 'Completa este dato.');
+      setState(() => _error = tr('Completa este dato.'));
       return;
     }
     try {
@@ -279,7 +280,7 @@ class _TextDialogState extends State<_TextDialog> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar')),
+              child: Text(tr('Cancelar'))),
           SaveButton(onPressed: _save, label: widget.button),
         ],
       );
@@ -315,10 +316,10 @@ class _ChildCard extends ConsumerWidget {
         }
       case 'unlink':
         if (await confirmAction(context,
-                title: 'Desvincular dispositivos',
+                title: tr('Desvincular dispositivos'),
                 message:
-                    'Los dispositivos de ${child.name} dejarán de mostrar sus tareas. Si tenían el bloqueo activo, se quita cuando abran $appName con conexión.',
-                action: 'Desvincular') &&
+                    tr('Los dispositivos de {} dejarán de mostrar sus tareas. Si tenían el bloqueo activo, se quita cuando abran {} con conexión.', [child.name, appName]),
+                action: tr('Desvincular')) &&
             context.mounted) {
           await runAction(context, () => actions.unlinkDevices(child));
         }
@@ -326,10 +327,10 @@ class _ChildCard extends ConsumerWidget {
         await _handOver(context, ref);
       case 'delete':
         if (await confirmAction(context,
-                title: 'Eliminar a ${child.name}',
+                title: tr('Eliminar a {}', [child.name]),
                 message:
-                    'Se borran sus tareas, sus minutos y su historial. No se puede deshacer.',
-                action: 'Eliminar') &&
+                    tr('Se borran sus tareas, sus minutos y su historial. No se puede deshacer.'),
+                action: tr('Eliminar')) &&
             context.mounted) {
           await runAction(context, () => actions.deleteChild(child));
         }
@@ -340,10 +341,10 @@ class _ChildCard extends ConsumerWidget {
     final email = ref.read(authSessionProvider)?.email;
     if (email == null ||
         !await confirmAction(context,
-            title: 'Pasar el dispositivo a ${child.name}',
+            title: tr('Pasar el dispositivo a {}', [child.name]),
             message:
-                'Solo verá sus tareas y sus minutos. Para volver a tu cuenta hace falta tu contraseña.',
-            action: 'Continuar')) {
+                tr('Solo verá sus tareas y sus minutos. Para volver a tu cuenta hace falta tu contraseña.'),
+            action: tr('Continuar'))) {
       return;
     }
     final device = ChildDevice(child.id, child.name, email: email);
@@ -361,12 +362,12 @@ class _ChildCard extends ConsumerWidget {
     final below = hasLargeText(context) || child.limits.weekend != null;
     final timerButton = using
         ? _ActionButton(
-            label: 'Parar',
+            label: tr('Parar'),
             isMain: false,
             onPressed: () => actions.stopTimer(child))
         : left > Duration.zero
             ? _ActionButton(
-                label: 'Usar tiempo',
+                label: tr('Usar tiempo'),
                 isMain: false,
                 onPressed: () => actions.startTimer(child))
             : null;
@@ -389,8 +390,8 @@ class _ChildCard extends ConsumerWidget {
                           style: const TextStyle(
                               fontSize: 17, fontWeight: FontWeight.bold)),
                       Text(using
-                          ? 'Usando su tiempo: quedan ${countdownLabel(left)}'
-                          : '${minutesLabel(left.inMinutes)} disponibles'),
+                          ? tr('Usando su tiempo: quedan {}', [countdownLabel(left)])
+                          : tr('{} disponibles', [minutesLabel(left.inMinutes)])),
                       if (!child.limits.isEmpty)
                         Text(child.limits.label,
                             style: TextStyle(
@@ -402,32 +403,32 @@ class _ChildCard extends ConsumerWidget {
                 ),
                 if (timerButton != null && !below) timerButton,
                 PopupMenuButton<String>(
-                  tooltip: 'Opciones de ${child.name}',
+                  tooltip: tr('Opciones de {}', [child.name]),
                   onSelected: (o) => _onMenu(context, ref, o),
                   itemBuilder: (_) => [
-                    const PopupMenuItem(
-                        value: 'minutes', child: Text('Dar o quitar minutos')),
-                    const PopupMenuItem(
-                        value: 'limits', child: Text('Límites de uso')),
-                    const PopupMenuItem(
-                        value: 'weeks', child: Text('Resumen semanal')),
-                    const PopupMenuItem(
-                        value: 'history', child: Text('Ver historial')),
+                    PopupMenuItem(
+                        value: 'minutes', child: Text(tr('Dar o quitar minutos'))),
+                    PopupMenuItem(
+                        value: 'limits', child: Text(tr('Límites de uso'))),
+                    PopupMenuItem(
+                        value: 'weeks', child: Text(tr('Resumen semanal'))),
+                    PopupMenuItem(
+                        value: 'history', child: Text(tr('Ver historial'))),
                     if (AppConfig.isShared) ...[
-                      const PopupMenuItem(
-                          value: 'link', child: Text('Vincular su dispositivo')),
+                      PopupMenuItem(
+                          value: 'link', child: Text(tr('Vincular su dispositivo'))),
                       if (child.hasLinkedDevice)
-                        const PopupMenuItem(
+                        PopupMenuItem(
                             value: 'unlink',
-                            child: Text('Desvincular dispositivos')),
+                            child: Text(tr('Desvincular dispositivos'))),
                     ] else
-                      const PopupMenuItem(
+                      PopupMenuItem(
                           value: 'hand',
-                          child: Text('Pasarle este dispositivo')),
-                    const PopupMenuItem(
-                        value: 'rename', child: Text('Cambiar nombre')),
-                    const PopupMenuItem(
-                        value: 'delete', child: Text('Eliminar')),
+                          child: Text(tr('Pasarle este dispositivo'))),
+                    PopupMenuItem(
+                        value: 'rename', child: Text(tr('Cambiar nombre'))),
+                    PopupMenuItem(
+                        value: 'delete', child: Text(tr('Eliminar'))),
                   ],
                 ),
               ],
@@ -436,7 +437,7 @@ class _ChildCard extends ConsumerWidget {
             if (child.chores.isEmpty)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('Todavía no tiene tareas.',
+                child: Text(tr('Todavía no tiene tareas.'),
                     style: TextStyle(color: context.scheme.onSurfaceVariant)),
               ),
             for (final chore in child.chores)
@@ -449,20 +450,20 @@ class _ChildCard extends ConsumerWidget {
                 title: Text(chore.title),
                 subtitle: Text(
                     '${minutesLabel(chore.minutes)} • ${chore.repeatLabel}${switch (chore.status) {
-                  ChoreStatus.pending => ' • Por aprobar',
-                  ChoreStatus.approved => ' • Hecha',
-                  _ => chore.isDueToday ? '' : ' • Hoy no toca',
+                  ChoreStatus.pending => tr(' • Por aprobar'),
+                  ChoreStatus.approved => tr(' • Hecha'),
+                  _ => chore.isDueToday ? '' : tr(' • Hoy no toca'),
                 }}'),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (chore.canBeDone)
                       _ActionButton(
-                          label: 'Hecha',
+                          label: tr('Hecha'),
                           isMain: false,
                           onPressed: () => actions.completeChore(chore)),
                     IconButton(
-                      tooltip: 'Editar ${chore.title}',
+                      tooltip: tr('Editar {}', [chore.title]),
                       icon: const Icon(Icons.edit_outlined),
                       onPressed: () => showAdaptiveSheetOrDialog(
                           context: context,
@@ -497,14 +498,14 @@ Future<void> _showLinkCode(
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Vincular el dispositivo de ${child.name}'),
+        title: Text(tr('Vincular el dispositivo de {}', [child.name])),
         scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-                'En su dispositivo, abre $appName y toca "Es el dispositivo de un hijo o hija". Escribe este código, que vence en 15 minutos y sirve una vez:'),
+            Text(
+                tr('En su dispositivo, abre {} y toca "Es el dispositivo de un hijo o hija". Escribe este código, que vence en 15 minutos y sirve una vez:', [appName])),
             const SizedBox(height: 16),
             Center(
               child: SelectableText(code,
@@ -514,16 +515,16 @@ Future<void> _showLinkCode(
                       fontFamily: 'monospace')),
             ),
             const SizedBox(height: 16),
-            const LockDownload(
-                'Para bloquear las demás apps en un Android, instala en él la versión de $appName con bloqueo:'),
+            LockDownload(
+                tr('Para bloquear las demás apps en un Android, instala en él la versión de {} con bloqueo:', [appName])),
           ],
         ),
         actions: [
           TextButton(
               onPressed: () => Clipboard.setData(ClipboardData(text: code)),
-              child: const Text('Copiar código')),
+              child: Text(tr('Copiar código'))),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Listo')),
+              onPressed: () => Navigator.pop(ctx), child: Text(tr('Listo'))),
         ],
       ),
     );
@@ -558,13 +559,13 @@ class _ChoreFormState extends ConsumerState<ChoreForm> {
     final minutes = int.tryParse(_minutesCtrl.text.trim()) ?? 0;
     final chore = widget.chore;
     setState(() => _error = title.isEmpty
-        ? 'Escribe la tarea.'
+        ? tr('Escribe la tarea.')
         : minutes < 1 || minutes > maxChoreMinutes
-            ? 'Los minutos deben estar entre 1 y $maxChoreMinutes.'
+            ? tr('Los minutos deben estar entre 1 y {}.', [maxChoreMinutes])
             : chore == null && _childIds.isEmpty
-                ? 'Elige quién hará la tarea.'
+                ? tr('Elige quién hará la tarea.')
                 : _repeat == ChoreRepeat.daily && _days == 0
-                    ? 'Elige al menos un día.'
+                    ? tr('Elige al menos un día.')
                     : null);
     if (_error != null) return;
     final actions = ref.read(choreActionsProvider);
@@ -580,10 +581,10 @@ class _ChoreFormState extends ConsumerState<ChoreForm> {
 
   Future<void> _delete() async {
     if (!await confirmAction(context,
-            title: 'Eliminar tarea',
+            title: tr('Eliminar tarea'),
             message:
-                'Si está por aprobar, también se quita. Los minutos ya ganados se quedan.',
-            action: 'Eliminar') ||
+                tr('Si está por aprobar, también se quita. Los minutos ya ganados se quedan.'),
+            action: tr('Eliminar')) ||
         !mounted) {
       return;
     }
@@ -599,20 +600,20 @@ class _ChoreFormState extends ConsumerState<ChoreForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(widget.chore == null ? 'Nueva tarea' : 'Editar tarea',
+        Text(widget.chore == null ? tr('Nueva tarea') : tr('Editar tarea'),
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 14),
         TextField(
           controller: _titleCtrl,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-              labelText: 'Tarea', hintText: 'Ej. Ordenar el cuarto'),
+          decoration: InputDecoration(
+              labelText: tr('Tarea'), hintText: tr('Ej. Ordenar el cuarto')),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _minutesCtrl,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Minutos que gana'),
+          decoration: InputDecoration(labelText: tr('Minutos que gana')),
         ),
         const SizedBox(height: 12),
         Wrap(
@@ -620,7 +621,7 @@ class _ChoreFormState extends ConsumerState<ChoreForm> {
           children: [
             for (final repeat in ChoreRepeat.values)
               ChoiceChip(
-                label: Text(repeat.label),
+                label: Text(trFilled(repeat.label)),
                 selected: _repeat == repeat,
                 onSelected: (_) => setState(() => _repeat = repeat),
               ),
@@ -628,14 +629,14 @@ class _ChoreFormState extends ConsumerState<ChoreForm> {
         ),
         if (_repeat == ChoreRepeat.daily) ...[
           const SizedBox(height: 12),
-          const Text('¿Qué días?'),
+          Text(tr('¿Qué días?')),
           Wrap(
             spacing: 8,
             children: [
               for (final (i, name) in weekdayNames.indexed)
                 FilterChip(
-                  label: Text(name.substring(0, 3)),
-                  tooltip: name,
+                  label: Text(trFilled(name).substring(0, 3)),
+                  tooltip: trFilled(name),
                   selected: _days >> i & 1 == 1,
                   onSelected: (_) => setState(() => _days ^= 1 << i),
                 ),
@@ -644,7 +645,7 @@ class _ChoreFormState extends ConsumerState<ChoreForm> {
         ],
         if (widget.chore == null && children.length > 1) ...[
           const SizedBox(height: 12),
-          const Text('¿Quién la hace?'),
+          Text(tr('¿Quién la hace?')),
           Wrap(
             spacing: 8,
             children: [
@@ -665,9 +666,9 @@ class _ChoreFormState extends ConsumerState<ChoreForm> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ),
         const SizedBox(height: 22),
-        SaveButton(onPressed: _save, label: 'Guardar tarea'),
+        SaveButton(onPressed: _save, label: tr('Guardar tarea')),
         if (widget.chore != null)
-          TextButton(onPressed: _delete, child: const Text('Eliminar tarea')),
+          TextButton(onPressed: _delete, child: Text(tr('Eliminar tarea'))),
       ],
     );
   }
@@ -697,7 +698,7 @@ class _MinutesFormState extends ConsumerState<_MinutesForm> {
     final minutes = int.tryParse(_minutesCtrl.text.trim()) ?? 0;
     if (minutes < 1 || minutes > maxAdjustmentMinutes) {
       setState(() =>
-          _error = 'Escribe un número entre 1 y $maxAdjustmentMinutes.');
+          _error = tr('Escribe un número entre 1 y {}.', [maxAdjustmentMinutes]));
       return;
     }
     final saved = await runAction(
@@ -712,14 +713,14 @@ class _MinutesFormState extends ConsumerState<_MinutesForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Minutos de ${widget.child.name}',
+          Text(tr('Minutos de {}', [widget.child.name]),
               style:
                   const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 14),
           SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: true, label: Text('Dar')),
-              ButtonSegment(value: false, label: Text('Quitar')),
+            segments: [
+              ButtonSegment(value: true, label: Text(tr('Dar'))),
+              ButtonSegment(value: false, label: Text(tr('Quitar'))),
             ],
             selected: {_give},
             onSelectionChanged: (s) => setState(() => _give = s.first),
@@ -729,16 +730,16 @@ class _MinutesFormState extends ConsumerState<_MinutesForm> {
             controller: _minutesCtrl,
             keyboardType: TextInputType.number,
             decoration:
-                InputDecoration(labelText: 'Minutos', errorText: _error),
+                InputDecoration(labelText: tr('Minutos'), errorText: _error),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _reasonCtrl,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Motivo (opcional)'),
+            decoration: InputDecoration(labelText: tr('Motivo (opcional)')),
           ),
           const SizedBox(height: 22),
-          SaveButton(onPressed: _save, label: 'Guardar'),
+          SaveButton(onPressed: _save, label: tr('Guardar')),
         ],
       );
 }
@@ -769,10 +770,10 @@ class _LimitsDraft {
   bool check() {
     minutesError =
         hasDaily && (_minutes < 1 || _minutes > maxAdjustmentMinutes)
-            ? 'Escribe un número entre 1 y $maxAdjustmentMinutes.'
+            ? tr('Escribe un número entre 1 y {}.', [maxAdjustmentMinutes])
             : null;
     hoursError = hasHours && from >= to
-        ? 'La hora final debe ser después de la inicial, el mismo día.'
+        ? tr('La hora final debe ser después de la inicial, el mismo día.')
         : null;
     return minutesError == null && hoursError == null;
   }
@@ -822,7 +823,7 @@ class _LimitsFormState extends ConsumerState<_LimitsForm> {
   List<Widget> _fields(_LimitsDraft draft) => [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Máximo por día'),
+          title: Text(tr('Máximo por día')),
           value: draft.hasDaily,
           onChanged: (on) => setState(() => draft.hasDaily = on),
         ),
@@ -831,11 +832,11 @@ class _LimitsFormState extends ConsumerState<_LimitsForm> {
             controller: draft.minutes,
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
-                labelText: 'Minutos por día', errorText: draft.minutesError),
+                labelText: tr('Minutos por día'), errorText: draft.minutesError),
           ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Solo en un horario'),
+          title: Text(tr('Solo en un horario')),
           value: draft.hasHours,
           onChanged: (on) => setState(() => draft.hasHours = on),
         ),
@@ -849,14 +850,14 @@ class _LimitsFormState extends ConsumerState<_LimitsForm> {
                   final hour = await _pickHour(draft.from);
                   if (mounted) setState(() => draft.from = hour);
                 },
-                child: Text('Desde ${hourLabel(draft.from)}'),
+                child: Text(tr('Desde {}', [hourLabel(draft.from)])),
               ),
               OutlinedButton(
                 onPressed: () async {
                   final hour = await _pickHour(draft.to);
                   if (mounted) setState(() => draft.to = hour);
                 },
-                child: Text('Hasta ${hourLabel(draft.to)}'),
+                child: Text(tr('Hasta {}', [hourLabel(draft.to)])),
               ),
             ],
           ),
@@ -873,30 +874,30 @@ class _LimitsFormState extends ConsumerState<_LimitsForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Límites de ${widget.child.name}',
+          Text(tr('Límites de {}', [widget.child.name]),
               style:
                   const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          const Text(
-              'Los minutos que no alcance a usar se quedan guardados para otro día.'),
+          Text(
+              tr('Los minutos que no alcance a usar se quedan guardados para otro día.')),
           const SizedBox(height: 8),
-          if (_hasWeekend) const _DaysTitle('Lunes a viernes'),
+          if (_hasWeekend) _DaysTitle(tr('Lunes a viernes')),
           ..._fields(_days),
           const Divider(height: 24),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Otros límites el fin de semana'),
+            title: Text(tr('Otros límites el fin de semana')),
             value: _hasWeekend,
             onChanged: (on) => setState(() => _hasWeekend = on),
           ),
           if (_hasWeekend) ...[
-            const _DaysTitle('Sábado y domingo'),
+            _DaysTitle(tr('Sábado y domingo')),
             ..._fields(_weekend),
             if (!_weekend.hasDaily && !_weekend.hasHours)
-              const Text('Sin límites el sábado y el domingo.'),
+              Text(tr('Sin límites el sábado y el domingo.')),
           ],
           const SizedBox(height: 22),
-          SaveButton(onPressed: _save, label: 'Guardar límites'),
+          SaveButton(onPressed: _save, label: tr('Guardar límites')),
         ],
       );
 }
@@ -919,17 +920,17 @@ class _History extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Historial de ${child.name}',
+          Text(tr('Historial de {}', [child.name]),
               style:
                   const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           if (child.history.isEmpty)
-            const Text('Todavía no ha ganado ni usado minutos.'),
+            Text(tr('Todavía no ha ganado ni usado minutos.')),
           for (final entry in child.history)
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              title: Text(entry.description),
+              title: Text(trFilled(entry.description)),
               subtitle: Text(DateFormat('dd/MM, HH:mm').format(entry.date)),
               trailing: Text(
                   '${entry.minutes > 0 ? '+' : '−'}${minutesLabel(entry.minutes)}',
@@ -948,15 +949,15 @@ class LinkChildDeviceButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => TextButton.icon(
         icon: const Icon(Icons.child_care),
-        label: const Text('Es el dispositivo de un hijo o hija'),
+        label: Text(tr('Es el dispositivo de un hijo o hija')),
         onPressed: () => showDialog<void>(
           context: context,
           builder: (_) => _TextDialog(
-            title: 'Vincular este dispositivo',
+            title: tr('Vincular este dispositivo'),
             message:
-                'Tu mamá, papá o quien te cuida ve el código en $appName: Tareas, el menú junto a tu nombre, "Vincular su dispositivo".',
-            label: 'Código',
-            button: 'Vincular',
+                tr('Tu mamá, papá o quien te cuida ve el código en {}: Tareas, el menú junto a tu nombre, "Vincular su dispositivo".', [appName]),
+            label: tr('Código'),
+            button: tr('Vincular'),
             capitalization: TextCapitalization.characters,
             onSave: (code) async {
               final device =
@@ -1041,7 +1042,7 @@ class _ChildHomeState extends ConsumerState<ChildHome>
       await DeviceLock.sync(child,
           url: token == null ? null : AppConfig.apiUrl, token: token);
     } on PlatformException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = DeviceLock.reason(e));
     }
     final status = await DeviceLock.status();
     if (mounted) setState(() => _lock = status);
@@ -1089,26 +1090,26 @@ class _ChildHomeState extends ConsumerState<ChildHome>
     final email = widget.device.email;
     if (email == null) {
       if (await confirmAction(context,
-          title: 'Desvincular este dispositivo',
+          title: tr('Desvincular este dispositivo'),
           message:
-              'Dejará de mostrar las tareas. Para volver a vincularlo hace falta otro código.',
-          action: 'Desvincular')) {
+              tr('Dejará de mostrar las tareas. Para volver a vincularlo hace falta otro código.'),
+          action: tr('Desvincular'))) {
         await _close();
       }
       return;
     }
     final left = await askPassword(
       context,
-      title: 'Volver a la cuenta de la persona adulta',
-      message: 'Escribe la contraseña de $email.',
-      button: 'Volver',
+      title: tr('Volver a la cuenta de la persona adulta'),
+      message: tr('Escribe la contraseña de {}.', [email]),
+      button: tr('Volver'),
       action: (password) async {
         final user = CashStorageEngine.getRegisteredUsers()
             .where((u) => u.email.toLowerCase() == email.toLowerCase())
             .firstOrNull;
         if (user != null &&
             !await PasswordHasher.verify(password, user.passwordHash)) {
-          throw const CashActionException('La contraseña no es correcta.');
+          throw CashActionException(tr('La contraseña no es correcta.'));
         }
       },
     );
@@ -1138,33 +1139,40 @@ class _ChildHomeState extends ConsumerState<ChildHome>
     final child = _child;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Hola, ${child?.name ?? widget.device.name}'),
+        title: Text(tr('Hola, {}', [child?.name ?? widget.device.name])),
         actions: [
           IconButton(
-              tooltip: 'Actualizar',
+              tooltip: tr('Actualizar'),
               icon: const Icon(Icons.refresh),
               onPressed: _load),
           PopupMenuButton<String>(
-            tooltip: 'Para la persona adulta',
+            tooltip: tr('Para la persona adulta'),
             onSelected: (option) async {
               if (option == 'leave') return _leave();
               // Con el bloqueo puesto, el navegador y el instalador piden el PIN.
               if (option == 'update') return openLink(context, androidDownload);
+              if (option == 'language') {
+                final language = ref.read(languageProvider.notifier);
+                return language.choose(ref.read(languageProvider).other);
+              }
               await openLockSettings(context, child?.name ?? widget.device.name);
               if (child != null) await _syncLock(child);
             },
             itemBuilder: (_) => [
               if (DeviceLock.isSupported || DeviceLock.needsOtherVersion)
-                const PopupMenuItem(
-                    value: 'lock', child: Text('Bloqueo del dispositivo')),
+                PopupMenuItem(
+                    value: 'lock', child: Text(tr('Bloqueo del dispositivo'))),
               if (hasNewVersion)
-                const PopupMenuItem(
-                    value: 'update', child: Text('Descargar la versión nueva')),
+                PopupMenuItem(
+                    value: 'update', child: Text(tr('Descargar la versión nueva'))),
+              PopupMenuItem(
+                  value: 'language',
+                  child: Text(ref.read(languageProvider).other.label)),
               PopupMenuItem(
                   value: 'leave',
                   child: Text(widget.device.email == null
-                      ? 'Desvincular este dispositivo'
-                      : 'Volver a la cuenta de la persona adulta')),
+                      ? tr('Desvincular este dispositivo')
+                      : tr('Volver a la cuenta de la persona adulta'))),
             ],
           ),
         ],
@@ -1178,7 +1186,7 @@ class _ChildHomeState extends ConsumerState<ChildHome>
                 const SlowServerNote(),
                 Expanded(
                   child: child == null
-                      ? Center(child: Text(_error ?? 'Cargando tus tareas...'))
+                      ? Center(child: Text(_error ?? tr('Cargando tus tareas...')))
                       : _content(context, child),
                 ),
               ],
@@ -1218,11 +1226,11 @@ class _ChildHomeState extends ConsumerState<ChildHome>
           if (_lock case LockStatus(isConfigured: true, hasPermission: false))
             Card(
               color: colors.errorContainer,
-              child: const ListTile(
-                leading: Icon(Icons.lock_open),
-                title: Text('El bloqueo está apagado'),
+              child: ListTile(
+                leading: const Icon(Icons.lock_open),
+                title: Text(tr('El bloqueo está apagado')),
                 subtitle: Text(
-                    'Pide a una persona adulta que lo active en el menú de arriba.'),
+                    tr('Pide a una persona adulta que lo active en el menú de arriba.')),
               ),
             ),
           Card(
@@ -1233,10 +1241,10 @@ class _ChildHomeState extends ConsumerState<ChildHome>
                 children: [
                   Text(
                       using
-                          ? 'Te quedan'
+                          ? tr('Te quedan')
                           : over
-                              ? 'Se acabó el tiempo'
-                              : 'Tienes',
+                              ? tr('Se acabó el tiempo')
+                              : tr('Tienes'),
                       style: const TextStyle(fontSize: 16)),
                   const SizedBox(height: 4),
                   // Con letra grande no cabe en la línea, y ya es lo más grande de la pantalla.
@@ -1252,36 +1260,36 @@ class _ChildHomeState extends ConsumerState<ChildHome>
                   const SizedBox(height: 16),
                   if (using)
                     _ActionButton(
-                        label: 'Parar y guardar lo que queda',
+                        label: tr('Parar y guardar lo que queda'),
                         onPressed: () => _stop())
                   else if (reason != null)
-                    Text('$reason Tus minutos se quedan guardados.',
+                    Text(tr('{} Tus minutos se quedan guardados.', [reason]),
                         textAlign: TextAlign.center)
                   else if (left > Duration.zero) ...[
                     if (today < left) ...[
                       Text(
-                          'Ahora puedes usar hasta ${minutesLabel((today.inSeconds / 60).ceil())}.',
+                          tr('Ahora puedes usar hasta {}.', [minutesLabel((today.inSeconds / 60).ceil())]),
                           textAlign: TextAlign.center),
                       const SizedBox(height: 12),
                     ],
                     _ActionButton(
-                        label: 'Usar mi tiempo',
+                        label: tr('Usar mi tiempo'),
                         onPressed: () => _start()),
                   ] else
-                    const Text('Haz tus tareas para ganar más minutos.',
+                    Text(tr('Haz tus tareas para ganar más minutos.'),
                         textAlign: TextAlign.center),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 18),
-          const Text('Mis tareas',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(tr('Mis tareas'),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           if (chores.isEmpty)
             Text(child.chores.isEmpty
-                ? 'No tienes tareas por ahora.'
-                : 'Hoy no te toca ninguna tarea.'),
+                ? tr('No tienes tareas por ahora.')
+                : tr('Hoy no te toca ninguna tarea.')),
           for (final (i, chore) in chores.indexed)
             Card(
               key: ValueKey(chore.id),
@@ -1290,16 +1298,16 @@ class _ChildHomeState extends ConsumerState<ChildHome>
                 leading: _StatusIcon(chore.status),
                 title: Text(chore.title),
                 subtitle: Text(switch (chore.status) {
-                  ChoreStatus.pending => 'Esperando que la aprueben',
+                  ChoreStatus.pending => tr('Esperando que la aprueben'),
                   ChoreStatus.approved =>
-                    'Ganaste ${minutesLabel(chore.minutes)}',
+                    tr('Ganaste {}', [minutesLabel(chore.minutes)]),
                   ChoreStatus.rejected =>
-                    'Falta terminarla • Ganas ${minutesLabel(chore.minutes)}',
-                  null => 'Ganas ${minutesLabel(chore.minutes)}',
+                    tr('Falta terminarla • Ganas {}', [minutesLabel(chore.minutes)]),
+                  null => tr('Ganas {}', [minutesLabel(chore.minutes)]),
                 }),
                 trailing: chore.canBeDone
                     ? _ActionButton(
-                        label: 'Ya la hice',
+                        label: tr('Ya la hice'),
                         onPressed: () =>
                             _change(() => _actions.markDone(chore)))
                     : null,

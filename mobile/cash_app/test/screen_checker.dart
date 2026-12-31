@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:cash_app/english.dart';
+import 'package:cash_app/language.dart';
 import 'package:cash_app/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -8,16 +10,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Visits screens on a small phone, with normal letters and with letters at twice the size. It fails when a line does
-/// not fit, or a button has no name for a screen reader or is too small.
+/// not fit, or a button has no name for a screen reader or is too small. In English, also when a text is in Spanish.
 void testScreens(String description, Future<void> Function(ScreenChecker screens) visit) {
   setUpAll(_loadFont);
-  for (final scale in [1.0, 2.0]) {
-    testWidgets('$description, with letters at ${scale}x', (tester) async {
+  for (final (language, scale) in [(Language.spanish, 1.0), (Language.spanish, 2.0), (Language.english, 2.0)]) {
+    testWidgets('$description, in ${language.name} with letters at ${scale}x', (tester) async {
       final semantics = tester.ensureSemantics();
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final screens = ScreenChecker._(tester, scale);
+      final screens = ScreenChecker._(tester, scale, language);
       final reportError = FlutterError.onError;
       FlutterError.onError = (details) {
         final line = RegExp(r'lib/\S+').firstMatch('$details')?.group(0);
@@ -51,10 +53,26 @@ Future<void> _loadFont() => _font ??= () async {
       await roboto.load();
     }();
 
+/// What the app shows for a Spanish text, or for the start of one.
+String shown(String spanish) {
+  final key = english.keys.where((k) => k.startsWith(spanish)).fold<String?>(
+      null, (best, k) => best == null || k.length < best.length ? k : best);
+  return key == null ? spanish : tr(key).split('{').first;
+}
+
+/// What the person or their bank wrote stays as it is.
+final _ownWords = RegExp(
+    'Idioma / Language|Español|Compra de la semana en el supermercado|Ordenar el cuarto|Sofía|Biblioteca de la escuela|'
+    'Poner la mesa y lavar los platos después de cenar|Pasear al perro');
+final _spanish = RegExp(
+    r'[áéíóúñ¿¡]|\b(de|del|el|la|los|las|que|para|con|por|un|una|tu|tus|su|sus|se|es|y|al|hoy|mes|pago|cuenta)\b',
+    caseSensitive: false);
+
 class ScreenChecker {
   final WidgetTester tester;
   final double _scale;
-  ScreenChecker._(this.tester, this._scale);
+  final Language _language;
+  ScreenChecker._(this.tester, this._scale, this._language);
 
   /// Collected instead of failing on the first one, so that one run shows everything there is to fix.
   final _problems = <String>{};
@@ -67,6 +85,7 @@ class ScreenChecker {
 
   Future<void> show(Widget screen, {required ProviderContainer container, ThemeData? theme}) async {
     _container = container;
+    container.read(languageProvider.notifier).choose(_language);
     await tester.pumpWidget(UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
@@ -77,7 +96,24 @@ class ScreenChecker {
     await tester.pumpAndSettle();
   }
 
+  void _checkLanguage() {
+    final texts = {for (final p in tester.allRenderObjects.whereType<RenderParagraph>()) p.text.toPlainText()};
+    void read(SemanticsNode node) {
+      texts.addAll([node.label, node.hint, node.tooltip, node.value]);
+      node.visitChildren((child) {
+        read(child);
+        return true;
+      });
+    }
+
+    read(tester.binding.renderViews.single.owner!.semanticsOwner!.rootSemanticsNode!);
+    for (final text in texts) {
+      if (_spanish.hasMatch(text.replaceAll(_ownWords, ''))) report('it is in Spanish: "$text"');
+    }
+  }
+
   Future<void> check() async {
+    if (_language == Language.english) _checkLanguage();
     final names = await labeledTapTargetGuideline.evaluate(tester);
     for (final line in (names.reason ?? '').split('\n')) {
       // Without its position and number, a button that shows at several points of the list counts once.

@@ -1,3 +1,4 @@
+import 'language.dart';
 import 'models.dart';
 import 'money.dart';
 
@@ -78,7 +79,8 @@ class MovementFilter {
           t.categoryName,
           t.accountName,
           t.destinationAccountName ?? ''
-        ].any((value) => normalizeText(value).contains(wanted));
+        ].any((value) =>
+            normalizeText('$value\n${trFilled(value)}').contains(wanted));
   }
 }
 

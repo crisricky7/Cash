@@ -41,6 +41,17 @@ Fecha;Concepto;Tipo;Monto;Saldo
         [(12, 5, 'Ana "A" Demo', -15.0), (12, 6, 'Luis', 1200.0)]);
   });
 
+  test('titles, types and dates in English', () {
+    expect(
+        read('Date,Description,Type,Amount,Balance\n'
+            '"Dec 24, 2026",Groceries,Debit,20.50,79.50\n'
+            '23 Aug 2026,Salary,Credit,100.00,100.00\n'),
+        [(12, 24, 'Groceries', -20.5), (8, 23, 'Salary', 100.0)]);
+    expect(
+        read('Transaction date;Details;Withdrawals;Deposits\n05/01/2026;Rent;300;\n06/01/2026;Ana;;50'),
+        [(1, 5, 'Rent', -300.0), (1, 6, 'Ana', 50.0)]);
+  });
+
   test('the month goes first only when a date proves it', () {
     expect(read('Fecha,Valor\n12/24/2026,-1\n12/03/2026,-2').map((r) => (r.$1, r.$2)),
         [(12, 24), (12, 3)]);

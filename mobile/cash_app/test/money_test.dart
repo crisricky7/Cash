@@ -73,6 +73,15 @@ void main() {
       expect((tx.amount, tx.type, tx.category), (1200.5, 1, 'Sueldo'));
     });
 
+    test('words in English', () {
+      final lunch = parse('Lunch 8.50 wallet')!;
+      expect((lunch.type, lunch.accountName, lunch.category), (2, 'Mi Billetera', 'Restaurantes y Ocio'));
+      final salary = parse('Salary 1200')!;
+      expect((salary.type, salary.category), (1, 'Sueldo'));
+      expect([for (final text in ['Pharmacy 7', 'Electricity 30', 'School fees 90']) parse(text)!.category],
+          ['Educación y Salud', 'Servicios Básicos', 'Educación y Salud']);
+    });
+
     test('the amount is not the first number', () {
       final tx = parse('Internet 2 meses 45')!;
       expect((tx.amount, tx.category), (45.0, 'Servicios Básicos'));
@@ -190,7 +199,7 @@ void main() {
   });
 
   group('SriInvoice', () {
-    const xml = '<factura><razonSocial>Pan &amp; Sal</razonSocial>'
+    const xml = '<factura><razonSocial>Pan &amp; Sal</razonSocial><fechaEmision>05/11/2026</fechaEmision>'
         '<totalConImpuestos><totalImpuesto><codigo>2</codigo><codigoPorcentaje>0</codigoPorcentaje><valor>0.00</valor></totalImpuesto>'
         '<totalImpuesto>\n<codigo>2</codigo><codigoPorcentaje>4</codigoPorcentaje><valor>1.50</valor></totalImpuesto>'
         '<totalImpuesto><codigo>3</codigo><valor>9.00</valor></totalImpuesto></totalConImpuestos>'
@@ -198,13 +207,13 @@ void main() {
 
     test('reads the VAT from the invoice instead of assuming a rate', () {
       final invoice = SriInvoice.parse(xml);
-      expect((invoice.merchant, invoice.total, invoice.iva),
-          ('Pan & Sal', 21.5, 1.5));
+      expect((invoice.merchant, invoice.total, invoice.iva, invoice.date),
+          ('Pan & Sal', 21.5, 1.5, DateTime(2026, 11, 5)));
     });
 
     test('text that is not an invoice gives nothing', () {
       final invoice = SriInvoice.parse('hola');
-      expect((invoice.merchant, invoice.total, invoice.iva), (null, null, null));
+      expect((invoice.merchant, invoice.total, invoice.iva, invoice.date), (null, null, null, null));
     });
   });
 }

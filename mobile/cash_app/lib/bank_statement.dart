@@ -1,3 +1,4 @@
+import 'language.dart';
 import 'models.dart';
 import 'money.dart';
 
@@ -17,7 +18,7 @@ class BankStatement {
   final int skipped; // Filas con datos que no se pudieron leer
   const BankStatement(this.rows, {this.balance, this.skipped = 0});
 
-  /// Reconoce las columnas por su título, porque cada banco usa su propio orden.
+  /// Reconoce las columnas por su título, en español o en inglés, porque cada banco usa su propio orden.
   /// Lanza [FormatException] con un texto para la persona.
   static BankStatement parse(String text) {
     for (final separator in [';', '\t', ',', '|']) {
@@ -27,8 +28,8 @@ class BankStatement {
         if (columns != null) return _read(table.sublist(i + 1), columns);
       }
     }
-    throw const FormatException(
-        'No encontré los títulos de las columnas. Hace falta una fila con "Fecha" y con "Valor", "Monto" o "Débito" y "Crédito".');
+    throw FormatException(
+        tr('No encontré los títulos de las columnas. Hace falta una fila con "Fecha" y con "Valor", "Monto" o "Débito" y "Crédito".'));
   }
 
   static BankStatement _read(List<List<String>> table, _Columns columns) {
@@ -63,11 +64,11 @@ class BankStatement {
       balances.add(_number(cell(columns.balance)));
     }
     if (rows.isEmpty) {
-      throw const FormatException('No encontré movimientos en el archivo.');
+      throw FormatException(tr('No encontré movimientos en el archivo.'));
     }
     if (hasUnclear && !hasNegative) {
-      throw const FormatException(
-          'El archivo no dice qué es gasto y qué es ingreso. Hace falta el signo menos, una columna "Tipo", o columnas de "Débito" y "Crédito".');
+      throw FormatException(
+          tr('El archivo no dice qué es gasto y qué es ingreso. Hace falta el signo menos, una columna "Tipo", o columnas de "Débito" y "Crédito".'));
     }
     // Unos bancos ponen primero lo más reciente y otros al final. Sin un orden claro
     // no se sabe cuál es el saldo final.
@@ -132,6 +133,7 @@ class BankStatement {
     'ene', 'feb', 'mar', 'abr', 'may', 'jun', //
     'jul', 'ago', 'sep', 'oct', 'nov', 'dic'
   ];
+  static const _englishMonths = {'jan': 1, 'apr': 4, 'aug': 8, 'dec': 12};
 
   /// "12/24/2026" solo puede tener el mes primero. Si ninguna fecha lo demuestra, va primero el día.
   static bool _isMonthFirst(List<List<String>> table, int column) {
@@ -160,10 +162,13 @@ class BankStatement {
               ? (c, a, b)
               : (c, b, a);
     } else {
-      final named = _namedDate.firstMatch(text);
+      // "Dec 24, 2026" se lee como "24 dec 2026".
+      final named = _namedDate.firstMatch(text.replaceFirstMapped(
+          RegExp(r'^([a-z]+)\.? (\d{1,2}),? '), (m) => '${m[2]} ${m[1]} '));
       if (named == null) return null;
       day = int.parse(named.group(1)!);
-      month = _months.indexOf(named.group(2)!) + 1;
+      month = _englishMonths[named.group(2)!] ??
+          _months.indexOf(named.group(2)!) + 1;
       year = int.parse(named.group(3)!);
     }
     if (year < 100) year += 2000;
@@ -207,28 +212,33 @@ class _Columns {
       return null;
     }
 
-    final date = first(['fecha']);
+    final date = first(['fecha', 'date']);
     if (date == null) return null;
     final dates = {
       for (final (i, title) in titles.indexed)
-        if (title.contains('fecha')) i
+        if (title.contains('fecha') || title.contains('date')) i
     };
-    final balance = first(['saldo'], except: dates);
+    final balance = first(['saldo', 'balance'], except: dates);
     final both = titles.indexWhere(
-        (t) => t.contains('debito') && t.contains('credito') || t == 'd/c');
+        (t) => t.contains('debit') && t.contains('credit') || t == 'd/c');
     final used = <int?>{...dates, balance, if (both >= 0) both};
     // "Valor débito" y "Valor crédito" son columnas aparte, no una columna "Valor".
-    int? debit = first(['debito', 'cargo', 'retiro', 'egreso', 'debe'], except: used);
-    int? credit = first(['credito', 'abono', 'deposito', 'ingreso', 'haber'],
+    int? debit = first(
+        ['debit', 'cargo', 'retiro', 'egreso', 'debe', 'withdrawal'],
+        except: used);
+    int? credit = first(['credit', 'abono', 'deposit', 'ingreso', 'haber'],
         except: {...used, debit});
     int? amount, type;
     if (debit == null || credit == null) {
       debit = credit = null;
-      amount = first(['monto', 'valor', 'importe', 'cantidad'], except: used);
+      amount = first(
+          ['monto', 'valor', 'importe', 'cantidad', 'amount', 'value'],
+          except: used);
       if (amount == null) return null;
       type = both >= 0
           ? both
-          : first(['tipo', 'signo', 'naturaleza'], except: {...used, amount});
+          : first(['tipo', 'signo', 'naturaleza', 'type'],
+              except: {...used, amount});
     }
     final taken = {...used, amount, debit, credit, type};
     return _Columns(
@@ -236,7 +246,8 @@ class _Columns {
       [
         for (final name in [
           'descripcion', 'concepto', 'detalle', 'transaccion', //
-          'movimiento', 'referencia', 'beneficiario', 'comentario'
+          'movimiento', 'referencia', 'beneficiario', 'comentario', //
+          'description', 'detail', 'transaction', 'merchant', 'payee', 'memo'
         ])
           if (first([name], except: taken) case final i?) i
       ],
@@ -251,10 +262,11 @@ class _Columns {
   /// 1 si entró dinero, -1 si salió. Null si el texto no lo dice.
   static int? direction(String text) {
     final kind = normalizeText(text).trim();
-    if (RegExp(r'^(d|nd|-|n/d|db)$|debito|cargo|egreso|retiro').hasMatch(kind)) {
+    if (RegExp(r'^(d|nd|-|n/d|db)$|debit|cargo|egreso|retiro|gasto|withdrawal|expense')
+        .hasMatch(kind)) {
       return -1;
     }
-    if (RegExp(r'^(c|nc|\+|n/c|cr)$|credito|abono|ingreso|deposito')
+    if (RegExp(r'^(c|nc|\+|n/c|cr)$|credit|abono|ingreso|deposit|income')
         .hasMatch(kind)) return 1;
     return null;
   }
@@ -327,9 +339,11 @@ Set<int> alreadyRecorded(
 String? categoryFor(
     StatementRow row, List<TxItem> existing, List<CategoryModel> categories) {
   final type = row.amount > 0 ? 1 : 2;
-  // Los números cambian en cada compra: "POS 0012 MI COMISARIATO".
-  String key(String text) =>
-      normalizeText(text).replaceAll(RegExp(r'[^a-zñ]+'), ' ').trim();
+  // Los números cambian en cada compra: "POS 0012 MI COMISARIATO". El IVA lo añade una factura.
+  String key(String text) => normalizeText(text)
+      .replaceAll(RegExp(r'\(iva:[^)]*\)'), '')
+      .replaceAll(RegExp(r'[^a-zñ]+'), ' ')
+      .trim();
   final names =
       categories.where((c) => c.type == type).map((c) => c.name).toSet();
   final text = key(row.description);

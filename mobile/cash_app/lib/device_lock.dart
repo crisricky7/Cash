@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'chores.dart';
+import 'language.dart';
 
 class LockableApp {
   final String id;
@@ -62,8 +63,16 @@ class DeviceLock {
       _channel.invokeMethod('setPin', {'pin': pin});
 
   /// null si el PIN es correcto. Si no, el motivo.
-  static Future<String?> checkPin(String pin) =>
-      _channel.invokeMethod<String>('checkPin', {'pin': pin});
+  static Future<String?> checkPin(String pin) async {
+    final reason =
+        await _channel.invokeMethod<String>('checkPin', {'pin': pin});
+    return reason == null ? null : trFilled(reason);
+  }
+
+  /// Por qué el dispositivo no pudo hacer algo, para mostrarlo.
+  static String reason(PlatformException error) =>
+      trFilled(error.message ?? error.code);
+
   /// Abre la lista de apps de iOS y termina cuando se cierra.
   static Future<void> chooseAllowed() => _channel.invokeMethod('chooseAllowed');
   static Future<void> setAllowed(Set<String> apps) =>

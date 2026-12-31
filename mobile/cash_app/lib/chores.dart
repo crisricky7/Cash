@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api_client.dart';
 import 'household_actions.dart';
+import 'language.dart';
 import 'providers.dart';
 import 'storage.dart';
 
@@ -59,13 +60,13 @@ class Chore {
       status == ChoreStatus.approved;
 
   String get repeatLabel => switch ((repeat, days)) {
-        (ChoreRepeat.daily, 31) => 'Lunes a viernes',
-        (ChoreRepeat.daily, 96) => 'Sábado y domingo',
+        (ChoreRepeat.daily, 31) => tr('Lunes a viernes'),
+        (ChoreRepeat.daily, 96) => tr('Sábado y domingo'),
         (ChoreRepeat.daily, != everyDay) => [
             for (final (i, name) in weekdayNames.indexed)
-              if (days >> i & 1 == 1) name.substring(0, 3)
+              if (days >> i & 1 == 1) trFilled(name).substring(0, 3)
           ].join(', '),
-        _ => repeat.label,
+        _ => trFilled(repeat.label),
       };
 }
 
@@ -160,24 +161,24 @@ class UseLimits {
   String? whyNot(DateTime now, int usedToday) {
     final UseLimits(dailyMinutes: daily, :from, :to) = _on(now);
     if (daily != null && usedToday >= daily) {
-      return 'El límite de hoy es de ${minutesLabel(daily)} y ya se usó.';
+      return tr('El límite de hoy es de {} y ya se usó.', [minutesLabel(daily)]);
     }
     return endFrom(now, 1, 0).isAfter(now)
         ? null
-        : 'El horario para usar el tiempo es de ${hourLabel(from!)} a ${hourLabel(to!)}.';
+        : tr('El horario para usar el tiempo es de {} a {}.', [hourLabel(from!), hourLabel(to!)]);
   }
 
   String get _ownLabel => dailyMinutes == null && from == null
-      ? 'sin límites'
+      ? tr('sin límites')
       : [
           if (dailyMinutes != null)
-            'hasta ${minutesLabel(dailyMinutes!)} por día',
-          if (from != null) 'de ${hourLabel(from!)} a ${hourLabel(to!)}',
+            tr('hasta {} por día', [minutesLabel(dailyMinutes!)]),
+          if (from != null) tr('de {} a {}', [hourLabel(from!), hourLabel(to!)]),
         ].join(' • ');
 
   String get label => weekend == null
       ? _ownLabel[0].toUpperCase() + _ownLabel.substring(1)
-      : 'Lunes a viernes: $_ownLabel\nFin de semana: ${weekend!._ownLabel}';
+      : tr('Lunes a viernes: {}\nFin de semana: {}', [_ownLabel, weekend!._ownLabel]);
 }
 
 String hourLabel(int minute) =>
@@ -478,7 +479,7 @@ class LocalChoreActions implements ChoreActions {
   LocalChoreActions(this._ref);
 
   LocalChores get _store => LocalChores(_ref.read(authSessionProvider)?.email ??
-      (throw const CashActionException('Vuelve a entrar para continuar.')));
+      (throw CashActionException(tr('Vuelve a entrar para continuar.'))));
 
   @override
   Future<void> refresh() async =>
@@ -532,8 +533,8 @@ class LocalChoreActions implements ChoreActions {
   Future<void> stopTimer(ChildProfile child) =>
       _change((s) => s.stopTimer(child.id));
   @override
-  Future<String> linkCode(ChildProfile child) => throw const CashActionException(
-      'Para vincular otro dispositivo hace falta conectar la app a un servidor.');
+  Future<String> linkCode(ChildProfile child) => throw CashActionException(
+      tr('Para vincular otro dispositivo hace falta conectar la app a un servidor.'));
   @override
   Future<void> unlinkDevices(ChildProfile child) async {}
 }
@@ -635,7 +636,7 @@ class LocalChores {
   static Map<String, dynamic> _find(
           List<Map<String, dynamic>> children, String id) =>
       children.where((c) => c['id'] == id).firstOrNull ??
-      (throw const CashActionException('Ese perfil ya no existe.'));
+      (throw CashActionException(tr('Ese perfil ya no existe.')));
 
   static (Map<String, dynamic>, Map<String, dynamic>) _findIn(
       List<Map<String, dynamic>> children, String list, String id) {
@@ -644,7 +645,7 @@ class LocalChores {
         if (item['id'] == id) return (child, item);
       }
     }
-    throw const CashActionException('Esa tarea ya no existe.');
+    throw CashActionException(tr('Esa tarea ya no existe.'));
   }
 
   static String _freeName(
@@ -652,7 +653,7 @@ class LocalChores {
     if (children.any((c) =>
         c['id'] != exceptId &&
         (c['name'] as String).toLowerCase() == name.toLowerCase())) {
-      throw const CashActionException('Ya hay un perfil con ese nombre.');
+      throw CashActionException(tr('Ya hay un perfil con ese nombre.'));
     }
     return name;
   }
@@ -725,12 +726,12 @@ class LocalChores {
       _change((children, now) {
         final (child, chore) = _findIn(children, 'chores', choreId);
         if (!_isDue(chore, now)) {
-          throw const CashActionException('Esta tarea no toca hoy.');
+          throw CashActionException(tr('Esta tarea no toca hoy.'));
         }
         final last = _lastCompletion(child, chore, now);
         if (last != null && last['status'] != ChoreStatus.rejected.index) {
-          throw const CashActionException(
-              'Esta tarea ya está marcada como hecha.');
+          throw CashActionException(
+              tr('Esta tarea ya está marcada como hecha.'));
         }
         (child['completions'] as List).add({
           'id': _id(),
@@ -749,7 +750,7 @@ class LocalChores {
       _change((children, now) {
         final (child, item) = _findIn(children, 'completions', id);
         if (item['status'] != ChoreStatus.pending.index) {
-          throw const CashActionException('Esta tarea ya fue revisada.');
+          throw CashActionException(tr('Esta tarea ya fue revisada.'));
         }
         item['status'] =
             (approve ? ChoreStatus.approved : ChoreStatus.rejected).index;
@@ -760,7 +761,7 @@ class LocalChores {
       _change((children, now) {
         final child = _find(children, childId);
         if (_balance(child) - _used(child, now) + minutes < 0) {
-          throw const CashActionException('No tiene tantos minutos disponibles.');
+          throw CashActionException(tr('No tiene tantos minutos disponibles.'));
         }
         _record(
             child,
@@ -777,7 +778,7 @@ class LocalChores {
         final child = _find(children, childId);
         if (child['timerStartedAt'] != null) return;
         if (_balance(child) <= 0) {
-          throw const CashActionException('No quedan minutos disponibles.');
+          throw CashActionException(tr('No quedan minutos disponibles.'));
         }
         final reason =
             UseLimits.fromJson(child).whyNot(now, _usedOn(child, now));
@@ -992,7 +993,7 @@ class ChildDeviceActions {
     final api = _api;
     if (api == null) {
       return _store.profiles().where((c) => c.id == device.childId).firstOrNull ??
-          (throw const CashActionException('Ese perfil ya no existe.',
+          (throw CashActionException(tr('Ese perfil ya no existe.'),
               sessionExpired: true));
     }
     final data = await api.get('/api/child');

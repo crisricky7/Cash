@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'app_name.dart';
+import 'language.dart';
 import 'models.dart';
 import 'planning.dart';
 import 'providers.dart';
@@ -69,8 +70,8 @@ List<Reminder> plannedReminders(
           id: (day.year * 10000 + day.month * 100 + day.day) * 2 +
               (early ? 0 : 1),
           at: DateTime(day.year, day.month, day.day - (early ? 1 : 0), _hour),
-          title: '${early ? 'Mañana' : 'Hoy'} ${names.length == 1 ? 'vence un pago' : 'vencen ${names.length} pagos'}',
-          body: names.join(', '),
+          title: '${early ? tr('Mañana') : tr('Hoy')} ${names.length == 1 ? tr('vence un pago') : tr('vencen {} pagos', [names.length])}',
+          body: names.map(trFilled).join(', '),
         )
   ]
       .where((r) => !r.at.isBefore(DateTime(now.year, now.month, now.day)))
@@ -159,11 +160,11 @@ class PhoneReminders implements ReminderDevice {
             scheduledDate: tz.TZDateTime.from(at, tz.UTC),
             // Puede llegar unos minutos tarde, y así no pide otro permiso.
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            notificationDetails: const NotificationDetails(
-              android: AndroidNotificationDetails('payments', 'Pagos por vencer',
+            notificationDetails: NotificationDetails(
+              android: AndroidNotificationDetails('payments', tr('Pagos por vencer'),
                   channelDescription:
-                      'Avisa el día antes y el día en que vence un pago o una cuota'),
-              iOS: DarwinNotificationDetails(),
+                      tr('Avisa el día antes y el día en que vence un pago o una cuota')),
+              iOS: const DarwinNotificationDetails(),
             ),
           );
         }
@@ -183,6 +184,8 @@ final remindersOnProvider =
 final reminderSyncProvider = Provider<void>((ref) {
   if (!ref.watch(remindersOnProvider)) return;
   final device = ref.watch(reminderDeviceProvider);
+  // Los avisos ya programados pasan al idioma nuevo.
+  ref.watch(languageProvider);
   ref.listen(authSessionProvider, (before, _) {
     // Al salir o cambiar de hogar, los avisos anteriores ya no corresponden.
     // Los del hogar nuevo se programan cuando llegan sus datos.
@@ -212,9 +215,9 @@ class RemindersSwitch extends ConsumerWidget {
     final messenger = ScaffoldMessenger.of(context);
     final state = ref.read(remindersOnProvider.notifier);
     if (isOn && !await device.askPermission()) {
-      messenger.showSnackBar(const SnackBar(
+      messenger.showSnackBar(SnackBar(
           content: Text(
-              'Permite las notificaciones de $appName en los ajustes del teléfono y vuelve a intentarlo.')));
+              tr('Permite las notificaciones de {} en los ajustes del teléfono y vuelve a intentarlo.', [appName]))));
       return;
     }
     // Primero se apaga, para que nada los programe otra vez mientras se quitan.
@@ -233,10 +236,10 @@ class RemindersSwitch extends ConsumerWidget {
       clipBehavior: Clip.antiAlias,
       child: SwitchListTile(
         secondary: const Icon(Icons.notifications_outlined),
-        title: const Text('Avisos en este teléfono',
-            style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text(
-            'Cerca de las 9 de la mañana, el día antes y el día en que vence un pago, una cuota o un préstamo.'),
+        title: Text(tr('Avisos en este teléfono'),
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(
+            tr('Cerca de las 9 de la mañana, el día antes y el día en que vence un pago, una cuota o un préstamo.')),
         value: ref.watch(remindersOnProvider),
         onChanged: (v) => _change(context, ref, v),
       ),

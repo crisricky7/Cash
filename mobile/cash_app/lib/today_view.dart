@@ -3,14 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import 'account_dialogs.dart';
 import 'api_client.dart';
-import 'common_widgets.dart';
+import 'app_name.dart';
+import 'backup.dart';
 import 'household_actions.dart';
 import 'household_cards.dart';
 import 'invoice_view.dart';
+import 'language.dart';
 import 'loans.dart';
 import 'models.dart';
 import 'money.dart';
@@ -45,9 +46,9 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
 
     if (parsed == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-              'Escribe concepto y monto. Ejemplo: "Almuerzo 8.50 deuna" o "Sueldo 1200"'),
+              tr('Escribe concepto y monto. Ejemplo: "Almuerzo 8.50 deuna" o "Sueldo 1200"')),
         ),
       );
       return;
@@ -80,7 +81,6 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     final installments = ref.watch(installmentsProvider);
     final members = ref.watch(householdMembersProvider);
     final isFamily = ref.watch(isFamilyModeProvider);
-    final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
     if (members.isNotEmpty &&
         (_selectedAuthor == null ||
@@ -147,9 +147,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          isFamily
-                              ? 'Disponible para gastar hoy en familia ($remainingDays días restantes):'
-                              : 'Disponible para gastar hoy ($remainingDays días restantes):',
+                          tr('Disponible para gastar hoy{} ' '({}):', [isFamily ? tr(' en familia') : '', remainingDays == 1 ? tr('último día del mes') : tr('quedan {} días', [remainingDays])]),
                           style: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w600),
                         ),
@@ -161,18 +159,18 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                         ),
                         if (pendingPayments > 0)
                           Text(
-                              'Ya descuenta ${currency.format(pendingPayments)} de pagos de este mes',
+                              tr('Ya descuenta {} de pagos de este mes', [currency.format(pendingPayments)]),
                               style: const TextStyle(fontSize: 12)),
                         const SizedBox(height: 6),
                         Wrap(
                           spacing: 12,
                           children: [
-                            Text('▲ Ingresos del mes: ${currency.format(income)}',
+                            Text(tr('▲ Ingresos del mes: {}', [currency.format(income)]),
                                 style: TextStyle(
                                     color: context.cashColors.income,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12)),
-                            Text('▼ Gastos del mes: ${currency.format(expense)}',
+                            Text(tr('▼ Gastos del mes: {}', [currency.format(expense)]),
                                 style: TextStyle(
                                     color: context.cashColors.expense,
                                     fontWeight: FontWeight.bold,
@@ -193,15 +191,15 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                       ),
                       child: Column(
                         children: [
-                          const Text('Patrimonio Total',
-                              style: TextStyle(
+                          Text(tr('Patrimonio Total'),
+                              style: const TextStyle(
                                   fontSize: 11, fontWeight: FontWeight.bold)),
                           Text(currency.format(netWorth),
                               style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
                                   color: context.scheme.primary)),
-                          Text('Tasa Ahorro: ${savingsRate.toStringAsFixed(0)}%',
+                          Text(tr('Tasa Ahorro: {}%', [savingsRate.toStringAsFixed(0)]),
                               style: const TextStyle(fontSize: 11)),
                           if (loans.any((l) => l.balance != 0))
                             Text(loanSummary(loans),
@@ -218,18 +216,18 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                   children: [
                     _BalancePill(
                       icon: Icons.account_balance,
-                      label: 'Bancos y Ahorros',
+                      label: tr('Bancos y Ahorros'),
                       amount: currency.format(bankBalance),
                     ),
                     _BalancePill(
                       icon: Icons.qr_code_2,
-                      label: 'Saldo Billetera Digital',
+                      label: tr('Saldo Billetera Digital'),
                       amount: currency.format(digitalWalletBalance),
                       highlight: true,
                     ),
                     _BalancePill(
                       icon: Icons.payments_outlined,
-                      label: 'Efectivo Disponible',
+                      label: tr('Efectivo Disponible'),
                       amount: currency.format(cashBalance),
                     ),
                   ],
@@ -263,7 +261,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                         SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            'Registro Rápido en 1 Línea',
+                            tr('Registro Rápido en 1 Línea'),
                             style: TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 14),
                           ),
@@ -281,7 +279,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                             items: members
                                 .map((m) => DropdownMenuItem(
                                       value: m.name,
-                                      child: Text('Por: ${m.name}',
+                                      child: Text(tr('Por: {}', [m.name]),
                                           style: const TextStyle(fontSize: 12)),
                                     ))
                                 .toList(),
@@ -289,13 +287,10 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                                 setState(() => _selectedAuthor = v),
                           ),
                         TextButton.icon(
-                          onPressed: () => showAdaptiveSheetOrDialog(
-                            context: context,
-                            child: const RealInvoiceScannerModal(),
-                          ),
+                          onPressed: () => openInvoice(context),
                           icon: const Icon(Icons.receipt_long, size: 16),
-                          label: const Text('Factura XML',
-                              style: TextStyle(fontSize: 12)),
+                          label: Text(tr('Factura'),
+                              style: const TextStyle(fontSize: 12)),
                         ),
                       ],
                     ),
@@ -308,9 +303,9 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                       child: TextField(
                         controller: _magicInputCtrl,
                         onSubmitted: _executeMagicInput,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           hintText:
-                              'Escribe ej: "Sueldo 1500" o "Almuerzo 6.50 deuna"',
+                              tr('Escribe ej: "Sueldo 1500" o "Almuerzo 6.50 deuna"'),
                           isDense: true,
                         ),
                       ),
@@ -324,7 +319,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 14),
                       ),
-                      child: const Icon(Icons.send, size: 18, semanticLabel: 'Registrar'),
+                      child: Icon(Icons.send, size: 18, semanticLabel: tr('Registrar')),
                     ),
                   ],
                 ),
@@ -340,12 +335,13 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                   ? openLoanPayment(context, p.loan!)
                   : openInstallmentPayment(context, ref, p.installment!),
         ),
+        const BackupReminder(),
         const ShoppingCard(),
         const SizedBox(height: 18),
 
         // 3. ÚLTIMOS MOVIMIENTOS
-        const Text('Últimos movimientos',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+        Text(tr('Últimos movimientos'),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         if (allTx.isEmpty)
           Card(
@@ -356,14 +352,23 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                   Icon(Icons.inbox_outlined,
                       size: 40, color: context.scheme.onSurfaceVariant),
                   const SizedBox(height: 8),
-                  const Text('Tu cuenta está limpia y lista para usar',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  Text(tr('Tu cuenta está limpia y lista para usar'),
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
                   Text(
-                    'Registra tu saldo inicial en la pestaña "Billeteras" o anota tu primer ingreso/gasto con el botón "+ Registrar".',
+                    tr('Registra tu saldo inicial en la pestaña "Billeteras" o anota tu primer ingreso/gasto con el botón "+ Registrar".'),
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
                   ),
+                  if (ref.watch(canRestoreProvider)) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      tr('¿Ya usabas {} en otro dispositivo o navegador? Trae tus datos con una copia.', [appName]),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
+                    ),
+                    const RestoreButton(),
+                  ],
                 ],
               ),
             ),
@@ -378,7 +383,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
           OutlinedButton.icon(
             onPressed: () => openMovements(context),
             icon: const Icon(Icons.manage_search),
-            label: const Text('Buscar y ver todos'),
+            label: Text(tr('Buscar y ver todos')),
           ),
         ],
       ],

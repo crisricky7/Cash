@@ -45,10 +45,10 @@ public interface ITransactionRepository : IRepository<Transaction>
 }
 
 /// <summary>Which movements to look for. A null value does not filter.</summary>
-/// <param name="Text">In the description, the category or an account, without looking at capitals or accents.</param>
-/// <param name="Amount">With <paramref name="Text"/>, a movement matches with either one.</param>
+/// <param name="Texts">Any of them in the description, the category or an account, without looking at capitals or accents.</param>
+/// <param name="Amount">With <paramref name="Texts"/>, a movement matches with either one.</param>
 /// <param name="AccountId">The account of the movement, or the one that receives a transfer.</param>
-public record TransactionFilter(DateTime? FromUtc = null, DateTime? ToUtc = null, string? Text = null, decimal? Amount = null,
+public record TransactionFilter(DateTime? FromUtc = null, DateTime? ToUtc = null, IReadOnlyCollection<string>? Texts = null, decimal? Amount = null,
     TransactionType? Type = null, Guid? AccountId = null, Guid? CategoryId = null, string? MemberName = null);
 
 /// <summary>The last movement of a page.</summary>

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api_client.dart';
 import 'household_actions.dart';
+import 'language.dart';
 import 'models.dart';
 import 'providers.dart';
 import 'storage.dart';
@@ -21,7 +22,7 @@ Future<bool> confirmAction(BuildContext context,
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
+              child: Text(tr('Cancelar'))),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
         ],
@@ -39,16 +40,16 @@ Future<void> showRecoveryCode(BuildContext context, String code,
         canPop: false,
         child: AlertDialog(
           title: Text(forPerson == null
-              ? 'Guarda tu código de recuperación'
-              : 'Código para $forPerson'),
+              ? tr('Guarda tu código de recuperación')
+              : tr('Código para {}', [forPerson])),
           scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(forPerson == null
-                  ? 'Es la forma de volver a entrar si olvidas tu contraseña. Anótalo fuera de este dispositivo: no se vuelve a mostrar.'
-                  : 'Entrégaselo solo a $forPerson. Sirve para poner una contraseña nueva en "¿Olvidaste tu contraseña?". Su código anterior ya no funciona.'),
+                  ? tr('Es la forma de volver a entrar si olvidas tu contraseña. Anótalo fuera de este dispositivo: no se vuelve a mostrar.')
+                  : tr('Entrégaselo solo a {}. Sirve para poner una contraseña nueva en "¿Olvidaste tu contraseña?". Su código anterior ya no funciona.', [forPerson])),
               const SizedBox(height: 16),
               Center(
                 child: SelectableText(code,
@@ -63,11 +64,11 @@ Future<void> showRecoveryCode(BuildContext context, String code,
             TextButton.icon(
               onPressed: () => Clipboard.setData(ClipboardData(text: code)),
               icon: const Icon(Icons.copy, size: 18),
-              label: const Text('Copiar'),
+              label: Text(tr('Copiar')),
             ),
             FilledButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Ya lo guardé')),
+                child: Text(tr('Ya lo guardé'))),
           ],
         ),
       ),
@@ -131,7 +132,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
               controller: _passwordCtrl,
               obscureText: true,
               decoration: InputDecoration(
-                  labelText: 'Contraseña',
+                  labelText: tr('Contraseña'),
                   errorText: _error,
                   errorMaxLines: 3),
             ),
@@ -140,11 +141,11 @@ class _PasswordDialogState extends State<_PasswordDialog> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar')),
+              child: Text(tr('Cancelar'))),
           SaveButton(
               onPressed: _submit,
               label: widget.button,
-              busyLabel: 'Un momento...'),
+              busyLabel: tr('Un momento...')),
         ],
       );
 }
@@ -162,11 +163,11 @@ class MemberMenu extends ConsumerWidget {
 
     Future<void> remove() async {
       final sure = await confirmAction(context,
-          title: 'Quitar a ${member.name}',
+          title: tr('Quitar a {}', [member.name]),
           message: AppConfig.isShared
-              ? 'Dejará de ver este hogar. Sus movimientos se quedan aquí. Conserva su cuenta, con un hogar propio y vacío.'
-              : 'Sus movimientos se quedan.',
-          action: 'Quitar');
+              ? tr('Dejará de ver este hogar. Sus movimientos se quedan aquí. Conserva su cuenta, con un hogar propio y vacío.')
+              : tr('Sus movimientos se quedan.'),
+          action: tr('Quitar'));
       if (sure && context.mounted) {
         await runAction(context, () => actions.removeMember(member));
       }
@@ -174,10 +175,10 @@ class MemberMenu extends ConsumerWidget {
 
     Future<void> leave() async {
       final sure = await confirmAction(context,
-          title: 'Salir del hogar',
+          title: tr('Salir del hogar'),
           message:
-              'Dejarás de ver estos datos y tendrás un hogar propio y vacío. Tus movimientos se quedan aquí. Para volver necesitas otra invitación.',
-          action: 'Salir');
+              tr('Dejarás de ver estos datos y tendrás un hogar propio y vacío. Tus movimientos se quedan aquí. Para volver necesitas otra invitación.'),
+          action: tr('Salir'));
       if (sure && context.mounted) {
         await runAction(context, actions.leaveHousehold);
       }
@@ -194,24 +195,24 @@ class MemberMenu extends ConsumerWidget {
 
     Future<void> makeOwner() => askPassword(
           context,
-          title: 'Hacer titular a ${member.name}',
+          title: tr('Hacer titular a {}', [member.name]),
           message:
-              '${member.name} podrá invitar y quitar personas, también a ti, y crear códigos para que alguien recupere su contraseña. Tú dejarás de poder hacerlo, y solo ${member.name} podrá devolverte la titularidad.',
-          button: 'Hacer titular',
+              tr('{} podrá invitar y quitar personas, también a ti, y crear códigos para que alguien recupere su contraseña. Tú dejarás de poder hacerlo, y solo {} podrá devolverte la titularidad.', [member.name, member.name]),
+          button: tr('Hacer titular'),
           action: (password) => actions.makeOwner(member, password),
         );
 
     final options = [
-      if (isMe && AppConfig.isShared) ('Salir del hogar', leave),
-      if (!isMe && isOwner) ('Quitar del hogar', remove),
+      if (isMe && AppConfig.isShared) (tr('Salir del hogar'), leave),
+      if (!isMe && isOwner) (tr('Quitar del hogar'), remove),
       if (!isMe && isOwner && AppConfig.isShared)
-        ('Olvidó su contraseña', help),
+        (tr('Olvidó su contraseña'), help),
       if (!isMe && isOwner && AppConfig.isShared)
-        ('Hacer titular', makeOwner),
+        (tr('Hacer titular'), makeOwner),
     ];
     if (options.isEmpty) return const SizedBox.shrink();
     return PopupMenuButton<Future<void> Function()>(
-      tooltip: 'Opciones de ${member.name}',
+      tooltip: tr('Opciones de {}', [member.name]),
       onSelected: (action) => action(),
       itemBuilder: (_) => [
         for (final (label, action) in options)
@@ -253,19 +254,19 @@ class _JoinHouseholdCardState extends ConsumerState<JoinHouseholdCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('¿Te invitaron a otro hogar?',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              Text(tr('¿Te invitaron a otro hogar?'),
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
               const SizedBox(height: 12),
               TextField(
                 controller: _inviteCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Enlace o código de invitación',
-                  helperText: 'Solo si tu hogar todavía no tiene datos.',
-                  prefixIcon: Icon(Icons.group_add_outlined),
+                decoration: InputDecoration(
+                  labelText: tr('Enlace o código de invitación'),
+                  helperText: tr('Solo si tu hogar todavía no tiene datos.'),
+                  prefixIcon: const Icon(Icons.group_add_outlined),
                 ),
               ),
               const SizedBox(height: 14),
-              SaveButton(onPressed: _join, label: 'Unirme'),
+              SaveButton(onPressed: _join, label: tr('Unirme')),
             ],
           ),
         ),
@@ -279,9 +280,9 @@ class MyAccountCard extends ConsumerWidget {
     String? code;
     final done = await askPassword(
       context,
-      title: 'Crear otro código',
-      message: 'El código anterior dejará de funcionar.',
-      button: 'Crear código',
+      title: tr('Crear otro código'),
+      message: tr('El código anterior dejará de funcionar.'),
+      button: tr('Crear código'),
       action: (password) async => code = await ref
           .read(householdActionsProvider)
           .newRecoveryCode(password),
@@ -295,28 +296,28 @@ class MyAccountCard extends ConsumerWidget {
     if (hasOthers && ref.read(canInviteProvider)) {
       await runAction(
           context,
-          () => throw const CashActionException(
-              'Hay más personas en tu hogar. Primero elige "Hacer titular" en el menú de una de ellas.'));
+          () => throw CashActionException(
+              tr('Hay más personas en tu hogar. Primero elige "Hacer titular" en el menú de una de ellas.')));
       return;
     }
     final String effect;
     if (hasOthers) {
       effect =
-          'Se borra tu cuenta. Lo que anotaste se queda en el hogar, con tu nombre. No se puede deshacer.';
+          tr('Se borra tu cuenta. Lo que anotaste se queda en el hogar, con tu nombre. No se puede deshacer.');
     } else {
       effect =
-          'Se borran tu cuenta y todo lo anotado${AppConfig.isShared ? ' en tu hogar' : ' en este dispositivo'}. No se puede deshacer. Si quieres conservarlo, guarda antes una copia.';
+          tr('Se borran tu cuenta y todo lo anotado{}. No se puede deshacer. Si quieres conservarlo, guarda antes una copia.', [AppConfig.isShared ? tr(' en tu hogar') : tr(' en este dispositivo')]);
     }
     final messenger = ScaffoldMessenger.of(context);
     final actions = ref.read(householdActionsProvider);
     final done = await askPassword(context,
-        title: 'Eliminar mi cuenta',
+        title: tr('Eliminar mi cuenta'),
         message: effect,
-        button: 'Eliminar',
+        button: tr('Eliminar'),
         action: actions.deleteOwnAccount);
     if (done) {
       messenger.showSnackBar(
-          const SnackBar(content: Text('Tu cuenta se eliminó.')));
+          SnackBar(content: Text(tr('Tu cuenta se eliminó.'))));
     }
   }
 
@@ -327,16 +328,16 @@ class MyAccountCard extends ConsumerWidget {
           children: [
             ListTile(
               leading: const Icon(Icons.key_outlined),
-              title: const Text('Mi código de recuperación',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: const Text('Crea otro si no guardaste el tuyo.'),
+              title: Text(tr('Mi código de recuperación'),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(tr('Crea otro si no guardaste el tuyo.')),
               onTap: () => _newCode(context, ref),
             ),
             ListTile(
               leading: const Icon(Icons.person_off_outlined),
-              title: const Text('Eliminar mi cuenta',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: const Text('Borra tu cuenta y tus datos.'),
+              title: Text(tr('Eliminar mi cuenta'),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(tr('Borra tu cuenta y tus datos.')),
               onTap: () => _delete(context, ref),
             ),
           ],
@@ -365,11 +366,11 @@ class DeviceDataCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Hay datos guardados en este dispositivo',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Text(tr('Hay datos guardados en este dispositivo'),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
-            const Text(
-                'Puedes copiarlos a tu hogar mientras esté vacío. La copia de este dispositivo no se borra.'),
+            Text(
+                tr('Puedes copiarlos a tu hogar mientras esté vacío. La copia de este dispositivo no se borra.')),
             const SizedBox(height: 12),
             for (final user in users)
               Padding(
@@ -377,15 +378,15 @@ class DeviceDataCard extends ConsumerWidget {
                 child: FilledButton.tonal(
                   onPressed: () => askPassword(
                     context,
-                    title: 'Pasar los datos de ${user.fullName}',
+                    title: tr('Pasar los datos de {}', [user.fullName]),
                     message:
-                        'Escribe la contraseña que ${user.email} usaba en este dispositivo.',
-                    button: 'Pasar datos',
+                        tr('Escribe la contraseña que {} usaba en este dispositivo.', [user.email]),
+                    button: tr('Pasar datos'),
                     action: (password) => ref
                         .read(householdActionsProvider)
                         .importFromDevice(user, password),
                   ),
-                  child: Text('Pasar los datos de ${user.email}'),
+                  child: Text(tr('Pasar los datos de {}', [user.email])),
                 ),
               ),
           ],

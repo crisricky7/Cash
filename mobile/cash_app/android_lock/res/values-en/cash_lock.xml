@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cash_lock_label">Casmy: screen time lock</string>
+    <string name="cash_lock_description">Blocks the other apps when the minutes run out. It only knows which app is open: it does not read the screen or what is typed.</string>
+</resources>

@@ -16,6 +16,7 @@ Casmy is a personal project owned and maintained by Ricardo Muñoz. Bug reports 
 - Run the API tests, which need Docker: `dotnet test backend/tests/Cash.Api.Tests`
 - Run the app tests: `flutter test`, from `mobile/cash_app`
 - Add tests when you change behaviour.
+- Write each text that people see in Spanish inside `tr()`, and its English version in `lib/english.dart`. What the server answers goes there too. A test finds the missing ones.
 
 ## Data and secrets
 
