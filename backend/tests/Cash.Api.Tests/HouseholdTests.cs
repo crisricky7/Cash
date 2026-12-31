@@ -131,6 +131,7 @@ public class HouseholdTests(CashApiFixture api)
     [InlineData("/api/transactions/recent")]
     [InlineData("/api/bills")]
     [InlineData("/api/reports/export-csv")]
+    [InlineData("/api/export")]
     public async Task Household_data_requires_a_token(string url) =>
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.Anonymous.GetAsync(url)).StatusCode);
 

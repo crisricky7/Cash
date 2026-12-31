@@ -88,7 +88,7 @@ void main() {
 
   test('a file that is not a good backup changes nothing', () async {
     final good = jsonDecode(await usedBackup()) as Map<String, dynamic>;
-    for (final text in ['', 'hola', '[]', '{"app":"otra"}', jsonEncode({...good, 'version': 2}), jsonEncode({...good, 'data': 3})]) {
+    for (final text in ['', 'hola', '[]', '{"app":"otra"}', jsonEncode({...good, 'version': 3}), jsonEncode({...good, 'data': 3})]) {
       expect(() => Backup.parse(text), throwsA(isA<CashActionException>()), reason: text);
     }
 
@@ -103,6 +103,33 @@ void main() {
       await expectLater(backup.restore(ana), throwsA(isA<CashActionException>()));
       expect(Backup.of(ana.email, DateTime(2026)).text, before);
     }
+  });
+
+  test('a backup from a device reaches a server as it takes it, and leaves nothing behind', () async {
+    final text = await usedBackup();
+    await device(other);
+    final before = {for (final key in globalPrefs.getKeys()) key: globalPrefs.get(key)};
+
+    final data = await Backup.parse(text).forServer(other);
+
+    final movement = data['movements'].single;
+    expect((movement['description'], movement['amount'], movement['memberName']), ('Mercado', 12.5, 'Ana Nueva'));
+    expect(data['accounts'].first['balance'], -12.5);
+    expect((data['bills'].single['name'], data['bills'].single['everyMonths']), ('Seguro', 12));
+    expect(data['shopping'].single['name'], 'Leche');
+    expect({for (final key in globalPrefs.getKeys()) key: globalPrefs.get(key)}, before);
+  });
+
+  test('a backup of a shared household needs a server', () async {
+    final copy = Backup.parse(Backup.shared({'accounts': [], 'movements': [{}, {}], 'other': 1}, DateTime(2026, 12, 31)).text);
+    expect((copy.isShared, copy.movements, copy.savedAt), (true, 2, DateTime(2026, 12, 31)));
+    expect(await copy.forServer(ana), {'accounts': [], 'movements': [{}, {}]});
+
+    final container = await device(ana);
+    final before = Backup.of(ana.email, DateTime(2026)).text;
+    await expectLater(container.read(householdActionsProvider).restore(copy), throwsA(isA<CashActionException>()));
+    expect(Backup.of(ana.email, DateTime(2026)).text, before);
+    container.dispose();
   });
 
   test('a backup from when the app was called Cash still opens', () {

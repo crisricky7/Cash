@@ -127,4 +127,7 @@ public interface IUnitOfWork : IDisposable
     IShoppingRepository Shopping { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken = default);
+
+    /// <summary>Reads everything as it is at one moment, even if someone changes it meanwhile.</summary>
+    Task<T> SnapshotAsync<T>(Func<Task<T>> read, CancellationToken cancellationToken = default);
 }
