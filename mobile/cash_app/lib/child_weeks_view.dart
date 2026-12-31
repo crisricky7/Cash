@@ -15,9 +15,6 @@ class ChildWeeksView extends ConsumerStatefulWidget {
 }
 
 class _ChildWeeksViewState extends ConsumerState<ChildWeeksView> {
-  static const _dayNames = [
-    'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo' //
-  ];
   late final _weeks = ref.read(choreActionsProvider).weeks(widget.child);
   int _index = 0;
 
@@ -112,7 +109,7 @@ class _ChildWeeksViewState extends ConsumerState<ChildWeeksView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_dayNames[i],
+                    Text(weekdayNames[i],
                         style: const TextStyle(fontWeight: FontWeight.bold)),
                     Text(_dayText(day),
                         style:

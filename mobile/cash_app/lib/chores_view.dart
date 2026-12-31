@@ -356,7 +356,8 @@ class _ChildCard extends ConsumerWidget {
     final now = DateTime.now();
     final using = child.isUsingTime(now);
     final left = child.available(now);
-    final below = hasLargeText(context);
+    // Los límites del fin de semana ocupan dos líneas más.
+    final below = hasLargeText(context) || child.limits.weekend != null;
     final timerButton = using
         ? _ActionButton(
             label: 'Parar',
@@ -441,13 +442,15 @@ class _ChildCard extends ConsumerWidget {
               ItemTile(
                 key: ValueKey(chore.id),
                 contentPadding: EdgeInsets.zero,
-                leading: _StatusIcon(chore.status),
+                leading: chore.isForToday
+                    ? _StatusIcon(chore.status)
+                    : const Icon(Icons.event_outlined),
                 title: Text(chore.title),
                 subtitle: Text(
-                    '${minutesLabel(chore.minutes)} • ${chore.repeat.label}${switch (chore.status) {
+                    '${minutesLabel(chore.minutes)} • ${chore.repeatLabel}${switch (chore.status) {
                   ChoreStatus.pending => ' • Por aprobar',
                   ChoreStatus.approved => ' • Hecha',
-                  _ => '',
+                  _ => chore.isDueToday ? '' : ' • Hoy no toca',
                 }}'),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -537,6 +540,7 @@ class _ChoreFormState extends ConsumerState<ChoreForm> {
   late final _minutesCtrl =
       TextEditingController(text: '${widget.chore?.minutes ?? 15}');
   late ChoreRepeat _repeat = widget.chore?.repeat ?? ChoreRepeat.daily;
+  late int _days = widget.chore?.days ?? everyDay;
   late final Set<String> _childIds = {
     if (ref.read(childrenProvider) case [final only]) only.id
   };
@@ -559,14 +563,18 @@ class _ChoreFormState extends ConsumerState<ChoreForm> {
             ? 'Los minutos deben estar entre 1 y $maxChoreMinutes.'
             : chore == null && _childIds.isEmpty
                 ? 'Elige quién hará la tarea.'
-                : null);
+                : _repeat == ChoreRepeat.daily && _days == 0
+                    ? 'Elige al menos un día.'
+                    : null);
     if (_error != null) return;
     final actions = ref.read(choreActionsProvider);
+    final days = _repeat == ChoreRepeat.daily ? _days : everyDay;
     final saved = await runAction(
         context,
         () => chore == null
-            ? actions.addChore(_childIds.toList(), title, minutes, _repeat)
-            : actions.updateChore(chore, title, minutes, _repeat));
+            ? actions.addChore(_childIds.toList(), title, minutes, _repeat,
+                days: days)
+            : actions.updateChore(chore, title, minutes, _repeat, days: days));
     if (saved && mounted) Navigator.pop(context);
   }
 
@@ -618,6 +626,22 @@ class _ChoreFormState extends ConsumerState<ChoreForm> {
               ),
           ],
         ),
+        if (_repeat == ChoreRepeat.daily) ...[
+          const SizedBox(height: 12),
+          const Text('¿Qué días?'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (i, name) in weekdayNames.indexed)
+                FilterChip(
+                  label: Text(name.substring(0, 3)),
+                  tooltip: name,
+                  selected: _days >> i & 1 == 1,
+                  onSelected: (_) => setState(() => _days ^= 1 << i),
+                ),
+            ],
+          ),
+        ],
         if (widget.chore == null && children.length > 1) ...[
           const SizedBox(height: 12),
           const Text('¿Quién la hace?'),
@@ -726,20 +750,49 @@ class _LimitsForm extends ConsumerStatefulWidget {
   ConsumerState<_LimitsForm> createState() => _LimitsFormState();
 }
 
+/// Lo que se escribe para unos días, antes de guardarlo.
+class _LimitsDraft {
+  final TextEditingController minutes;
+  bool hasDaily, hasHours;
+  int from, to;
+  String? minutesError, hoursError;
+
+  _LimitsDraft(UseLimits? limits)
+      : minutes = TextEditingController(text: '${limits?.dailyMinutes ?? 60}'),
+        hasDaily = limits?.dailyMinutes != null,
+        hasHours = limits?.from != null,
+        from = limits?.from ?? 15 * 60,
+        to = limits?.to ?? 20 * 60;
+
+  int get _minutes => int.tryParse(minutes.text.trim()) ?? 0;
+
+  bool check() {
+    minutesError =
+        hasDaily && (_minutes < 1 || _minutes > maxAdjustmentMinutes)
+            ? 'Escribe un número entre 1 y $maxAdjustmentMinutes.'
+            : null;
+    hoursError = hasHours && from >= to
+        ? 'La hora final debe ser después de la inicial, el mismo día.'
+        : null;
+    return minutesError == null && hoursError == null;
+  }
+
+  UseLimits limits({UseLimits? weekend}) => UseLimits(
+      dailyMinutes: hasDaily ? _minutes : null,
+      from: hasHours ? from : null,
+      to: hasHours ? to : null,
+      weekend: weekend);
+}
+
 class _LimitsFormState extends ConsumerState<_LimitsForm> {
-  late final _limits = widget.child.limits;
-  late final _minutesCtrl =
-      TextEditingController(text: '${_limits.dailyMinutes ?? 60}');
-  late bool _hasDaily = _limits.dailyMinutes != null;
-  late bool _hasHours = _limits.from != null;
-  late int _from = _limits.from ?? 15 * 60;
-  late int _to = _limits.to ?? 20 * 60;
-  String? _minutesError;
-  String? _hoursError;
+  late final _days = _LimitsDraft(widget.child.limits);
+  late final _weekend = _LimitsDraft(widget.child.limits.weekend);
+  late bool _hasWeekend = widget.child.limits.weekend != null;
 
   @override
   void dispose() {
-    _minutesCtrl.dispose();
+    _days.minutes.dispose();
+    _weekend.minutes.dispose();
     super.dispose();
   }
 
@@ -755,26 +808,65 @@ class _LimitsFormState extends ConsumerState<_LimitsForm> {
   }
 
   Future<void> _save() async {
-    final minutes = int.tryParse(_minutesCtrl.text.trim()) ?? 0;
-    setState(() {
-      _minutesError = _hasDaily && (minutes < 1 || minutes > maxAdjustmentMinutes)
-          ? 'Escribe un número entre 1 y $maxAdjustmentMinutes.'
-          : null;
-      _hoursError = _hasHours && _from >= _to
-          ? 'La hora final debe ser después de la inicial, el mismo día.'
-          : null;
-    });
-    if (_minutesError != null || _hoursError != null) return;
+    // Los dos, para mostrar todos los errores a la vez.
+    final areValid = [_days.check(), !_hasWeekend || _weekend.check()];
+    setState(() {});
+    if (areValid.contains(false)) return;
     final saved = await runAction(
         context,
-        () => ref.read(choreActionsProvider).setLimits(
-            widget.child,
-            UseLimits(
-                dailyMinutes: _hasDaily ? minutes : null,
-                from: _hasHours ? _from : null,
-                to: _hasHours ? _to : null)));
+        () => ref.read(choreActionsProvider).setLimits(widget.child,
+            _days.limits(weekend: _hasWeekend ? _weekend.limits() : null)));
     if (saved && mounted) Navigator.pop(context);
   }
+
+  List<Widget> _fields(_LimitsDraft draft) => [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Máximo por día'),
+          value: draft.hasDaily,
+          onChanged: (on) => setState(() => draft.hasDaily = on),
+        ),
+        if (draft.hasDaily)
+          TextField(
+            controller: draft.minutes,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+                labelText: 'Minutos por día', errorText: draft.minutesError),
+          ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Solo en un horario'),
+          value: draft.hasHours,
+          onChanged: (on) => setState(() => draft.hasHours = on),
+        ),
+        if (draft.hasHours)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton(
+                onPressed: () async {
+                  final hour = await _pickHour(draft.from);
+                  if (mounted) setState(() => draft.from = hour);
+                },
+                child: Text('Desde ${hourLabel(draft.from)}'),
+              ),
+              OutlinedButton(
+                onPressed: () async {
+                  final hour = await _pickHour(draft.to);
+                  if (mounted) setState(() => draft.to = hour);
+                },
+                child: Text('Hasta ${hourLabel(draft.to)}'),
+              ),
+            ],
+          ),
+        if (draft.hoursError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(draft.hoursError!,
+                style: TextStyle(color: context.scheme.error)),
+          ),
+      ];
 
   @override
   Widget build(BuildContext context) => Column(
@@ -788,55 +880,34 @@ class _LimitsFormState extends ConsumerState<_LimitsForm> {
           const Text(
               'Los minutos que no alcance a usar se quedan guardados para otro día.'),
           const SizedBox(height: 8),
+          if (_hasWeekend) const _DaysTitle('Lunes a viernes'),
+          ..._fields(_days),
+          const Divider(height: 24),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Máximo por día'),
-            value: _hasDaily,
-            onChanged: (on) => setState(() => _hasDaily = on),
+            title: const Text('Otros límites el fin de semana'),
+            value: _hasWeekend,
+            onChanged: (on) => setState(() => _hasWeekend = on),
           ),
-          if (_hasDaily)
-            TextField(
-              controller: _minutesCtrl,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                  labelText: 'Minutos por día', errorText: _minutesError),
-            ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Solo en un horario'),
-            value: _hasHours,
-            onChanged: (on) => setState(() => _hasHours = on),
-          ),
-          if (_hasHours)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton(
-                  onPressed: () async {
-                    final hour = await _pickHour(_from);
-                    if (mounted) setState(() => _from = hour);
-                  },
-                  child: Text('Desde ${hourLabel(_from)}'),
-                ),
-                OutlinedButton(
-                  onPressed: () async {
-                    final hour = await _pickHour(_to);
-                    if (mounted) setState(() => _to = hour);
-                  },
-                  child: Text('Hasta ${hourLabel(_to)}'),
-                ),
-              ],
-            ),
-          if (_hoursError != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(_hoursError!,
-                  style: TextStyle(color: context.scheme.error)),
-            ),
+          if (_hasWeekend) ...[
+            const _DaysTitle('Sábado y domingo'),
+            ..._fields(_weekend),
+            if (!_weekend.hasDaily && !_weekend.hasHours)
+              const Text('Sin límites el sábado y el domingo.'),
+          ],
           const SizedBox(height: 22),
           SaveButton(onPressed: _save, label: 'Guardar límites'),
         ],
+      );
+}
+
+class _DaysTitle extends StatelessWidget {
+  final String text;
+  const _DaysTitle(this.text);
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(text, style: const TextStyle(fontWeight: FontWeight.bold)),
       );
 }
 
@@ -1108,6 +1179,7 @@ class _ChildHomeState extends ConsumerState<ChildHome>
   Widget _content(BuildContext context, ChildProfile child) {
     final colors = context.scheme;
     final cards = context.cashColors.choreCards;
+    final chores = child.chores.where((c) => c.isForToday).toList();
     final now = DateTime.now();
     final using = child.isUsingTime(now);
     final left = child.available(now);
@@ -1189,8 +1261,11 @@ class _ChildHomeState extends ConsumerState<ChildHome>
           const Text('Mis tareas',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          if (child.chores.isEmpty) const Text('No tienes tareas por ahora.'),
-          for (final (i, chore) in child.chores.indexed)
+          if (chores.isEmpty)
+            Text(child.chores.isEmpty
+                ? 'No tienes tareas por ahora.'
+                : 'Hoy no te toca ninguna tarea.'),
+          for (final (i, chore) in chores.indexed)
             Card(
               key: ValueKey(chore.id),
               color: cards[i % cards.length],

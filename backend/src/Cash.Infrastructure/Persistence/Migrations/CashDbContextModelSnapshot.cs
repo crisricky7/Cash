@@ -150,6 +150,9 @@ namespace Cash.Infrastructure.Persistence.Migrations
                     b.Property<bool>("HasLinkedDevice")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("HasWeekendLimits")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("HouseholdId")
                         .HasColumnType("uuid");
 
@@ -175,6 +178,15 @@ namespace Cash.Infrastructure.Persistence.Migrations
                     b.Property<int>("UsageDayMinutes")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("WeekendAllowedFromMinute")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("WeekendAllowedToMinute")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("WeekendDailyLimitMinutes")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("HouseholdId");
@@ -196,6 +208,9 @@ namespace Cash.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Days")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("HouseholdId")
                         .HasColumnType("uuid");

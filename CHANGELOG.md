@@ -9,6 +9,7 @@ Notable changes to this project, built from the git history. Each release of the
 - An icon for the app on Android, iPhone and the web: a white house with a heart, on oak. `app_icon/` puts it in the generated folders.
 - Direct downloads of the Android app in GitHub Releases. `casmy.apk` is for adults and has no sensitive permissions. `casmy-ninos.apk` adds the lock for a child's device.
 - The next 60 days in Copiloto: each known payment and income with the balance after it, and a warning in Hoy when the money does not reach.
+- A daily chore can be only for some days of the week, and a child can have other limits on Saturday and Sunday. Adds the `ChoreDaysAndWeekendLimits` migration.
 - A summary of each child's last four weeks, `GET /api/children/{id}/weeks`.
 - Every tab and form can be read with the phone's letters at twice the size, and every button there has a name for screen readers.
 - A limit of minutes per day and allowed hours for a child's screen time, `PUT /api/children/{id}/limits`. Adds the `ScreenTimeLimits` migration.
