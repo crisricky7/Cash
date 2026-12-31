@@ -356,7 +356,8 @@ class _ChildCard extends ConsumerWidget {
     final now = DateTime.now();
     final using = child.isUsingTime(now);
     final left = child.available(now);
-    final below = hasLargeText(context);
+    // Los límites del fin de semana ocupan dos líneas más.
+    final below = hasLargeText(context) || child.limits.weekend != null;
     final timerButton = using
         ? _ActionButton(
             label: 'Parar',
