@@ -100,7 +100,7 @@ In a shared household:
 | Members | Up to 7 people per household. A person with data in their own household cannot join another one. |
 | Backup | The app reminds, but someone has to save the file. In a shared household only the owner can restore one, while the household is empty, and the other people and the children's devices join again. A copy with more than 50,000 movements cannot be restored in one. |
 | Authentication | Without the recovery code, and without a household owner who can create another, a forgotten password cannot be changed. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
-| Android | CI runs the app on an emulator. It has not been tested on a real phone. It is not in Google Play, so each new version is downloaded and installed by hand. |
+| Android | CI runs the app on an emulator, also as the release build that people install. It has not been tested on a real phone. It is not in Google Play, so each new version is downloaded and installed by hand. |
 | Screen time lock on Android | Only in `casmy-ninos.apk`. Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |
 | Screen time lock on iPhone and iPad | Built and its rules tested, but never seen blocking: that needs a real device with a child's Apple account in Family Sharing. Apple must also approve the [Family Controls](https://developer.apple.com/documentation/familycontrols) distribution permission for the app and for its `.monitor` extension. Turning a timer on or off from another device takes effect when the child opens the app. `ios_lock/install.rb` adds the lock to the generated project, only on a Mac. |
 | Accessibility | Tests check the names of the buttons, the contrast and letters at twice the size. Nobody has used it with a real screen reader yet. |
@@ -335,7 +335,7 @@ Cash/
 │   │   ├── shopping.dart, shopping_view.dart  # Shopping list
 │   │   ├── models.dart, providers.dart, storage.dart
 │   ├── test/                  # Flutter tests
-│   ├── integration_test/      # A full session, the notifications and the photo reader, on a device
+│   ├── integration_test/      # A full session, the notifications and the photo reader, on a device. Two of them also in a release build
 │   ├── packages/text_reader/  # Reads the text of a photo with ML Kit on Android and Vision on iOS
 │   ├── app_icon/, android_lock/, android_reminders/, android_signing/, ios_lock/  # What tool/create_platforms.sh adds to the generated folders
 │   ├── tool/                  # Platform folders, APKs and Android test scripts
