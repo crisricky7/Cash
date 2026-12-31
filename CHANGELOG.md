@@ -101,6 +101,7 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Fixed
 
+- On a phone, a touch outside a form with the keyboard open closes only the keyboard. It closed the form and lost what was written. The key of the keyboard also goes to the next field and signs in.
 - The key of the keyboard adds a person in Familia, or creates the invitation.
 - Dark mode stays on after closing the app.
 - The chart of the last months fits with letters at twice the size, also with twelve of them.

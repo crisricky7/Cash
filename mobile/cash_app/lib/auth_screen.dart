@@ -200,6 +200,18 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // La tecla del teclado pasa al dato siguiente, y en el último entra.
+    final lastField = _isRegisterMode && AppConfig.isShared
+        ? _inviteCtrl
+        : _isRegisterMode || _isRecoverMode
+            ? _confirmPassCtrl
+            : _passCtrl;
+    TextInputAction keyFor(TextEditingController field) =>
+        field == lastField ? TextInputAction.done : TextInputAction.next;
+    void onKey(TextEditingController field) {
+      if (field == lastField) _submitAuth();
+    }
+
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -278,6 +290,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                           if (_isRegisterMode) ...[
                             TextField(
                               controller: _nameCtrl,
+                              textInputAction: TextInputAction.next,
                               textCapitalization: TextCapitalization.words,
                               decoration: InputDecoration(
                                 labelText: tr('Tu Nombre Completo'),
@@ -289,6 +302,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                           ],
                           TextField(
                             controller: _emailCtrl,
+                            textInputAction: TextInputAction.next,
                             keyboardType: TextInputType.emailAddress,
                             decoration: InputDecoration(
                               labelText: tr('Correo Electrónico'),
@@ -300,6 +314,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                           if (_isRecoverMode) ...[
                             TextField(
                               controller: _codeCtrl,
+                              textInputAction: TextInputAction.next,
                               textCapitalization: TextCapitalization.characters,
                               decoration: InputDecoration(
                                 labelText: tr('Código de recuperación'),
@@ -316,6 +331,8 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                           TextField(
                             controller: _passCtrl,
                             obscureText: true,
+                            textInputAction: keyFor(_passCtrl),
+                            onSubmitted: (_) => onKey(_passCtrl),
                             decoration: InputDecoration(
                               labelText: _isRecoverMode
                                   ? tr('Contraseña nueva')
@@ -328,6 +345,8 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                             TextField(
                               controller: _confirmPassCtrl,
                               obscureText: true,
+                              textInputAction: keyFor(_confirmPassCtrl),
+                              onSubmitted: (_) => onKey(_confirmPassCtrl),
                               decoration: InputDecoration(
                                 labelText: tr('Confirmar Contraseña'),
                                 prefixIcon: const Icon(Icons.verified_user_outlined),
@@ -337,6 +356,7 @@ class _RealAuthScreenState extends ConsumerState<RealAuthScreen> {
                               const SizedBox(height: 12),
                               TextField(
                                 controller: _inviteCtrl,
+                                onSubmitted: (_) => _submitAuth(),
                                 decoration: InputDecoration(
                                   labelText: tr('Invitación (opcional)'),
                                   helperText:

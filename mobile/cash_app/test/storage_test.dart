@@ -93,12 +93,14 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: CashApp()));
     await tester.pumpAndSettle();
 
-    Future<void> logIn(String password, Finder result) async {
+    Future<void> logIn(String password, Finder result, {bool withKeyboard = false}) async {
       await tester.enterText(find.widgetWithText(TextField, 'Correo Electrónico'), _email);
       await tester.enterText(find.widgetWithText(TextField, 'Contraseña'), password);
       // Hashing is real work, so it needs real time.
       await tester.runAsync(() async {
-        await tester.tap(find.byWidgetPredicate((w) => w is FilledButton).first);
+        await (withKeyboard
+            ? tester.testTextInput.receiveAction(TextInputAction.done)
+            : tester.tap(find.byWidgetPredicate((w) => w is FilledButton).first));
         for (var i = 0; i < 100 && result.evaluate().isEmpty; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 100));
           await tester.pump();
@@ -110,7 +112,7 @@ void main() {
 
     await logIn('wrong-pass', find.textContaining('incorrect'));
     expect(find.byType(CompleteHomeShell), findsNothing);
-    await logIn('demo-pass', find.byType(CompleteHomeShell));
+    await logIn('demo-pass', find.byType(CompleteHomeShell), withKeyboard: true);
     expect(jsonDecode(globalPrefs.getString('cash_prod_users_v2')!), hasLength(1));
   });
 }
