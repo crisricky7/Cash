@@ -173,6 +173,26 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
     return _otherAccounts.any((a) => a.name == name) ? name : null;
   }
 
+  /// Elige la categoría o la otra cuenta de la fila [i], y de las siguientes que se llaman igual y tenían lo mismo.
+  void _choose(int i, String value) => setState(() {
+        final rows = _statement!.rows;
+        final before = (_categories[i], _others[i]);
+        for (var j = i; j < rows.length; j++) {
+          if (j > i &&
+              ((_categories[j], _others[j]) != before ||
+                  rows[j].amount > 0 != rows[i].amount > 0 ||
+                  !isSameText(rows[j].description, rows[i].description))) {
+            continue;
+          }
+          if (value.startsWith(_transfer)) {
+            _others[j] = value.substring(_transfer.length);
+          } else {
+            _others.remove(j);
+            _categories[j] = value;
+          }
+        }
+      });
+
   /// La fila [i] pasa de gasto a ingreso, o al revés.
   void _swapRow(int i) => setState(() {
         final row = _statement!.rows[i] = _statement!.rows[i].swapped;
@@ -398,16 +418,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                                 ? tr('No es un ingreso, es un gasto')
                                 : tr('No es un gasto, es un ingreso'))),
                       ],
-                      onChanged: (v) => v == ''
-                          ? _swapRow(i)
-                          : setState(() {
-                              if (v!.startsWith(_transfer)) {
-                                _others[i] = v.substring(_transfer.length);
-                              } else {
-                                _others.remove(i);
-                                _categories[i] = v;
-                              }
-                            }),
+                      onChanged: (v) => v == '' ? _swapRow(i) : _choose(i, v!),
                     ),
                   ),
                 if (_bills[i]?.bill case final bill?

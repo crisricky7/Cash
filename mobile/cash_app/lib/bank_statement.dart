@@ -393,20 +393,21 @@ Set<int> alreadyRecorded(
   return found;
 }
 
-/// Los movimientos de [existing] que se llaman como [row], primero los más recientes.
-List<TxItem> _sameText(StatementRow row, List<TxItem> existing) {
-  // Los números cambian en cada compra: "POS 0012 MI COMISARIATO". El IVA lo añade una factura.
+/// Si dos movimientos se llaman igual. Los números cambian en cada compra: "POS 0012 MI COMISARIATO". El IVA lo
+/// añade una factura.
+bool isSameText(String a, String b) {
   String key(String text) => normalizeText(text)
       .replaceAll(RegExp(r'\(iva:[^)]*\)'), '')
       .replaceAll(RegExp(r'[^a-zñ]+'), ' ')
       .trim();
-  final text = key(row.description);
-  return [
-    if (text.isNotEmpty)
-      for (final t in existing)
-        if (key(t.description) == text) t
-  ]..sort((a, b) => b.date.compareTo(a.date));
+  return key(a).isNotEmpty && key(a) == key(b);
 }
+
+/// Los movimientos de [existing] que se llaman como [row], primero los más recientes.
+List<TxItem> _sameText(StatementRow row, List<TxItem> existing) => [
+      for (final t in existing)
+        if (isSameText(row.description, t.description)) t
+    ]..sort((a, b) => b.date.compareTo(a.date));
 
 /// La categoría que la persona usó la última vez para algo igual, o la que mejor va con el texto.
 String? categoryFor(

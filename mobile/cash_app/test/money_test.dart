@@ -95,6 +95,34 @@ void main() {
       expect(parse('Aguacate 1.50')!.category, 'Supermercado');
     });
 
+    test('shops and companies that a bank writes only by their name', () {
+      final own = [
+        for (final (i, name) in [
+          'Supermercado y Alimentación', 'Servicios Básicos (Luz/Agua/Internet)', 'Educación y Salud', //
+          'Transporte y Combustible', 'Restaurantes, Salidas y Ocio'
+        ].indexed)
+          CategoryModel(id: '$i', name: name, type: 2, monthlyBudget: 0)
+      ];
+      expect({
+        for (final text in [
+          'POS 0012 PRIMAX QUITO', 'UBER *TRIP', 'UBER *EATS', 'Netflix.com', 'FYBECA 120', 'CNEL EP PLANILLA', //
+          'Restaurante El Sol', "McDonald's", 'MI COMISARIATO', 'SUPERMAXI'
+        ])
+          text: SmartInputParser.suggestCategory(text, own, 2)!.name.split(RegExp('[ ,]')).first
+      }, {
+        'POS 0012 PRIMAX QUITO': 'Transporte',
+        'UBER *TRIP': 'Transporte',
+        'UBER *EATS': 'Restaurantes',
+        'Netflix.com': 'Restaurantes',
+        'FYBECA 120': 'Educación',
+        'CNEL EP PLANILLA': 'Servicios',
+        'Restaurante El Sol': 'Restaurantes',
+        "McDonald's": 'Restaurantes',
+        'MI COMISARIATO': 'Supermercado',
+        'SUPERMAXI': 'Supermercado',
+      });
+    });
+
     test('a named account wins', () {
       expect(parse('Pan 2 bolsillo')!.accountName, 'Bolsillo');
     });

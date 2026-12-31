@@ -129,6 +129,38 @@ void main() {
     expect(find.text('Pasó a Efectivo Disponible'), findsOneWidget);
   });
 
+  testWidgets('a category goes also to the next rows with the same text', (tester) async {
+    await open(tester);
+    await paste(tester,
+        'Fecha;Detalle;Valor\n24/12/2026;TIENDA 1;-1\n23/12/2026;TIENDA 2;-2\n22/12/2026;PANADERIA;-3\n21/12/2026;TIENDA 3;-4\n20/12/2026;TIENDA 4;5');
+    Future<void> choose(int row, String option) async {
+      await tester.tap(find.byType(DropdownButton<String>).at(row));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+    }
+
+    // One chosen by hand stays.
+    await choose(3, 'Pasó a Efectivo Disponible');
+    await choose(1, 'Transporte y Combustible');
+    await choose(0, 'Educación y Salud');
+    await tester.tap(find.text('Guardar 5'));
+    await tester.pumpAndSettle();
+    expect({for (final t in container.read(transactionsListProvider)) t.description: t.categoryName}, {
+      'TIENDA 1': 'Educación y Salud',
+      'TIENDA 2': 'Transporte y Combustible',
+      'PANADERIA': 'Supermercado y Alimentación',
+      'TIENDA 3': 'Transferencia',
+      'TIENDA 4': 'Sueldo / Ingreso Principal',
+    });
+
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    await paste(tester, 'Fecha;Detalle;Valor\n14/12/2026;KIOSCO 1;-1\n13/12/2026;KIOSCO 2;-2\n12/12/2026;KIOSCO 3;3');
+    await choose(0, 'Educación y Salud');
+    expect(find.text('Educación y Salud'), findsNWidgets(2));
+  });
+
   testWidgets('what the file does not say can be changed, all at once or one by one', (tester) async {
     await open(tester);
     await paste(tester, 'Fecha;Detalle;Valor\n24/12/2026;Cine;20\n23/12/2026;Sueldo;50');

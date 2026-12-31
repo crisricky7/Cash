@@ -119,18 +119,35 @@ class SmartInputParser {
         numbers.last;
   }
 
-  // Palabras frecuentes y una parte del nombre de la categoría que les corresponde.
+  // Palabras frecuentes y una parte del nombre de la categoría que les corresponde. También los comercios que un
+  // banco del Ecuador escribe solo con su nombre. Los supermercados no hacen falta: es lo que queda sin otra pista.
   static const _knownWords = [
     (['honorario', 'cobro', 'abono'], 'honorario'),
-    (['taxi', 'uber', 'bus', 'gasolina', 'gasoline', 'parking'], 'transporte'),
-    (['luz', 'agua', 'internet', 'plan', 'electricity', 'phone'], 'servicio'),
-    (['farmacia', 'medico', 'medicina', 'pharmacy', 'doctor', 'medicine'], 'salud'),
-    (['colegio', 'escuela', 'school', 'tuition'], 'educa'),
+    // Antes que "uber", por Uber Eats.
+    (['eats', 'pedidosya', 'rappi', 'kfc', 'mcdonald', 'restaurante', 'restaurant'], 'restaurante'),
+    ([
+      'taxi', 'uber', 'bus', 'gasolina', 'gasoline', 'parking', //
+      'didi', 'indrive', 'cabify', 'primax', 'petroecuador', 'terpel', 'mobil',
+      'gasolinera', 'combustible', 'peaje', 'parqueadero'
+    ], 'transporte'),
+    ([
+      'luz', 'agua', 'internet', 'plan', 'electricity', 'phone', //
+      'electrica', 'cnel', 'eeq', 'centrosur', 'epmaps', 'interagua', 'etapa',
+      'cnt', 'claro', 'movistar', 'tuenti', 'netlife', 'xtrim', 'puntonet'
+    ], 'servicio'),
+    ([
+      'farmacia', 'medico', 'medicina', 'pharmacy', 'doctor', 'medicine', //
+      'fybeca', 'sanasana', 'medicity', 'clinica', 'hospital', 'dentista'
+    ], 'salud'),
+    (['colegio', 'escuela', 'universidad', 'school', 'tuition'], 'educa'),
     ([
       'cafe', 'cine', 'almuerzo', 'cena', 'salida', 'pizza', //
       'coffee', 'movie', 'breakfast', 'lunch', 'dinner'
     ], 'restaurante'),
-    (['cine', 'salida', 'movie'], 'ocio'),
+    ([
+      'cine', 'salida', 'movie', //
+      'netflix', 'spotify', 'disney', 'hbo', 'cinemark', 'supercines', 'multicines'
+    ], 'ocio'),
   ];
 
   static Set<String> _words(String text) =>
