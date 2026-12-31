@@ -87,6 +87,10 @@ List<double> _amountsIn(String text) {
 final _isTotal = RegExp(r'\bt[o0]ta[l1i]\b|\ba pagar\b|\bimporte\b');
 final _isOtherTotal = RegExp(
     r'sub\s?-?\s?t[o0]ta[l1i]|\bsin\b|\bde?sct|descuento|ahorro|\bitems?\b|articulos|unidades|productos|cantidad|puntos|impuesto|\bice\b|propina');
+
+/// Los títulos de las columnas de los productos también dicen "TOTAL".
+final _isHeader = RegExp(
+    r'\bcant|\bdescrip|\bdetalle\b|\bproducto\b|\bprecio\b|\b[pv]\.?\s?unit');
 final _isTax = RegExp(r'\bi\s?\.?\s?v\s?\.?\s?a\b');
 final _isIncluded = RegExp(r'\binc|\bcon iva\b');
 
@@ -95,6 +99,10 @@ final _isPayment = RegExp(r'efectivo|recib|cambio|vuelto|entreg|saldo|cupo');
 
 /// En la fila del total o del IVA, "14 38" es un monto que perdió el punto. En otra, sería una hora o una cantidad.
 final _withoutPoint = RegExp(r'(?:^|[\s$])(\d{1,4})\s(\d{2})$');
+
+/// Un monto y nada más. Con una palabra al lado, es el precio de un producto.
+bool _isOnlyAmount(String text) => RegExp(r'^[\doli.,\s]+$')
+    .hasMatch(text.replaceAll(RegExp(r'us\$|usd|\$|\bs\b'), ''));
 
 List<double> _amountsOf(_Row row) {
   final split = row.amounts.isEmpty ? _withoutPoint.firstMatch(row.text) : null;
@@ -107,9 +115,12 @@ double? _total(List<_Row> rows) {
   final found = <double>[];
   var isNamed = false;
   for (final (i, row) in rows.indexed) {
-    if (!_isTotal.hasMatch(row.text) ||
-        _isOtherTotal.hasMatch(row.text) ||
-        _isPayment.hasMatch(row.text)) {
+    if (!_isTotal.hasMatch(row.text)) continue;
+    if (row.amounts.isEmpty && _isHeader.hasMatch(row.text)) {
+      isNamed = true;
+      continue;
+    }
+    if (_isOtherTotal.hasMatch(row.text) || _isPayment.hasMatch(row.text)) {
       continue;
     }
     if (_isTax.hasMatch(row.text) && !_isIncluded.hasMatch(row.text)) continue;
@@ -118,7 +129,7 @@ double? _total(List<_Row> rows) {
     // El monto también puede estar solo, debajo.
     if (amounts.isEmpty &&
         i + 1 < rows.length &&
-        !rows[i + 1].text.contains(RegExp('[a-z]{4}'))) {
+        _isOnlyAmount(rows[i + 1].text)) {
       amounts = _amountsOf(rows[i + 1]);
     }
     if (amounts.isNotEmpty) found.add(amounts.last);

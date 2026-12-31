@@ -87,6 +87,7 @@ Muebles Demo Cía. Ltda.
 TOTAL A PAGAR
 \$ 1,234.56
 '''), ('Muebles Demo Cía. Ltda.', 1234.56, null, DateTime(2026, 12, 15)));
+    expect(_read('Bazar Demo\nPrecio total | 9.99').$2, 9.99);
     expect(_read('''
 Farmacia Demo
 Total IVA incluido: 3.45
@@ -112,6 +113,17 @@ Arroz | 7.00
 Atún | 2.75
 TOTAL \$ | 570
 '''), ('Tienda Demo', null, null, null));
+    // The titles of the table say "total" too.
+    for (final bottom in ['', 'VALOR TOTAL']) {
+      expect(_read('''
+Tienda Demo
+CANT DESCRIPCION | TOTAL
+1 PAN | 2.00
+1 LECHE | 1.10
+$bottom
+''').$2, null);
+    }
+    expect(_read('Tienda Demo\nTOTAL\n1 PAN | 2.00').$2, null);
     // But a lost point is easy to put back.
     expect(_read('''
 Tienda Demo
