@@ -76,6 +76,7 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Changed
 
+- Familia says why nobody can be invited while the data is only on the device, and that the personal mode becomes the family mode when a person is added.
 - The transactions are saved as an Excel file, `.xlsx`, instead of CSV. With the regional settings of Ecuador, Excel uses the comma for decimals and opened the CSV in a single column. The report of a month saves the file too, instead of copying text.
 - The balance of a credit card is what is owed. The app asked for its available balance before, and added it to the money to spend. A card that has a positive balance no longer counts as money, until someone writes what is owed.
 - An open app only downloads the household again when something may have changed, `GET /api/version`.

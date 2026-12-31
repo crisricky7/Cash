@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'account_dialogs.dart';
 import 'api_client.dart';
+import 'app_name.dart';
 import 'backup.dart';
 import 'common_widgets.dart';
 import 'household_actions.dart';
@@ -113,7 +114,7 @@ class _FamilyViewState
                 Text(
                   isFamily
                       ? tr('Los gastos de todas las personas se suman y se calcula cuánto corresponde a cada una.')
-                      : tr('Cuando haya más de una persona, verás los gastos de cada una y el reparto.'),
+                      : tr('Pasa automáticamente a Modo Familiar cuando hay más de una persona. Entonces verás los gastos de cada una y el reparto.'),
                   style: const TextStyle(fontSize: 12),
                 ),
               ],
@@ -186,6 +187,20 @@ class _FamilyViewState
             ),
           ),
         ),
+
+        // Sin servidor solo se agregan nombres. Quien busca cómo invitar debe saber por qué no puede.
+        if (!AppConfig.isShared)
+          Card(
+            margin: const EdgeInsets.only(top: 12),
+            child: ListTile(
+              leading: const Icon(Icons.group_add_outlined),
+              title: Text(tr('Invitar a tu hogar'),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(tr(
+                  'Todavía no se puede: {} guarda tus datos solo en este dispositivo. Más adelante podrás enviar desde aquí un enlace, y cada persona entrará desde su teléfono con su propia cuenta.',
+                  [appName])),
+            ),
+          ),
 
         if (pendingInvites.isNotEmpty) ...[
           const SizedBox(height: 16),
