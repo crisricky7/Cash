@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'english.dart';
+import 'money.dart';
 import 'storage.dart';
 
 // ============================================================================
@@ -80,6 +81,23 @@ String _translate(String text) {
     }
   }
   return text;
+}
+
+/// Lo que está guardado en español sin [wanted], y se muestra con él. El servidor busca en lo guardado.
+/// [names] son los nombres de las cuentas y las categorías.
+Set<String> storedTexts(String wanted, Iterable<String> names) {
+  if (_current == Language.spanish) return const {};
+  final text = normalizeText(wanted.trim());
+  bool has(String value) => normalizeText(value).contains(text);
+  // De "Abono a {}" se busca lo que no cambia.
+  String longest(String value) =>
+      value.split('{}').reduce((a, b) => b.length > a.length ? b : a).trim();
+  return {
+    for (final name in names)
+      if (has(trFilled(name))) name,
+    for (final MapEntry(:key, :value) in englishWritten.entries)
+      if (value.split('{}').any(has)) longest(key),
+  }..removeWhere(has);
 }
 
 /// Lo que se guarda al corregir [stored], que se mostró con [trFilled]. Si la persona no lo cambió, queda como estaba.

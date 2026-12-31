@@ -873,9 +873,8 @@ const english = <String, String>{
   'aparta {} al mes': 'set aside {} a month',
 };
 
-/// La de los textos que llegan ya completos, que lee [trFilled].
-const englishFilled = <String, String>{
-  // Lo que la app anota con sus propias palabras
+/// La de lo que la app anota con sus propias palabras.
+const englishWritten = <String, String>{
   'Banco': 'Bank',
   'Billetera Digital': 'Digital wallet',
   'Efectivo': 'Cash',
@@ -897,6 +896,7 @@ const englishFilled = <String, String>{
   'Deseos / Estilo de Vida (30%)': 'Wants / lifestyle (30%)',
   'Ahorro / Deudas (20%)': 'Savings / debts (20%)',
   'Transferencia': 'Transfer',
+  'Factura': 'Invoice',
   'Compras': 'Shopping',
   'General': 'General',
   'Movimiento del banco': 'Bank transaction',
@@ -934,7 +934,11 @@ const englishFilled = <String, String>{
   '{} (cuota {}/{})': '{} (installment {}/{})',
   '{} (IVA: \${})': '{} (VAT: \${})',
   'Transferencia: {} → {}': 'Transfer: {} → {}',
+};
 
+/// La de los textos que llegan ya completos, que lee [trFilled].
+const englishFilled = <String, String>{
+  ...englishWritten,
   // Lo que responde el bloqueo del dispositivo
   'Demasiados intentos. Espera {} min.': 'Too many attempts. Wait {} min.',
   'El PIN no es correcto.': 'The PIN is not correct.',

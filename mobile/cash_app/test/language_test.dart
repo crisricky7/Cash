@@ -175,6 +175,15 @@ void main() {
     for (final text in ['payment to', 'abono', 'cash on']) {
       expect(MovementFilter(text: text).matches(payment), isTrue, reason: text);
     }
+
+    // The server looks in what is stored, so it gets the words in Spanish too.
+    const names = ['Mi banco', 'Efectivo Disponible'];
+    expect(storedTexts('Payment to', names), {'Abono a'});
+    expect(storedTexts('cash on', names), {'Efectivo Disponible'});
+    expect(storedTexts('invoice', names), {'Factura'});
+    expect(storedTexts('banco', names), isEmpty, reason: 'The same word already finds it');
+    container.read(languageProvider.notifier).choose(Language.spanish);
+    expect(storedTexts('cash on', names), isEmpty);
   });
 
   test('the first time, the app takes the language of the device', () async {

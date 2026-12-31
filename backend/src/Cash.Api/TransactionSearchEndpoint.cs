@@ -37,14 +37,15 @@ public static class TransactionSearchEndpoint
 }
 
 /// <summary>The same filters for the search and for the export.</summary>
+/// <param name="Text">A movement matches with any of them. The app shows some stored names in other languages, and sends both.</param>
 /// <param name="From">First day.</param>
 /// <param name="To">Last day, included.</param>
-public record TransactionQuery(string? Text, decimal? Amount, TransactionType? Type, Guid? AccountId, Guid? CategoryId, string? Member, DateOnly? From, DateOnly? To)
+public record TransactionQuery(string[]? Text, decimal? Amount, TransactionType? Type, Guid? AccountId, Guid? CategoryId, string? Member, DateOnly? From, DateOnly? To)
 {
     public TransactionFilter ToFilter(HouseholdCalendar calendar) => new(
         From is { } from ? calendar.StartOfDay(from) : null,
         To is { } to && to < DateOnly.MaxValue ? calendar.StartOfDay(to.AddDays(1)) : null,
-        string.IsNullOrWhiteSpace(Text) ? null : Text, Amount, Type, AccountId, CategoryId, Member);
+        Text?.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray(), Amount, Type, AccountId, CategoryId, Member);
 }
 
 /// <param name="Next">What to send as "after" to get the next page. Null on the last one.</param>

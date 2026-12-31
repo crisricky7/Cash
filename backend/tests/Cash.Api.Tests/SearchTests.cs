@@ -48,6 +48,8 @@ public class SearchTests(CashApiFixture api)
         Assert.Equal([10m], await AmountsAsync("text=cafe"));
         Assert.Equal([10m], await AmountsAsync("text=MAÑANA"));
         Assert.Empty(await AmountsAsync("text=manana"));
+        Assert.Equal([25.5m, 10m], await AmountsAsync("text=venta&text=cafe&text=nothing"));
+        Assert.Equal(4, (await AmountsAsync("text=%20")).Count);
         // A percent sign is only a character of the text.
         Assert.Equal([25.5m], await AmountsAsync("text=0%25%20a"));
         Assert.Empty(await AmountsAsync("text=%25venta"));

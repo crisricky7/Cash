@@ -1092,10 +1092,18 @@ class SharedHouseholdActions implements HouseholdActions {
   Future<MovementPage> searchMovements(MovementFilter filter,
       {String? after}) async {
     final amount = parseAmount(filter.text);
+    final text = filter.text.trim();
     final query = Uri(queryParameters: {
       'count': '100',
       if (after != null) 'after': after,
-      if (filter.text.trim().isNotEmpty) 'text': filter.text.trim(),
+      if (text.isNotEmpty)
+        'text': {
+          text,
+          ...storedTexts(text, [
+            for (final a in _ref.read(accountsProvider)) a.name,
+            for (final c in _ref.read(categoriesProvider)) c.name
+          ])
+        },
       if (amount != null) 'amount': '$amount',
       if (filter.type != null) 'type': '${filter.type}',
       if (filter.category != null) 'categoryId': _categoryId(filter.category!),
