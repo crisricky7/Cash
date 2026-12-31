@@ -51,7 +51,8 @@ class Forecast {
       steps.where((s) => !s.payment.isIncome && s.balance < 0).firstOrNull;
 }
 
-/// Suma y resta a [balance] los pagos fijos, los ingresos fijos, las cuotas y los préstamos con fecha, en orden.
+/// Suma y resta a [balance] los pagos fijos, los ingresos fijos, las cuotas, y los préstamos y tarjetas con fecha,
+/// en orden.
 ///
 /// Un pago atrasado se cuenta hoy.
 Forecast forecast(
@@ -110,13 +111,22 @@ Forecast forecast(
   ], late: payments.where(isLate).toList());
 }
 
+/// Las tarjetas sin fecha de pago. Lo que se debe en ellas se descuenta desde hoy.
+final _undatedCardsProvider = Provider<List<AccountModel>>((ref) => ref
+    .watch(moneyAccountsProvider)
+    .where((a) => a.isCard && a.dueDate == null)
+    .toList());
+
 final forecastProvider = Provider<Forecast>((ref) => forecast(
-    ref.watch(moneyAccountsProvider).fold(0.0, (s, a) => s + a.balance),
+    [
+      ...ref.watch(moneyAccountsProvider).where((a) => !a.isCard),
+      ...ref.watch(_undatedCardsProvider),
+    ].fold(0.0, (s, a) => s + a.money),
     ref.watch(recurringBillsProvider),
     ref.watch(installmentsProvider),
     ref.watch(transactionsListProvider),
     ref.watch(todayProvider),
-    loans: ref.watch(loansProvider)));
+    loans: ref.watch(debtsProvider)));
 
 /// El pago de los próximos 30 días para el que no alcanza el dinero.
 ///
@@ -157,6 +167,9 @@ class _ForecastCardState extends ConsumerState<ForecastCard> {
     final small =
         TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant);
     final steps = _all ? plan.steps : plan.steps.take(_shown).toList();
+    final owed = ref
+        .watch(_undatedCardsProvider)
+        .fold(0.0, (s, a) => s - a.money);
 
     return Card(
       child: Padding(
@@ -189,7 +202,7 @@ class _ForecastCardState extends ConsumerState<ForecastCard> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                        tr('Hoy tienes {}. No cuenta los gastos del día a día.{}{}', [currency.format(plan.start), plan.late.isEmpty ? '' : tr(' Tampoco cuenta {}, que todavía no llega.', [plan.late.map((p) => trFilled(p.title)).join(', ')]), hasIncome ? '' : tr(' Agrega tu sueldo en Billeteras, con "+ Ingreso Fijo", para contarlo también.')]),
+                        tr('Hoy tienes {}{}. No cuenta los gastos del día a día.{}{}', [currency.format(plan.start), owed == 0 ? '' : tr(', sin los {} que debes en tarjetas', [currency.format(owed)]), plan.late.isEmpty ? '' : tr(' Tampoco cuenta {}, que todavía no llega.', [plan.late.map((p) => trFilled(p.title)).join(', ')]), hasIncome ? '' : tr(' Agrega tu sueldo en Billeteras, con "+ Ingreso Fijo", para contarlo también.')]),
                         style: small),
                   ],
                 ],

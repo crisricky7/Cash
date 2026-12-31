@@ -49,7 +49,7 @@ class AlertsCard extends ConsumerWidget {
     final budgets = budgetAlerts(
         ref.watch(categoriesProvider), ref.watch(monthsProvider).last);
     final coming = comingPayments(ref.watch(recurringBillsProvider), now,
-        loans: ref.watch(loansProvider));
+        loans: ref.watch(debtsProvider));
     final short = ref.watch(shortPaymentProvider);
     if (soon.isEmpty && budgets.isEmpty && coming.isEmpty && short == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;

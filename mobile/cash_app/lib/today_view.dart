@@ -88,7 +88,10 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
       _selectedAuthor = members.first.name;
     }
 
-    final totalBalance = accounts.fold(0.0, (s, a) => s + a.balance);
+    // Lo que se debe en tarjetas ya se gastó.
+    final totalBalance = accounts.fold(0.0, (s, a) => s + a.money);
+    final cardDebt =
+        accounts.where((a) => a.isCard).fold(0.0, (s, a) => s - a.money);
     final loans = ref.watch(loansProvider);
     final netWorth = totalBalance + loans.fold(0.0, (s, a) => s + a.balance);
     final bankBalance = accounts
@@ -110,9 +113,10 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     final savingsRate =
         income > 0 ? ((income - expense) / income * 100).clamp(0.0, 100.0) : 0.0;
 
-    final due = duePayments(bills, installments, allTx, now, loans: loans);
+    final due = duePayments(bills, installments, allTx, now,
+        loans: ref.watch(debtsProvider));
     final pendingPayments = due
-        .where((p) => !p.isIncome)
+        .where((p) => !p.isIncome && !(p.loan?.isCard ?? false))
         .fold(0.0, (s, p) => s + p.amount);
     final freeMonthMoney =
         (totalBalance - pendingPayments).clamp(0.0, double.infinity);
@@ -157,9 +161,13 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                           style: const TextStyle(
                               fontSize: 36, fontWeight: FontWeight.bold),
                         ),
-                        if (pendingPayments > 0)
+                        if (pendingPayments + cardDebt > 0)
                           Text(
-                              tr('Ya descuenta {} de pagos de este mes', [currency.format(pendingPayments)]),
+                              cardDebt == 0
+                                  ? tr('Ya descuenta {} de pagos de este mes', [currency.format(pendingPayments)])
+                                  : pendingPayments == 0
+                                      ? tr('Ya descuenta {} que debes en tarjetas', [currency.format(cardDebt)])
+                                      : tr('Ya descuenta {} de pagos de este mes y {} que debes en tarjetas', [currency.format(pendingPayments), currency.format(cardDebt)]),
                               style: const TextStyle(fontSize: 12)),
                         const SizedBox(height: 6),
                         Wrap(
@@ -230,6 +238,12 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                       label: tr('Efectivo Disponible'),
                       amount: currency.format(cashBalance),
                     ),
+                    if (cardDebt > 0)
+                      _BalancePill(
+                        icon: Icons.credit_card,
+                        label: tr('Debes en Tarjetas'),
+                        amount: currency.format(cardDebt),
+                      ),
                   ],
                 ),
               ],

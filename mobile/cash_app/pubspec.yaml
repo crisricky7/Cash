@@ -24,6 +24,8 @@ dependencies:
   image_picker: ^1.2.4
   text_reader:
     path: packages/text_reader
+  archive: ^4.8.3
+  xml: ^7.4.0
 
 dev_dependencies:
   integration_test:

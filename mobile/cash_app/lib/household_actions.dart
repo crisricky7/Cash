@@ -54,7 +54,7 @@ abstract class HouseholdActions {
       AccountModel account, String name, String type, double? balance);
 
   /// Null quita la fecha de pago de [loan].
-  Future<void> setLoanDate(AccountModel loan, DateTime? date);
+  Future<void> setDueDate(AccountModel loan, DateTime? date);
   Future<void> deleteAccount(AccountModel account);
   Future<void> addCategory(CategoryModel category);
   Future<void> deleteCategory(CategoryModel category);
@@ -373,7 +373,7 @@ class LocalHouseholdActions implements HouseholdActions {
   }
 
   @override
-  Future<void> setLoanDate(AccountModel loan, DateTime? date) => _accounts([
+  Future<void> setDueDate(AccountModel loan, DateTime? date) => _accounts([
         for (final a in _ref.read(accountsProvider))
           a.id == loan.id ? a.withDueDate(date) : a
       ]);
@@ -1146,8 +1146,7 @@ class SharedHouseholdActions implements HouseholdActions {
         tx.copyWith(id: newMovementId(), memberId: userId)
     ];
     for (final tx in items) {
-      await PendingQueue.save(userId,
-          PendingMovement(tx, '/api/transactions', _movementBody(tx)));
+      await PendingQueue.save(userId, _pending(tx));
     }
     await refresh();
     final ids = items.map((t) => t.id).toSet();
@@ -1175,6 +1174,11 @@ class SharedHouseholdActions implements HouseholdActions {
     }
   }
 
+  PendingMovement _pending(TxItem tx) => PendingMovement(
+      tx,
+      tx.type == 3 ? '/api/catalogs/accounts/transfer' : '/api/transactions',
+      _movementBody(tx));
+
   Map<String, dynamic> _movementBody(TxItem tx) => {
         'id': tx.id,
         'amount': tx.amount,
@@ -1198,12 +1202,7 @@ class SharedHouseholdActions implements HouseholdActions {
   /// [previous] es lo que vuelve a quedar por enviar si el servidor no acepta el cambio.
   Future<void> _enqueue(TxItem tx, {PendingMovement? previous}) async {
     final userId = _userId;
-    final item = PendingMovement(
-        tx,
-        tx.type == 3
-            ? '/api/catalogs/accounts/transfer'
-            : '/api/transactions',
-        _movementBody(tx));
+    final item = _pending(tx);
     // Se guarda antes de enviarlo: si se corta la conexión o se cierra la app, no se pierde.
     await PendingQueue.save(userId, item);
     await Future.any([refresh(), Future<void>.delayed(_patience)]);
@@ -1269,7 +1268,7 @@ class SharedHouseholdActions implements HouseholdActions {
           }));
 
   @override
-  Future<void> setLoanDate(AccountModel loan, DateTime? date) =>
+  Future<void> setDueDate(AccountModel loan, DateTime? date) =>
       _change(() => _api.put('/api/catalogs/accounts/${loan.id}/due-date',
           {'dueDate': AccountModel.dateText(date)}));
 

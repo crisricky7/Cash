@@ -112,12 +112,20 @@ class AccountModel {
   final String name;
   final String type; // Banco, Billetera Digital, Efectivo, Tarjeta de Crédito, Ahorro, Cooperativa
   final double balance;
-  final DateTime? dueDate; // Cuándo se debe pagar un préstamo
+  final DateTime? dueDate; // Cuándo se debe pagar un préstamo o una tarjeta
 
   /// Lo que otra persona debe al hogar (saldo positivo) o lo que el hogar le debe (negativo). Lleva el nombre de
   /// esa persona. Así prestar y abonar son transferencias, y no cuentan como gasto ni como ingreso.
   static const loanType = 'Préstamo';
   bool get isLoan => type == loanType;
+
+  /// El saldo de una tarjeta es lo que se debe, en negativo. Pagarla es una transferencia: las compras ya
+  /// se anotaron como gastos.
+  static const cardType = 'Tarjeta de Crédito';
+  bool get isCard => type == cardType;
+
+  /// Lo que suma al dinero del hogar. Lo que una tarjeta tiene a favor no cuenta, porque suele ser su cupo.
+  double get money => isCard && balance > 0 ? 0 : balance;
 
   AccountModel({
     required this.id,

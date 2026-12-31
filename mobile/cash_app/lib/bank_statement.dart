@@ -1,28 +1,75 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'language.dart';
 import 'models.dart';
 import 'money.dart';
+import 'spreadsheet.dart';
 
 // ============================================================================
-// ESTADO DE CUENTA DEL BANCO (CSV O FILAS COPIADAS DE EXCEL)
+// ESTADO DE CUENTA DEL BANCO (EXCEL, CSV O FILAS COPIADAS)
 // ============================================================================
 class StatementRow {
   final DateTime date;
   final String description;
   final double amount; // Negativo si salió dinero
   const StatementRow(this.date, this.description, this.amount);
+
+  /// Un gasto como ingreso, o al revés.
+  StatementRow get swapped => StatementRow(date, description, -amount);
 }
 
 class BankStatement {
   final List<StatementRow> rows;
   final double? balance; // El saldo del movimiento más reciente
   final int skipped; // Filas con datos que no se pudieron leer
-  const BankStatement(this.rows, {this.balance, this.skipped = 0});
+  final bool canSwap; // Ninguna columna dice con palabras qué es gasto y qué es ingreso
+  final bool isUnclear; // Tampoco lo dice el signo, y quedó como gasto
+  const BankStatement(this.rows,
+      {this.balance,
+      this.skipped = 0,
+      this.canSwap = false,
+      this.isUnclear = false});
+
+  BankStatement get swapped =>
+      BankStatement([for (final r in rows) r.swapped],
+          balance: balance, skipped: skipped, canSwap: canSwap);
+
+  /// Lee el archivo del banco. Lanza [FormatException] con un texto para la persona.
+  static BankStatement read(Uint8List bytes) {
+    if (readSpreadsheet(bytes) case final sheets?) return _find(sheets);
+    String text;
+    if (bytes.length > 1 && bytes[0] == 0xff && bytes[1] == 0xfe) {
+      // El "Texto Unicode" de Excel usa dos bytes por letra.
+      final data = ByteData.sublistView(bytes);
+      text = String.fromCharCodes([
+        for (var i = 0; i + 1 < bytes.length; i += 2)
+          data.getUint16(i, Endian.little)
+      ]);
+    } else {
+      try {
+        text = utf8.decode(bytes);
+      } on FormatException {
+        text = latin1.decode(bytes);
+      }
+    }
+    if (text.startsWith('%PDF')) {
+      throw FormatException(
+          tr('Es un PDF. En la página de tu banco, descarga los movimientos en Excel, CSV o texto.'));
+    }
+    return parse(text);
+  }
+
+  /// Lee las filas copiadas de Excel, o el texto de un archivo.
+  static BankStatement parse(String text) => _find(switch (readHtmlTables(text)) {
+        final table? => [table],
+        null => [';', '\t', ',', '|']
+            .map((separator) => _split(text.replaceFirst('\ufeff', ''), separator)),
+      });
 
   /// Reconoce las columnas por su título, en español o en inglés, porque cada banco usa su propio orden.
-  /// Lanza [FormatException] con un texto para la persona.
-  static BankStatement parse(String text) {
-    for (final separator in [';', '\t', ',', '|']) {
-      final table = _split(text.replaceFirst('\ufeff', ''), separator);
+  static BankStatement _find(Iterable<Sheet> tables) {
+    for (final table in tables) {
       for (final (i, row) in table.indexed) {
         final columns = _Columns.find(row);
         if (columns != null) return _read(table.sublist(i + 1), columns);
@@ -32,15 +79,16 @@ class BankStatement {
         tr('No encontré los títulos de las columnas. Hace falta una fila con "Fecha" y con "Valor", "Monto" o "Débito" y "Crédito".'));
   }
 
-  static BankStatement _read(List<List<String>> table, _Columns columns) {
+  static BankStatement _read(Sheet table, _Columns columns) {
     final monthFirst = _isMonthFirst(table, columns.date);
     final rows = <StatementRow>[];
     final balances = <double?>[];
     var skipped = 0;
     var hasNegative = false;
+    var hasType = columns.amount == null;
+    final unclear = <int>{}; // Montos sin signo, en filas que no dicen si entró o salió dinero
     String cellOf(List<String> row, int? i) =>
         i == null || i >= row.length ? '' : row[i].trim();
-    var hasUnclear = false;
     for (final row in table) {
       String cell(int? i) => cellOf(row, i);
       if (cell(columns.date).isEmpty) continue; // Totales y notas al pie
@@ -54,7 +102,8 @@ class BankStatement {
       }
       if (columns.amount != null) {
         hasNegative |= _number(cell(columns.amount))! < 0;
-        hasUnclear |= direction == null;
+        hasType |= direction != null;
+        if (direction == null) unclear.add(rows.length);
       }
       final description = columns.descriptions
           .map(cell)
@@ -66,9 +115,11 @@ class BankStatement {
     if (rows.isEmpty) {
       throw FormatException(tr('No encontré movimientos en el archivo.'));
     }
-    if (hasUnclear && !hasNegative) {
-      throw FormatException(
-          tr('El archivo no dice qué es gasto y qué es ingreso. Hace falta el signo menos, una columna "Tipo", o columnas de "Débito" y "Crédito".'));
+    final isUnclear = unclear.isNotEmpty && !hasNegative;
+    if (isUnclear) {
+      for (final i in unclear) {
+        rows[i] = rows[i].swapped;
+      }
     }
     // Unos bancos ponen primero lo más reciente y otros al final. Sin un orden claro
     // no se sabe cuál es el saldo final.
@@ -84,11 +135,13 @@ class BankStatement {
             : ascending
                 ? balances.last
                 : balances.first,
-        skipped: skipped);
+        skipped: skipped,
+        canSwap: !hasType || isUnclear,
+        isUnclear: isUnclear);
   }
 
   /// Filas y columnas de un CSV, con campos entre comillas.
-  static List<List<String>> _split(String text, String separator) {
+  static Sheet _split(String text, String separator) {
     final rows = <List<String>>[];
     var row = <String>[];
     final field = StringBuffer();
@@ -136,7 +189,7 @@ class BankStatement {
   static const _englishMonths = {'jan': 1, 'apr': 4, 'aug': 8, 'dec': 12};
 
   /// "12/24/2026" solo puede tener el mes primero. Si ninguna fecha lo demuestra, va primero el día.
-  static bool _isMonthFirst(List<List<String>> table, int column) {
+  static bool _isMonthFirst(Sheet table, int column) {
     var found = false;
     for (final row in table) {
       if (column >= row.length) continue;
@@ -150,6 +203,10 @@ class BankStatement {
 
   static DateTime? _date(String raw, {required bool monthFirst}) {
     final text = normalizeText(raw);
+    // En Excel, el día 1 es el primero de 1900. Desde marzo de ese año cuenta uno de más.
+    if (RegExp(r'^[3-7]\d{4}(\.\d+)?$').hasMatch(text)) {
+      return DateTime.utc(1899, 12, 30 + double.parse(text).floor(), 12).toLocal();
+    }
     int year, month, day;
     final numeric = _numericDate.firstMatch(text);
     if (numeric != null) {
@@ -219,8 +276,9 @@ class _Columns {
         if (title.contains('fecha') || title.contains('date')) i
     };
     final balance = first(['saldo', 'balance'], except: dates);
-    final both = titles.indexWhere(
-        (t) => t.contains('debit') && t.contains('credit') || t == 'd/c');
+    final both = titles.indexWhere((t) =>
+        t.contains('debit') && t.contains('credit') ||
+        ['d/c', 'c/d', '+/-', '-/+'].contains(t));
     final used = <int?>{...dates, balance, if (both >= 0) both};
     // "Valor débito" y "Valor crédito" son columnas aparte, no una columna "Valor".
     int? debit = first(
@@ -262,7 +320,7 @@ class _Columns {
   /// 1 si entró dinero, -1 si salió. Null si el texto no lo dice.
   static int? direction(String text) {
     final kind = normalizeText(text).trim();
-    if (RegExp(r'^(d|nd|-|n/d|db)$|debit|cargo|egreso|retiro|gasto|withdrawal|expense')
+    if (RegExp(r'^(d|nd|-|n/d|db)$|debit|cargo|egreso|retiro|gasto|consumo|withdrawal|expense|purchase')
         .hasMatch(kind)) {
       return -1;
     }
@@ -335,28 +393,53 @@ Set<int> alreadyRecorded(
   return found;
 }
 
-/// La categoría que la persona usó la última vez para algo igual, o la que mejor va con el texto.
-String? categoryFor(
-    StatementRow row, List<TxItem> existing, List<CategoryModel> categories) {
-  final type = row.amount > 0 ? 1 : 2;
+/// Los movimientos de [existing] que se llaman como [row], primero los más recientes.
+List<TxItem> _sameText(StatementRow row, List<TxItem> existing) {
   // Los números cambian en cada compra: "POS 0012 MI COMISARIATO". El IVA lo añade una factura.
   String key(String text) => normalizeText(text)
       .replaceAll(RegExp(r'\(iva:[^)]*\)'), '')
       .replaceAll(RegExp(r'[^a-zñ]+'), ' ')
       .trim();
+  final text = key(row.description);
+  return [
+    if (text.isNotEmpty)
+      for (final t in existing)
+        if (key(t.description) == text) t
+  ]..sort((a, b) => b.date.compareTo(a.date));
+}
+
+/// La categoría que la persona usó la última vez para algo igual, o la que mejor va con el texto.
+String? categoryFor(
+    StatementRow row, List<TxItem> existing, List<CategoryModel> categories) {
+  final type = row.amount > 0 ? 1 : 2;
   final names =
       categories.where((c) => c.type == type).map((c) => c.name).toSet();
-  final text = key(row.description);
-  final before = existing
-      .where((t) =>
-          t.type == type &&
-          text.isNotEmpty &&
-          key(t.description) == text &&
-          names.contains(t.categoryName))
-      .toList()
-    ..sort((a, b) => b.date.compareTo(a.date));
-  return before.firstOrNull?.categoryName ??
+  return _sameText(row, existing)
+          .where((t) => t.type == type && names.contains(t.categoryName))
+          .firstOrNull
+          ?.categoryName ??
       SmartInputParser.suggestCategory(row.description, categories, type)?.name;
+}
+
+/// La otra cuenta, si [row] pasó dinero entre [account] y una cuenta del hogar. Null si es un gasto o un ingreso.
+///
+/// Vale lo que la persona eligió la última vez para algo igual. Sin eso, lo que baja la deuda de una tarjeta es un
+/// pago desde [cardPayer], salvo que sea una devolución.
+String? otherAccountFor(StatementRow row, List<TxItem> existing, String account,
+    {String? cardPayer}) {
+  final isIncoming = row.amount > 0;
+  final before = _sameText(row, existing).firstOrNull;
+  if (before != null) {
+    final (mine, other) = isIncoming
+        ? (before.destinationAccountName, before.accountName)
+        : (before.accountName, before.destinationAccountName);
+    return before.type == 3 && mine == account ? other : null;
+  }
+  return isIncoming &&
+          !RegExp('devol|revers|reembols|refund|anula')
+              .hasMatch(normalizeText(row.description))
+      ? cardPayer
+      : null;
 }
 
 /// El pago fijo pendiente de este mes que cubre cada fila. Cada uno se usa una sola vez.

@@ -150,8 +150,12 @@ const english = <String, String>{
   'La copia es del {} y tiene {}.{}': 'The backup is from {} and has {}.{}',
   'Restaurar': 'Restore',
   'Copia restaurada.': 'Backup restored.',
-  'Es un archivo de Excel. Ábrelo, copia las filas con sus títulos y pégalas aquí, o guárdalo como CSV.':
-      'It is an Excel file. Open it, copy the rows with their titles and paste them here, or save it as CSV.',
+  'Ese archivo de Excel tiene contraseña. Ábrelo, copia las filas con sus títulos y pégalas aquí.':
+      'That Excel file has a password. Open it, copy the rows with their titles and paste them here.',
+  'No se pudo leer ese archivo de Excel. Ábrelo, copia las filas con sus títulos y pégalas aquí.':
+      'That Excel file could not be read. Open it, copy the rows with their titles and paste them here.',
+  'Es un PDF. En la página de tu banco, descarga los movimientos en Excel, CSV o texto.':
+      'It is a PDF. On the website of your bank, download the transactions as Excel, CSV or text.',
   'Hay {} movimientos. Trae hasta {} a la vez, por ejemplo mes por mes.':
       'There are {} transactions. Import up to {} at a time, for example month by month.',
   'El archivo abarca más de dos años. Trae un periodo más corto.':
@@ -162,10 +166,10 @@ const english = <String, String>{
   'Movimientos guardados: {}.': 'Transactions saved: {}.',
   'Traer movimientos del banco': 'Import from the bank',
   'Revisa antes de guardar': 'Check before saving',
-  'Descarga tus movimientos en la página de tu banco. Elige el archivo CSV, o copia las filas de Excel con sus títulos y pégalas abajo.':
-      'Download your transactions from the website of your bank. Choose the CSV file, or copy the rows from Excel with their titles and paste them below.',
+  'Descarga tus movimientos en la página de tu banco, en Excel, CSV o texto, y elige aquí el archivo. También puedes copiar las filas con sus títulos y pegarlas abajo.':
+      'Download your transactions from the website of your bank, as Excel, CSV or text, and choose the file here. You can also copy the rows with their titles and paste them below.',
   'Cuenta': 'Account',
-  'Elegir archivo CSV': 'Choose CSV file',
+  'Elegir el archivo': 'Choose the file',
   'O pega aquí las filas': 'Or paste the rows here',
   'Revisar': 'Check',
   '{} en el archivo': '{} in the file',
@@ -176,6 +180,8 @@ const english = <String, String>{
   'Es tu ingreso fijo: {}': 'It is your recurring income: {}',
   'Es tu pago fijo: {}': 'It is your recurring bill: {}',
   'Saldo de hoy según el banco (USD)': 'Balance at the bank today (USD)',
+  'Lo que debes hoy según el banco (USD)':
+      'What you owe today, according to the bank (USD)',
   'La cuenta queda con este saldo. Si lo dejas vacío, se suman y restan los movimientos.':
       'The account ends with this balance. If you leave it empty, the transactions are added and subtracted.',
   'Volver': 'Back',
@@ -186,8 +192,13 @@ const english = <String, String>{
       'The titles of the columns were not found. There must be a row with "Date" and with "Amount", or "Debit" and "Credit". They can also be in Spanish.',
   'No encontré movimientos en el archivo.':
       'There are no transactions in the file.',
-  'El archivo no dice qué es gasto y qué es ingreso. Hace falta el signo menos, una columna "Tipo", o columnas de "Débito" y "Crédito".':
-      'The file does not say what is an expense and what is income. It needs the minus sign, a "Type" column, or "Debit" and "Credit" columns.',
+  'El archivo no dice qué es gasto y qué es ingreso. Lo que no está claro quedó como gasto.':
+      'The file does not say what is an expense and what is income. What is not clear was left as an expense.',
+  'Cambiar gastos por ingresos': 'Swap expenses and income',
+  'Vino de {}': 'It came from {}',
+  'Pasó a {}': 'It went to {}',
+  'No es un ingreso, es un gasto': 'Not income, it is an expense',
+  'No es un gasto, es un ingreso': 'Not an expense, it is income',
   '{} al {}': '{} to {}',
   '1 tarea': '1 chore',
   '{} tareas': '{} chores',
@@ -479,8 +490,9 @@ const english = <String, String>{
       ' It does not count {} either, which has not arrived yet.',
   ' Agrega tu sueldo en Billeteras, con "+ Ingreso Fijo", para contarlo también.':
       ' Add your salary in Wallets, with "+ Recurring income", to count it too.',
-  'Hoy tienes {}. No cuenta los gastos del día a día.{}{}':
-      'Today you have {}. This does not count day-to-day expenses.{}{}',
+  'Hoy tienes {}{}. No cuenta los gastos del día a día.{}{}':
+      'Today you have {}{}. This does not count day-to-day expenses.{}{}',
+  ', sin los {} que debes en tarjetas': ', without the {} you owe on cards',
   'Atrasado': 'Late',
   '{} • Quedan {}': '{} • {} left',
   'Ver menos': 'See less',
@@ -653,6 +665,7 @@ const english = <String, String>{
   '{} me pagó': '{} paid me',
   'Pagar desde': 'Pay from',
   'Recibir en': 'Receive in',
+  'La próxima fecha de pago de la tarjeta:': 'The next due date of the card:',
   'Si todavía queda algo por pagar, elige cuándo.':
       'If something is still left to pay, choose when.',
   'Registrar abono': 'Record payment',
@@ -747,8 +760,8 @@ const english = <String, String>{
   'Permite las notificaciones de {} en los ajustes del teléfono y vuelve a intentarlo.':
       'Allow the notifications of {} in the settings of the phone and try again.',
   'Avisos en este teléfono': 'Reminders on this phone',
-  'Entre las 9 y las 10 de la mañana, el día antes y el día en que vence un pago, una cuota o un préstamo.':
-      'Between 9 and 10 in the morning, the day before and the day a bill, an installment or a loan is due.',
+  'Entre las 9 y las 10 de la mañana, el día antes y el día en que vence un pago, una cuota, una tarjeta o un préstamo.':
+      'Between 9 and 10 in the morning, the day before and the day a bill, an installment, a card or a loan is due.',
   'Esa cuenta o categoría ya no existe.':
       'That account or category no longer exists.',
   'Lista de compras': 'Shopping list',
@@ -783,6 +796,11 @@ const english = <String, String>{
   'Disponible para gastar hoy{} ({}):': 'Available to spend today{} ({}):',
   'Ya descuenta {} de pagos de este mes':
       '{} of payments this month are already taken off',
+  'Ya descuenta {} que debes en tarjetas':
+      'The {} you owe on cards are already taken off',
+  'Ya descuenta {} de pagos de este mes y {} que debes en tarjetas':
+      '{} of payments this month and the {} you owe on cards are already taken off',
+  'Debes en Tarjetas': 'Owed on cards',
   '▲ Ingresos del mes: {}': '▲ Income this month: {}',
   '▼ Gastos del mes: {}': '▼ Expenses this month: {}',
   'Patrimonio Total': 'Net worth',
@@ -828,6 +846,9 @@ const english = <String, String>{
   '+ Billetera Digital': '+ Digital wallet',
   '+ Cuenta': '+ Account',
   'Tipo: {} • Saldo: {}': 'Type: {} • Balance: {}',
+  '{} a tu favor, que no se suman a tu dinero':
+      '{} in your favor, not added to your money',
+  'No debes nada': 'You owe nothing',
   'Editar cuenta': 'Edit account',
   'Eliminar cuenta': 'Delete account',
   '3. Pagos e Ingresos Fijos': '3. Recurring bills and income',
@@ -851,6 +872,9 @@ const english = <String, String>{
   'Ej. Payphone, Deuna, Peigo...': 'E.g. Payphone, Deuna, Peigo...',
   'Ej. Banco Pichincha, Produbanco...': 'E.g. Banco Pichincha, Produbanco...',
   'Saldo Disponible Actual (USD)': 'Current available balance (USD)',
+  'Lo que debes hoy (USD)': 'What you owe today (USD)',
+  'No es el cupo. Si anotas compras en cuotas en Copiloto, no las sumes aquí.':
+      'Not the credit limit. If you record purchases in installments in Copilot, do not add them here.',
   'Escribe un saldo válido.': 'Enter a valid balance.',
   'Nuevo ingreso fijo': 'New recurring income',
   'Nuevo pago fijo': 'New recurring bill',
@@ -942,6 +966,7 @@ const englishWritten = <String, String>{
   'Préstamo a {}': 'Loan to {}',
   'Préstamo de {}': 'Loan from {}',
   'Deuda con {}': 'Debt to {}',
+  'Tarjeta {}': '{} card',
   'Abono a {}': 'Payment to {}',
   'Abono de {}': 'Payment from {}',
   '{} (cuota {}/{})': '{} (installment {}/{})',

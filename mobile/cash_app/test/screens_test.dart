@@ -51,6 +51,8 @@ void main() {
       AccountModel(id: 'l1', name: 'Mariana Demo', type: AccountModel.loanType, balance: 1250.5, dueDate: DateTime(2020, 9, 30)),
       AccountModel(id: 'l2', name: 'Luis Demo', type: AccountModel.loanType, balance: -80, dueDate: DateTime(2090, 9, 30)),
       AccountModel(id: 'l3', name: 'Carla Demo', type: AccountModel.loanType, balance: 0),
+      AccountModel(id: 'c1', name: 'Visa Demo', type: AccountModel.cardType, balance: -1345.6, dueDate: DateTime(2020, 9, 15)),
+      AccountModel(id: 'c2', name: 'Diners Demo', type: AccountModel.cardType, balance: 1500),
     ]);
     await CashStorageEngine.saveTransactions(_email, [
       for (final (id, who) in [('1', 'Ana Demo'), ('2', 'Luis Demo')])
@@ -103,6 +105,28 @@ void main() {
         screens.place = 'Tab $tab.$part, "$form"';
         if (await screens.press(list, find.textContaining(shown(form)))) await screens.checkForm();
       }
+    }
+
+    container.read(navIndexProvider.notifier).state = 1;
+    await tester.pumpAndSettle();
+    final wallets = find.byType(ListView).first;
+    screens.place = 'Paying a card';
+    if (await screens.press(wallets, find.widgetWithText(FilledButton, shown('Pagar')))) await screens.checkForm();
+    screens.place = 'Editing a card';
+    if (await screens.press(wallets, find.byTooltip(shown('Opciones')))) {
+      await tester.tap(find.text(shown('Editar')).last);
+      await tester.pumpAndSettle();
+      await screens.checkForm();
+    }
+    screens.place = 'A bank statement';
+    if (await screens.press(wallets, find.text(shown('Traer movimientos del banco')))) {
+      await tester.enterText(find.byType(TextField).last,
+          'Fecha;Detalle;Valor\n24/12/2026;Compra de la semana en el supermercado;1234.56\n23/12/2026;Taxi;4');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(shown('Revisar')));
+      await tester.tap(find.text(shown('Revisar')));
+      await tester.pumpAndSettle();
+      await screens.checkForm();
     }
 
     container.read(navIndexProvider.notifier).state = 0;

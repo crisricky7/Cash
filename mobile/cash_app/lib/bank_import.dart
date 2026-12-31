@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +21,7 @@ class BankImportForm extends ConsumerStatefulWidget {
 
 class _BankImportFormState extends ConsumerState<BankImportForm> {
   static const _maxRows = 500;
+  static const _transfer = '\u0000'; // Va antes de una cuenta, para no confundirla con una categoría
 
   final _textCtrl = TextEditingController();
   final _balanceCtrl = TextEditingController();
@@ -30,9 +29,11 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
   String? _error;
   bool _busy = false; // Mientras revisa o guarda, nada se puede cambiar
   BankStatement? _statement;
+  List<TxItem> _existing = []; // Lo anotado en las fechas del archivo
   Set<int> _recorded = {};
   Set<int> _chosen = {};
   List<String?> _categories = [];
+  Map<int, String> _others = {}; // De una transferencia, la otra cuenta
   Map<int, ({RecurringBillModel bill, bool isSure})> _bills = {};
   Set<int> _paysBill = {};
 
@@ -45,29 +46,28 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
 
   Future<void> _openFile() async {
     const files = XTypeGroup(
-      label: 'CSV',
-      extensions: ['csv', 'txt'],
-      mimeTypes: ['text/csv', 'text/comma-separated-values', 'text/plain'],
-      uniformTypeIdentifiers: ['public.comma-separated-values-text', 'public.plain-text'],
+      label: 'Excel, CSV',
+      extensions: ['xlsx', 'xls', 'csv', 'txt'],
+      mimeTypes: [
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-excel',
+        'text/csv',
+        'text/comma-separated-values',
+        'text/plain',
+        // Lo que Android anota cuando la página del banco no dice qué es.
+        'application/octet-stream',
+      ],
+      uniformTypeIdentifiers: [
+        'org.openxmlformats.spreadsheetml.sheet',
+        'com.microsoft.excel.xls',
+        'public.comma-separated-values-text',
+        'public.plain-text',
+      ],
     );
     final file = await openFile(acceptedTypeGroups: const [files]);
     if (file == null) return;
     final bytes = await file.readAsBytes();
-    // Un .xls o .xlsx renombrado, o elegido de todos modos.
-    if (bytes.length > 1 &&
-        (bytes[0] == 0x50 && bytes[1] == 0x4b ||
-            bytes[0] == 0xd0 && bytes[1] == 0xcf)) {
-      setState(() => _error =
-          tr('Es un archivo de Excel. Ábrelo, copia las filas con sus títulos y pégalas aquí, o guárdalo como CSV.'));
-      return;
-    }
-    String text;
-    try {
-      text = utf8.decode(bytes);
-    } on FormatException {
-      text = latin1.decode(bytes);
-    }
-    await _whileBusy(() => _review(text));
+    await _whileBusy(() => _review(() => BankStatement.read(bytes)));
   }
 
   Future<void> _whileBusy(Future<void> Function() action) async {
@@ -80,42 +80,68 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
     }
   }
 
-  Future<void> _review(String text) async {
-    final account = _account;
-    if (account == null) return;
-    BankStatement? statement;
+  Future<void> _review(BankStatement Function() read) async {
+    if (_account == null) return;
+    final BankStatement statement;
     try {
-      statement = BankStatement.parse(text);
+      statement = read();
     } on FormatException catch (e) {
       setState(() => _error = e.message);
       return;
     }
-    final rows = statement.rows;
+    var found = statement;
+    if (_isCard && found.canSwap && !found.isUnclear) {
+      // En una tarjeta hay más compras que pagos. Muchos archivos traen las compras en positivo.
+      final positive = found.rows.where((r) => r.amount > 0).length;
+      if (positive * 2 > found.rows.length) found = found.swapped;
+    }
+    final rows = found.rows;
     if (rows.length > _maxRows) {
       setState(() => _error =
           tr('Hay {} movimientos. Trae hasta {} a la vez, por ejemplo mes por mes.', [rows.length, _maxRows]));
       return;
     }
     final dates = rows.map((r) => r.date).toList()..sort();
-    List<TxItem>? existing;
     final loaded = await runAction(context, () async {
       if (dates.last.difference(dates.first).inDays > 731) {
         throw CashActionException(
             tr('El archivo abarca más de dos años. Trae un periodo más corto.'));
       }
-      existing = await ref.read(householdActionsProvider).movementsBetween(
+      _existing = await ref.read(householdActionsProvider).movementsBetween(
           dates.first.subtract(const Duration(days: 3)),
           dates.last.add(const Duration(days: 3)));
     });
-    if (!loaded || !mounted) return;
-    // Las categorías se aprenden también de los movimientos más recientes.
-    final known = [...existing!, ...ref.read(transactionsListProvider)];
+    if (loaded && mounted) _show(found);
+  }
+
+  bool get _isCard => ref
+      .read(moneyAccountsProvider)
+      .any((a) => a.name == _account && a.isCard);
+
+  /// De donde pudo venir el dinero, o a donde pudo pasar. Con una persona es un préstamo.
+  List<AccountModel> get _otherAccounts => [
+        for (final a in ref.read(accountsProvider))
+          if (a.name != _account && (!a.isLoan || a.balance != 0)) a
+      ];
+
+  // Las categorías se aprenden también de los movimientos más recientes.
+  List<TxItem> get _known =>
+      [..._existing, ...ref.read(transactionsListProvider)];
+
+  void _show(BankStatement statement) {
+    final rows = statement.rows;
+    final account = _account!;
+    final known = _known;
     final categories = ref.read(categoriesProvider);
     setState(() {
       _error = null;
       _statement = statement;
-      _recorded = alreadyRecorded(rows, existing!, account);
+      _recorded = alreadyRecorded(rows, _existing, account);
       _categories = [for (final r in rows) categoryFor(r, known, categories)];
+      _others = {
+        for (final (i, row) in rows.indexed)
+          if (_otherFor(row, known) case final other?) i: other
+      };
       _bills = billsFor(rows, _recorded, ref.read(recurringBillsProvider),
           ref.read(clockProvider)());
       _paysBill = {
@@ -127,23 +153,44 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
           if (!_recorded.contains(i)) i
       };
       // El saldo de un estado de cuenta viejo ya no es el de hoy.
-      final last = dates.last;
+      final last = rows.map((r) => r.date).reduce((a, b) => a.isAfter(b) ? a : b);
       final isCurrent = ref.read(clockProvider)().difference(last).inDays <= 3 &&
           !known.any((t) =>
               (t.accountName == account ||
                   t.destinationAccountName == account) &&
               t.date.isAfter(DateTime(last.year, last.month, last.day + 1)));
       _balanceCtrl.text =
-          isCurrent ? statement!.balance?.toStringAsFixed(2) ?? '' : '';
+          isCurrent ? (_isCard ? statement.balance?.abs() : statement.balance)?.toStringAsFixed(2) ?? '' : '';
     });
   }
+
+  String? _otherFor(StatementRow row, List<TxItem> known) {
+    final payer = ref
+        .read(moneyAccountsProvider)
+        .where((a) => _isCard && !a.isCard)
+        .firstOrNull;
+    final name = otherAccountFor(row, known, _account!, cardPayer: payer?.name);
+    return _otherAccounts.any((a) => a.name == name) ? name : null;
+  }
+
+  /// La fila [i] pasa de gasto a ingreso, o al revés.
+  void _swapRow(int i) => setState(() {
+        final row = _statement!.rows[i] = _statement!.rows[i].swapped;
+        final known = _known;
+        _categories[i] = categoryFor(row, known, ref.read(categoriesProvider));
+        _others.remove(i);
+        if (_otherFor(row, known) case final other?) _others[i] = other;
+        _bills.remove(i);
+        _paysBill.remove(i);
+      });
 
   Future<void> _save() async {
     final user = ref.read(authSessionProvider);
     final account = _account;
     if (user == null || account == null) return;
     final balanceText = _balanceCtrl.text.trim();
-    final balance = balanceText.isEmpty ? null : parseAmount(balanceText);
+    var balance = balanceText.isEmpty ? null : parseAmount(balanceText);
+    if (balance != null && _isCard) balance = 0 - balance;
     if (balanceText.isNotEmpty && balance == null) {
       setState(() => _error = tr('Escribe un saldo válido o déjalo vacío.'));
       return;
@@ -155,12 +202,21 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
           id: newMovementId(),
           description: rows[i].description,
           amount: rows[i].amount.abs(),
-          type: rows[i].amount > 0 ? 1 : 2,
-          categoryName: _categories[i]!,
-          accountName: account,
+          type: _others.containsKey(i) ? 3 : rows[i].amount > 0 ? 1 : 2,
+          categoryName:
+              _others.containsKey(i) ? 'Transferencia' : _categories[i]!,
+          accountName:
+              rows[i].amount > 0 ? _others[i] ?? account : account,
+          destinationAccountName: !_others.containsKey(i)
+              ? null
+              : rows[i].amount > 0
+                  ? account
+                  : _others[i],
           memberName: user.fullName,
           date: rows[i].date,
-          billId: _paysBill.contains(i) ? _bills[i]!.bill.id : null,
+          billId: _paysBill.contains(i) && !_others.containsKey(i)
+              ? _bills[i]!.bill.id
+              : null,
         )
     ];
     String? notice;
@@ -215,7 +271,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
 
   List<Widget> _start(List<AccountModel> accounts) => [
         Text(
-            tr('Descarga tus movimientos en la página de tu banco. Elige el archivo CSV, o copia las filas de Excel con sus títulos y pégalas abajo.'),
+            tr('Descarga tus movimientos en la página de tu banco, en Excel, CSV o texto, y elige aquí el archivo. También puedes copiar las filas con sus títulos y pegarlas abajo.'),
             style: const TextStyle(fontSize: 13)),
         const SizedBox(height: 14),
         DropdownButtonFormField<String>(
@@ -229,7 +285,7 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
           onChanged: _busy ? null : (v) => setState(() => _account = v),
         ),
         const SizedBox(height: 14),
-        SaveButton(onPressed: _openFile, label: tr('Elegir archivo CSV')),
+        SaveButton(onPressed: _openFile, label: tr('Elegir el archivo')),
         const SizedBox(height: 14),
         TextField(
           controller: _textCtrl,
@@ -242,7 +298,9 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
         if (_textCtrl.text.trim().isNotEmpty) ...[
           const SizedBox(height: 14),
           SaveButton(
-              onPressed: () => _whileBusy(() => _review(_textCtrl.text)), label: tr('Revisar')),
+              onPressed: () => _whileBusy(
+                  () => _review(() => BankStatement.parse(_textCtrl.text))),
+              label: tr('Revisar')),
         ],
       ];
 
@@ -253,8 +311,10 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
       for (final type in [1, 2])
         type: [for (final c in all) if (c.type == type) c.name]
     };
-    final missing =
-        _chosen.any((i) => !names[rows[i].amount > 0 ? 1 : 2]!.contains(_categories[i]));
+    final missing = _chosen.any((i) =>
+        !_others.containsKey(i) &&
+        !names[rows[i].amount > 0 ? 1 : 2]!.contains(_categories[i]));
+    final accounts = _otherAccounts;
     return [
       Text(
         [
@@ -265,6 +325,19 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
         ].join(' • '),
         style: const TextStyle(fontSize: 13),
       ),
+      if (statement.isUnclear)
+        Text(
+            tr('El archivo no dice qué es gasto y qué es ingreso. Lo que no está claro quedó como gasto.'),
+            style: const TextStyle(fontSize: 13)),
+      if (statement.canSwap)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _show(statement.swapped),
+            icon: const Icon(Icons.swap_vert, size: 18),
+            label: Text(tr('Cambiar gastos por ingresos')),
+          ),
+        ),
       const SizedBox(height: 8),
       SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.42,
@@ -296,10 +369,11 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                     padding: const EdgeInsets.only(left: 48, bottom: 6),
                     child: DropdownButton<String>(
                       isExpanded: true,
-                      isDense: true,
-                      value: options.contains(_categories[i])
-                          ? _categories[i]
-                          : null,
+                      value: _others.containsKey(i)
+                          ? '$_transfer${_others[i]}'
+                          : options.contains(_categories[i])
+                              ? _categories[i]
+                              : null,
                       hint: Text(tr('Elige la categoría')),
                       style: TextStyle(
                           fontSize: 13,
@@ -309,12 +383,35 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
                           DropdownMenuItem(
                               value: name,
                               child: Text(trFilled(name),
-                                  overflow: TextOverflow.ellipsis))
+                                  overflow: TextOverflow.ellipsis)),
+                        for (final a in accounts)
+                          DropdownMenuItem(
+                              value: '$_transfer${a.name}',
+                              child: Text(
+                                  row.amount > 0
+                                      ? tr('Vino de {}', [trFilled(a.name)])
+                                      : tr('Pasó a {}', [trFilled(a.name)]),
+                                  overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(
+                            value: '',
+                            child: Text(row.amount > 0
+                                ? tr('No es un ingreso, es un gasto')
+                                : tr('No es un gasto, es un ingreso'))),
                       ],
-                      onChanged: (v) => setState(() => _categories[i] = v),
+                      onChanged: (v) => v == ''
+                          ? _swapRow(i)
+                          : setState(() {
+                              if (v!.startsWith(_transfer)) {
+                                _others[i] = v.substring(_transfer.length);
+                              } else {
+                                _others.remove(i);
+                                _categories[i] = v;
+                              }
+                            }),
                     ),
                   ),
-                if (_bills[i]?.bill case final bill? when chosen)
+                if (_bills[i]?.bill case final bill?
+                    when chosen && !_others.containsKey(i))
                   Padding(
                     padding: const EdgeInsets.only(left: 48, bottom: 8),
                     child: Align(
@@ -341,7 +438,9 @@ class _BankImportFormState extends ConsumerState<BankImportForm> {
         keyboardType: const TextInputType.numberWithOptions(
             decimal: true, signed: true),
         decoration: InputDecoration(
-          labelText: tr('Saldo de hoy según el banco (USD)'),
+          labelText: _isCard
+              ? tr('Lo que debes hoy según el banco (USD)')
+              : tr('Saldo de hoy según el banco (USD)'),
           helperText:
               tr('La cuenta queda con este saldo. Si lo dejas vacío, se suman y restan los movimientos.'),
           helperMaxLines: 2,

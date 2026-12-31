@@ -8,6 +8,7 @@ import 'common_widgets.dart';
 import 'language.dart';
 import 'models.dart';
 import 'money.dart';
+import 'planning.dart';
 import 'providers.dart';
 import 'theme.dart';
 
@@ -45,7 +46,7 @@ Future<void> recordLoan(HouseholdActions actions, List<AccountModel> loans,
   if (existing != null &&
       (existing.balance == 0 || dueDate != null) &&
       existing.dueDate != dueDate) {
-    await actions.setLoanDate(existing, dueDate);
+    await actions.setDueDate(existing, dueDate);
   }
   if (account == null) {
     final change = isDebt ? -amount : amount;
@@ -79,11 +80,17 @@ TxItem Function(String, String, String, double) _transferBy(
         memberName: user.fullName,
         date: DateTime.now());
 
-/// Anota un abono de [loan].
+/// Anota un abono de [loan], o el pago de una tarjeta.
 Future<void> openLoanPayment(BuildContext context, AccountModel loan) =>
     showAdaptiveSheetOrDialog(context: context, child: _RepaymentForm(loan));
 
 String _dateLabel(DateTime date) => DateFormat('dd/MM/yyyy').format(date);
+
+/// Como "Vence el 25/12/2026".
+String dueText(DateTime date, DateTime now) => tr('{} el {}', [
+      date.isBefore(DateUtils.dateOnly(now)) ? tr('Venció') : tr('Vence'),
+      _dateLabel(date)
+    ]);
 
 class LoansSection extends ConsumerWidget {
   const LoansSection({super.key});
@@ -98,8 +105,6 @@ class LoansSection extends ConsumerWidget {
 
     final today = DateUtils.dateOnly(ref.watch(todayProvider));
     bool isLate(AccountModel loan) => loan.dueDate?.isBefore(today) ?? false;
-    String dueText(DateTime date) =>
-        tr('{} el {}', [date.isBefore(today) ? tr('Venció') : tr('Vence'), _dateLabel(date)]);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -146,7 +151,7 @@ class LoansSection extends ConsumerWidget {
                   loan.balance > 0
                       ? tr('Te debe {}', [currency.format(loan.balance)])
                       : tr('Le debes {}', [currency.format(-loan.balance)]),
-                  if (loan.dueDate != null) dueText(loan.dueDate!),
+                  if (loan.dueDate != null) dueText(loan.dueDate!, today),
                 ].join(' • '),
                 style: isLate(loan) ? TextStyle(color: context.scheme.error) : null,
               ),
@@ -205,11 +210,13 @@ class _AccountField extends ConsumerWidget {
   final String label;
   final String? value;
   final bool optional;
+  final String? except;
   final ValueChanged<String?> onChanged;
   const _AccountField(
       {required this.label,
       required this.value,
       required this.onChanged,
+      this.except,
       this.optional = false});
 
   @override
@@ -225,20 +232,21 @@ class _AccountField extends ConsumerWidget {
                 child: Text(tr('Ya existía, no cambiar mis cuentas'),
                     overflow: TextOverflow.ellipsis)),
           for (final a in ref.watch(moneyAccountsProvider))
-            DropdownMenuItem(
-                value: a.name,
-                child: Text('${trFilled(a.name)} (${currency.format(a.balance)})',
-                    overflow: TextOverflow.ellipsis)),
+            if (a.name != except)
+              DropdownMenuItem(
+                  value: a.name,
+                  child: Text('${trFilled(a.name)} (${currency.format(a.balance)})',
+                      overflow: TextOverflow.ellipsis)),
         ],
         onChanged: onChanged,
       );
 }
 
-/// Una fecha de pago que se puede dejar vacía.
-class _DateField extends StatelessWidget {
+/// Una fecha de pago de un préstamo o de una tarjeta, que se puede dejar vacía.
+class DueDateField extends StatelessWidget {
   final DateTime? value;
   final ValueChanged<DateTime?> onChanged;
-  const _DateField({required this.value, required this.onChanged});
+  const DueDateField({required this.value, required this.onChanged});
 
   Future<void> _pick(BuildContext context) async {
     final today = DateUtils.dateOnly(DateTime.now());
@@ -361,7 +369,7 @@ class _LoanFormState extends ConsumerState<_LoanForm> {
               optional: true,
               onChanged: (v) => _account = v),
           const SizedBox(height: 12),
-          _DateField(
+          DueDateField(
               value: _dueDate,
               onChanged: (v) => setState(() => _dueDate = v)),
           _FormError(_error),
@@ -381,8 +389,16 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
   late final _isDebt = widget.loan.balance < 0;
   late final _left = widget.loan.balance.abs();
   late final _amountCtrl = TextEditingController(text: _left.toStringAsFixed(2));
-  late String? _account = ref.read(moneyAccountsProvider).firstOrNull?.name;
-  late DateTime? _dueDate = widget.loan.dueDate;
+  late final _others = ref
+      .read(moneyAccountsProvider)
+      .where((a) => a.name != widget.loan.name);
+  late String? _account =
+      (_others.where((a) => !a.isCard).firstOrNull ?? _others.firstOrNull)
+          ?.name;
+  // Una tarjeta se paga cada mes.
+  late DateTime? _dueDate = widget.loan.isCard && widget.loan.dueDate != null
+      ? nextMonthly(widget.loan.dueDate!, ref.read(todayProvider))
+      : widget.loan.dueDate;
   String? _error;
 
   @override
@@ -409,7 +425,7 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
           final actions = ref.read(householdActionsProvider);
           // Primero la fecha. Si falla lo segundo, reintentar no repite el abono.
           if (_dueDate != widget.loan.dueDate) {
-            await actions.setLoanDate(widget.loan, _dueDate);
+            await actions.setDueDate(widget.loan, _dueDate);
           }
           await actions.addMovement(_isDebt
               ? transfer(account, name, 'Abono a $name', amount)
@@ -424,9 +440,11 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-              _isDebt
-                  ? tr('Pagar a {}', [widget.loan.name])
-                  : tr('{} me pagó', [widget.loan.name]),
+              widget.loan.isCard
+                  ? tr('Pagar {}', [widget.loan.name])
+                  : _isDebt
+                      ? tr('Pagar a {}', [widget.loan.name])
+                      : tr('{} me pagó', [widget.loan.name]),
               style:
                   const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 14),
@@ -439,13 +457,17 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
           _AccountField(
               label: _isDebt ? tr('Pagar desde') : tr('Recibir en'),
               value: _account,
+              except: widget.loan.name,
               onChanged: (v) => _account = v),
           const SizedBox(height: 12),
-          Text(tr('Si todavía queda algo por pagar, elige cuándo.'),
+          Text(
+              widget.loan.isCard
+                  ? tr('La próxima fecha de pago de la tarjeta:')
+                  : tr('Si todavía queda algo por pagar, elige cuándo.'),
               style: TextStyle(
                   fontSize: 12, color: context.scheme.onSurfaceVariant)),
           const SizedBox(height: 6),
-          _DateField(
+          DueDateField(
               value: _dueDate,
               onChanged: (v) => setState(() => _dueDate = v)),
           _FormError(_error),
@@ -488,7 +510,7 @@ class _LoanEditFormState extends ConsumerState<_LoanEditForm> {
         () async {
           final actions = ref.read(householdActionsProvider);
           if (_dueDate != loan.dueDate) {
-            await actions.setLoanDate(loan, _dueDate);
+            await actions.setDueDate(loan, _dueDate);
           }
           await actions.updateAccount(
             loan,
@@ -525,7 +547,7 @@ class _LoanEditFormState extends ConsumerState<_LoanEditForm> {
                   helperText: tr('No cambia tus cuentas.'),
                   prefixIcon: const Icon(Icons.attach_money))),
           const SizedBox(height: 12),
-          _DateField(
+          DueDateField(
               value: _dueDate,
               onChanged: (v) => setState(() => _dueDate = v)),
           _FormError(_error),

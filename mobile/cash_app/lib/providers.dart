@@ -42,6 +42,10 @@ final moneyAccountsProvider = Provider<List<AccountModel>>(
 final loansProvider = Provider<List<AccountModel>>(
     (ref) => ref.watch(accountsProvider).where((a) => a.isLoan).toList());
 
+/// Los préstamos y las tarjetas, que pueden tener una fecha de pago.
+final debtsProvider = Provider<List<AccountModel>>((ref) =>
+    ref.watch(accountsProvider).where((a) => a.isLoan || a.isCard).toList());
+
 final categoriesProvider = StateProvider<List<CategoryModel>>((ref) {
   final user = ref.watch(authSessionProvider);
   if (user == null || AppConfig.isShared) return [];

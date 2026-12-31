@@ -199,7 +199,7 @@ void main() {
     await member.refresh();
     AccountModel debt(_Person person) => person.read(loansProvider).single;
     expect(debt(member).dueDate, DateTime(2027, 1, 15));
-    await member.actions.setLoanDate(debt(member), DateTime(2027, 2, 28));
+    await member.actions.setDueDate(debt(member), DateTime(2027, 2, 28));
     await owner.actions.updateAccount(debt(owner), 'Rosa', AccountModel.loanType, 0);
     expect((debt(owner).balance, debt(owner).dueDate), (0, DateTime(2027, 2, 28)));
     await owner.actions.deleteAccount(debt(owner));
@@ -304,9 +304,13 @@ void main() {
     TxItem fromBank(double amount) => TxItem(
         id: '', description: 'Banco $amount', amount: amount, type: 2, categoryName: 'Mercado',
         accountName: 'Banco Familiar', memberName: '', date: DateTime.now().subtract(const Duration(days: 40)));
-    expect(await member.actions.importMovements('Banco Familiar', [fromBank(7), fromBank(8)], 321.5), isNull);
+    final pocket = member.balance('Bolsillo');
+    final withdrawal = TxItem(
+        id: '', description: 'Cajero', amount: 20, type: 3, categoryName: 'Transferencia', accountName: 'Banco Familiar',
+        destinationAccountName: 'Bolsillo', memberName: '', date: DateTime.now().subtract(const Duration(days: 40)));
+    expect(await member.actions.importMovements('Banco Familiar', [fromBank(7), fromBank(8), withdrawal], 321.5), isNull);
     await owner.refresh();
-    expect(owner.balance('Banco Familiar'), 321.5);
+    expect((owner.balance('Banco Familiar'), owner.balance('Bolsillo')), (321.5, pocket + 20));
     final since = DateTime.now().subtract(const Duration(days: 43));
     expect((await owner.actions.movementsBetween(since, since.add(const Duration(days: 6))))
         .where((t) => t.description.startsWith('Banco')).map((t) => t.amount).toSet(), {7, 8});
