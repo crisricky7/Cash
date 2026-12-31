@@ -94,8 +94,47 @@ class _PinDialogState extends State<_PinDialog> {
       );
 }
 
+/// Dónde se descarga la versión con bloqueo, para abrirlo en este dispositivo o enviarlo a otro.
+class LockDownload extends StatelessWidget {
+  static const address = '$androidDownloads/casmy-ninos.apk';
+  final String message;
+  const LockDownload(this.message, {super.key});
+
+  static Future<void> copy() =>
+      Clipboard.setData(const ClipboardData(text: address));
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(message),
+          const SizedBox(height: 8),
+          const SelectableText(address),
+        ],
+      );
+}
+
 /// Abre los ajustes del bloqueo, con el PIN si ya existe.
 Future<void> openLockSettings(BuildContext context, String childName) async {
+  if (DeviceLock.needsOtherVersion) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bloqueo del dispositivo'),
+        content: const SingleChildScrollView(
+          child: LockDownload(
+              'Esta versión de $appName no bloquea las demás apps. Descarga la versión con bloqueo e instálala encima de esta, sin borrarla. Las tareas y los minutos se quedan.'),
+        ),
+        actions: [
+          const TextButton(
+              onPressed: LockDownload.copy, child: Text('Copiar enlace')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Listo')),
+        ],
+      ),
+    );
+  }
   final isConfigured = (await DeviceLock.status()).isConfigured;
   if (!context.mounted) return;
   if (isConfigured && !await askPin(context)) return;

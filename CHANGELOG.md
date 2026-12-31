@@ -1,11 +1,12 @@
 # Changelog
 
-Notable changes to this project, built from the git history. The project has no tagged releases yet. Entries describe what the code does, so some differ from the original commit messages.
+Notable changes to this project, built from the git history. Each release of the Android app has a tag. Entries describe what the code does, so some differ from the original commit messages.
 
 ## Unreleased
 
 ### Added
 
+- Direct downloads of the Android app in GitHub Releases. `casmy.apk` is for adults and has no sensitive permissions. `casmy-ninos.apk` adds the lock for a child's device.
 - The next 60 days in Copiloto: each known payment and income with the balance after it, and a warning in Hoy when the money does not reach.
 - A summary of each child's last four weeks, `GET /api/children/{id}/weeks`.
 - Every tab and form can be read with the phone's letters at twice the size, and every button there has a name for screen readers.
@@ -54,6 +55,7 @@ Notable changes to this project, built from the git history. The project has no 
 ### Changed
 
 - The app is now called Casmy. Saved data and earlier backup files keep working.
+- The Android app has the id `io.github.crisricky7.cash` instead of `com.example.cash_app`. Android installs it next to an earlier one, and a backup file takes the data to it.
 - The money available each day also leaves out this month's unpaid installments.
 - Dates and system dialogs in the app are in Spanish.
 - Changing the password, leaving a household or being removed closes the sessions that were open. Everyone must sign in again after this update.

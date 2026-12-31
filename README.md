@@ -98,8 +98,8 @@ In a shared household:
 | Invitations | The owner sends the link themselves. Casmy sends no emails. Invitations expire after 7 days and only work for the invited email. |
 | Members | Up to 7 people per household. A person with data in their own household cannot join another one. |
 | Authentication | Without the recovery code, and without a household owner who can create another, a forgotten password cannot be changed. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
-| Android | CI runs the app on an emulator. It has not been tested on a real phone. |
-| Screen time lock on Android | Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |
+| Android | CI runs the app on an emulator. It has not been tested on a real phone. It is not in Google Play, so each new version is downloaded and installed by hand. |
+| Screen time lock on Android | Only in `casmy-ninos.apk`. Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |
 | Screen time lock on iPhone and iPad | Built and its rules tested, but never seen blocking: that needs a real device with a child's Apple account in Family Sharing. Apple must also approve the [Family Controls](https://developer.apple.com/documentation/familycontrols) distribution permission for the app and for its `.monitor` extension. Turning a timer on or off from another device takes effect when the child opens the app. `ios_lock/install.rb` adds the lock to the generated project, only on a Mac. |
 | Tests | CI runs the API and app tests on each pull request. Each run has a coverage report in its summary. |
 
@@ -240,6 +240,17 @@ The API runs from `backend/Dockerfile` on any host that takes containers. `rende
 3. In GitHub, open **Settings > Secrets and variables > Actions > Variables** and create `CASH_API_URL` with the address that Render gives the API, without a trailing slash.
 4. Run the **Build APK & Deploy Flutter Web** workflow. The web app and the APK now use the API.
 
+### Android app
+
+Each version is in [Releases](https://github.com/crisricky7/Cash/releases), and these addresses always download the last one:
+
+| File | For |
+|---|---|
+| [casmy.apk](https://github.com/crisricky7/Cash/releases/latest/download/casmy.apk) | Adults. It asks for no sensitive permission. |
+| [casmy-ninos.apk](https://github.com/crisricky7/Cash/releases/latest/download/casmy-ninos.apk) | A child's device. It adds the lock, which needs the accessibility permission. Play Protect [can block](https://developers.google.com/android/play-protect/warning-dev-guidance) an app with that permission when it is installed from a browser. |
+
+Both have the id `io.github.crisricky7.cash` and the same signature, so one installs over the other and keeps its data. APKs from before the first release had the id `com.example.cash_app`: Android keeps that app as a separate one, and a backup file takes its data to the new one.
+
 ### Sign the Android app
 
 Android only installs a new version over the old one when both have the same signature. Without a fixed key, every APK has a different one, and uninstalling the old version deletes the data kept on the phone.
@@ -253,7 +264,7 @@ Android only installs a new version over the old one when both have the same sig
 2. In GitHub, open **Settings > Secrets and variables > Actions > Secrets** and create `ANDROID_KEYSTORE_BASE64` with the text in `keystore-base64.txt`, and `ANDROID_KEYSTORE_PASSWORD` with the text in `password.txt`.
 3. Keep a copy of the folder somewhere safe and private. Nobody can recover the key from GitHub.
 
-The first APK signed with this key still needs the old app uninstalled, so save a backup from the app first.
+With both secrets, each change in `main` publishes a release. Without them nothing is published: run the workflow by hand to get a draft with the APKs, sign them with `apksigner`, upload them as `casmy.apk` and `casmy-ninos.apk`, and publish the draft.
 
 ### Limits of the free plan
 

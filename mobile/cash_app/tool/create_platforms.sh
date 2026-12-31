@@ -16,7 +16,8 @@ if ! grep -q android.permission.INTERNET "$manifest"; then
   perl -pi -e 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$manifest"
 fi
 grep -q android.permission.INTERNET "$manifest"
-python3 android_lock/install.py
+# The version for adults has no lock. tool/build_apks.sh says why.
+if [ "${CASH_DEVICE_LOCK:-true}" = true ]; then python3 android_lock/install.py; fi
 python3 android_reminders/install.py
 python3 android_signing/install.py
 # Without this, an iPhone does not show a reminder while the app is open.

@@ -28,8 +28,16 @@ class LockStatus {
 class DeviceLock {
   static const _channel = MethodChannel('cash/device_lock');
 
-  static bool get isSupported =>
-      !kIsWeb && (isApple || defaultTargetPlatform == TargetPlatform.android);
+  /// La app de Android para adultos no trae el bloqueo: tool/build_apks.sh explica por qué.
+  static const _isIncluded =
+      bool.fromEnvironment('CASH_DEVICE_LOCK', defaultValue: true);
+  static bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  static bool get isSupported => _isIncluded && (isApple || _isAndroid);
+
+  /// Este Android puede bloquear, pero con la otra versión de la app.
+  static bool get needsOtherVersion => !_isIncluded && _isAndroid;
 
   /// iPhone o iPad: el permiso, las apps y los ajustes los maneja iOS.
   static bool get isApple =>

@@ -494,26 +494,31 @@ Future<void> _showLinkCode(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Vincular el dispositivo de ${child.name}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-                'En su dispositivo, abre $appName y toca "Es el dispositivo de un hijo o hija". Escribe este código, que vence en 15 minutos y sirve una vez:'),
-            const SizedBox(height: 16),
-            Center(
-              child: SelectableText(code,
-                  style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                      fontFamily: 'monospace')),
-            ),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                  'En su dispositivo, abre $appName y toca "Es el dispositivo de un hijo o hija". Escribe este código, que vence en 15 minutos y sirve una vez:'),
+              const SizedBox(height: 16),
+              Center(
+                child: SelectableText(code,
+                    style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: 'monospace')),
+              ),
+              const SizedBox(height: 16),
+              const LockDownload(
+                  'Para bloquear las demás apps en un Android, instala en él la versión de $appName con bloqueo:'),
+            ],
+          ),
         ),
         actions: [
           TextButton(
               onPressed: () => Clipboard.setData(ClipboardData(text: code)),
-              child: const Text('Copiar')),
+              child: const Text('Copiar código')),
           FilledButton(
               onPressed: () => Navigator.pop(ctx), child: const Text('Listo')),
         ],
@@ -1075,7 +1080,7 @@ class _ChildHomeState extends ConsumerState<ChildHome>
               if (child != null) await _syncLock(child);
             },
             itemBuilder: (_) => [
-              if (DeviceLock.isSupported)
+              if (DeviceLock.isSupported || DeviceLock.needsOtherVersion)
                 const PopupMenuItem(
                     value: 'lock', child: Text('Bloqueo del dispositivo')),
               PopupMenuItem(
