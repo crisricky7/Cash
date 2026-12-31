@@ -35,12 +35,13 @@ These features work in both modes:
 - Accounts and wallets, with balances and transfers
 - Income and expense categories with monthly budgets
 - Free-text entry: `Almuerzo 8.50 deuna` becomes an expense with a detected amount, account and category
-- Transaction list with search and a filter by household member
+- Every movement in one list, with search by text or amount, filters by dates, type, category, account and person, the totals of what it shows, and a CSV file of it
 - Invoice entry, by hand or by pasting SRI XML. The VAT is the one in the invoice.
 - Credit card installments, savings goals and recurring bills. Paying a bill or an installment records the expense and lowers the account balance.
 - Monthly totals, budgets and 50/30/20 breakdown for each of the last 12 months, compared with the month before
 - Money lent to or borrowed from other people, with partial payments and an optional payment date
 - Reminders inside the app for bills, installments and loans due within a week, and for budgets almost used or exceeded
+- The next 60 days: each known payment and income, what is left after it, and a warning when the money does not reach
 - Phone notifications the day before a bill, installment or loan is due and on that day, in the Android and iOS apps. Each phone turns them on, and they carry no amounts.
 - Income that repeats every month, such as a salary. It does not count as available money until it is received.
 - Importing a bank statement from a CSV file or pasted rows. The columns are recognized by their titles, and movements already recorded are left unchecked. A row that looks like a recurring bill can mark it as paid.
@@ -74,7 +75,7 @@ In a shared household:
 |---|---|---|
 | Auth | `POST /api/auth/register`, `/login` and `/reset-password`, `POST /api/account/recovery-code` | Create a household or join one with an invitation, issue JWTs, and recover a password with a code |
 | Dashboard | `GET /api/dashboard` | Balance, monthly totals, spending by member, budgets, recent transactions |
-| Transactions | `GET` and `POST /api/transactions`, `GET /api/transactions/recent`, `PUT` and `DELETE /api/transactions/{id}` | List a month or the last 500, record a movement, correct it, or delete it. Balances follow |
+| Transactions | `GET` and `POST /api/transactions`, `GET /api/transactions/recent`, `GET /api/transactions/search`, `PUT` and `DELETE /api/transactions/{id}` | List a month or the last 500, find any by text, amount, type, category, account, person and dates, in pages, record a movement, correct it, or delete it. Balances follow |
 | Catalogs | `GET /api/catalogs`, `POST`, `PUT` and `DELETE` under `/api/catalogs/accounts`, `POST`, `PUT` and `DELETE` under `/api/catalogs/categories`, `POST /api/catalogs/accounts/transfer` | Manage accounts and categories, and transfer between accounts |
 | Planning | `/api/bills`, `/api/installments`, `/api/goals` | Recurring bills, card installments and savings goals. `POST .../pay` records the expense, and `POST /api/bills/{id}/payments` links a recorded one. A bill in an income category is a recurring income. |
 | Shopping | `/api/shopping`, `POST /api/shopping/checkout` | The shared list. Checkout records one expense and removes what was bought. |
@@ -83,7 +84,7 @@ In a shared household:
 | Chores | `/api/children`, `/api/chores`, `/api/chore-requests` | Children, their chores, approvals, minutes, limits, timer and linked devices |
 | Child's device | `POST /api/auth/child`, `/api/child` | Link a device with a code that works once for 15 minutes. Its session only reaches the child's own chores and timer. |
 | Import | `POST /api/import` | Copy the data of one device into an empty household |
-| Reports | `GET /api/reports/months?count=12`, `GET /api/reports/export-csv` | Income, expenses and spending by category for each month, or export recent transactions |
+| Reports | `GET /api/reports/months?count=12`, `GET /api/reports/export-csv` | Income, expenses and spending by category for each month, or export transactions as CSV with the same filters |
 | Health | `GET /health`, `GET /health/live`, `GET /api/version` | Tell whether the API responds, with or without its database, and whether there may be something new to load |
 | Reference | `GET /openapi/v1.json` | Describes every endpoint in OpenAPI |
 
@@ -97,8 +98,8 @@ In a shared household:
 | Invitations | The owner sends the link themselves. Casmy sends no emails. Invitations expire after 7 days and only work for the invited email. |
 | Members | Up to 7 people per household. A person with data in their own household cannot join another one. |
 | Authentication | Without the recovery code, and without a household owner who can create another, a forgotten password cannot be changed. A token stays valid for 30 days. Login and registration allow 10 attempts per minute per address. |
-| Android | CI runs the app on an emulator. It has not been tested on a real phone. |
-| Screen time lock on Android | Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |
+| Android | CI runs the app on an emulator. It has not been tested on a real phone. It is not in Google Play, so each new version is downloaded and installed by hand. |
+| Screen time lock on Android | Only in `casmy-ninos.apk`. Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |
 | Screen time lock on iPhone and iPad | Built and its rules tested, but never seen blocking: that needs a real device with a child's Apple account in Family Sharing. Apple must also approve the [Family Controls](https://developer.apple.com/documentation/familycontrols) distribution permission for the app and for its `.monitor` extension. Turning a timer on or off from another device takes effect when the child opens the app. `ios_lock/install.rb` adds the lock to the generated project, only on a Mac. |
 | Tests | CI runs the API and app tests on each pull request. Each run has a coverage report in its summary. |
 
@@ -224,6 +225,9 @@ flutter run -d chrome --dart-define=CASH_API_URL=http://localhost:5000     # Sha
 dotnet test backend/tests/Cash.Api.Tests   # Needs Docker: starts a temporary PostgreSQL
 cd mobile/cash_app && flutter test
 
+# The screens that only a shared household has. It needs no server
+flutter test --dart-define=CASH_API_URL=http://localhost:1 test/shared_screens_test.dart
+
 # Also runs two people sharing a household against a running API
 CASH_TEST_API=http://localhost:5000 flutter test
 
@@ -240,6 +244,19 @@ The API runs from `backend/Dockerfile` on any host that takes containers. `rende
 3. In GitHub, open **Settings > Secrets and variables > Actions > Variables** and create `CASH_API_URL` with the address that Render gives the API, without a trailing slash.
 4. Run the **Build APK & Deploy Flutter Web** workflow. The web app and the APK now use the API.
 
+### Android app
+
+Each version is in [Releases](https://github.com/crisricky7/Cash/releases), and these addresses always download the last one:
+
+| File | For |
+|---|---|
+| [casmy.apk](https://github.com/crisricky7/Cash/releases/latest/download/casmy.apk) | Adults. It asks for no sensitive permission. |
+| [casmy-ninos.apk](https://github.com/crisricky7/Cash/releases/latest/download/casmy-ninos.apk) | A child's device. It adds the lock, which needs the accessibility permission. Play Protect [can block](https://developers.google.com/android/play-protect/warning-dev-guidance) an app with that permission when it is installed from a browser. |
+
+Both have the id `io.github.crisricky7.cash` and the same signature, so one installs over the other and keeps its data. APKs from before the first release had the id `com.example.cash_app`: Android keeps that app as a separate one, and a backup file takes its data to the new one.
+
+These APKs do not update on their own. When the app opens, and once a day, it asks GitHub for the number of the last release and offers the download if it is newer. It sends nothing about the household.
+
 ### Sign the Android app
 
 Android only installs a new version over the old one when both have the same signature. Without a fixed key, every APK has a different one, and uninstalling the old version deletes the data kept on the phone.
@@ -253,7 +270,12 @@ Android only installs a new version over the old one when both have the same sig
 2. In GitHub, open **Settings > Secrets and variables > Actions > Secrets** and create `ANDROID_KEYSTORE_BASE64` with the text in `keystore-base64.txt`, and `ANDROID_KEYSTORE_PASSWORD` with the text in `password.txt`.
 3. Keep a copy of the folder somewhere safe and private. Nobody can recover the key from GitHub.
 
-The first APK signed with this key still needs the old app uninstalled, so save a backup from the app first.
+With both secrets, each change in `main` publishes a release. Without them, the key never leaves your computer and publishing takes two steps:
+
+1. Run the workflow by hand. It leaves a draft release with the unsigned APKs.
+2. Sign and publish them with `mobile/cash_app/tool/sign_release.sh ~/casmy-key TAG`, where `TAG` is the one of the draft.
+
+Either way, nothing is published if the signature is not the one in `android_signing/certificate.sha256`. Change that file if you create your own key.
 
 ### Limits of the free plan
 
@@ -293,6 +315,7 @@ Cash/
 │   │   ├── offline.dart       # Last known data and movements waiting to be sent
 │   │   ├── account_dialogs.dart  # Recovery codes, members and data import
 │   │   ├── reminders.dart     # Phone notifications for due payments
+│   │   ├── forecast.dart      # The next 60 days of payments and the money left
 │   │   ├── loans.dart         # Money lent and borrowed
 │   │   ├── backup.dart        # Backup file of the data on a device
 │   │   ├── money.dart         # Amounts, movements, CSV, free text and SRI invoices
@@ -302,7 +325,8 @@ Cash/
 │   │   ├── models.dart, providers.dart, storage.dart
 │   ├── test/                  # Flutter tests
 │   ├── integration_test/      # A full session on a device
-│   ├── tool/                  # Platform folders and Android test scripts
+│   ├── app_icon/, android_lock/, android_reminders/, android_signing/, ios_lock/  # What tool/create_platforms.sh adds to the generated folders
+│   ├── tool/                  # Platform folders, APKs and Android test scripts
 │   ├── web_offline/           # Service worker that opens the web app without a connection
 │   └── pubspec.yaml
 ├── .env.example               # Environment variable template
@@ -335,7 +359,7 @@ Unchecked items are planned.
 - [x] Offline support: a local cache and movements that sync with the API
 - [ ] Internationalization in English and Spanish
 - [ ] Accessibility: screen reader labels, contrast and text scaling
-- [ ] Performance: paginated transaction lists and database-side aggregation
+- [x] Performance: paginated transaction lists and database-side aggregation
 
 ### Ideas
 

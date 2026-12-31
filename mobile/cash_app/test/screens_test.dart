@@ -1,202 +1,276 @@
-import 'dart:io';
-
+import 'package:cash_app/account_dialogs.dart';
+import 'package:cash_app/auth_screen.dart';
 import 'package:cash_app/chores.dart';
+import 'package:cash_app/chores_view.dart';
+import 'package:cash_app/device_lock_view.dart';
 import 'package:cash_app/home_shell.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/providers.dart';
 import 'package:cash_app/storage.dart';
 import 'package:cash_app/theme.dart';
+import 'package:cash_app/updates.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Every tab and form opens on a small phone, with data in every list, with normal letters and with letters at
-/// twice the size. It fails when a line does not fit, or a button has no name for a screen reader or is too small.
+import 'screen_checker.dart';
+
+const _email = 'ana@example.com';
+
+/// An account with nothing in it, open.
+Future<ProviderContainer> _account({List<Override> overrides = const []}) async {
+  SharedPreferences.setMockInitialValues({});
+  globalPrefs = await SharedPreferences.getInstance();
+  final user = RegisteredUser(id: '1', fullName: 'Ana Demo', email: _email, passwordHash: '', role: 'Usuario');
+  await CashStorageEngine.initializeCleanWorkspaceForNewUser(user);
+  final container = ProviderContainer(overrides: overrides);
+  container.read(authSessionProvider.notifier).state = user;
+  return container;
+}
+
+Future<void> _addChores(ChoreActions actions, ProviderContainer container) async {
+  await actions.addChild('Sofía');
+  final sofia = container.read(childrenProvider).single;
+  await actions.adjustMinutes(sofia, 95, '');
+  await actions.adjustMinutes(sofia, -20, '');
+  await actions.adjustMinutes(sofia, -65, 'Tiempo de uso');
+  await actions.addChore([sofia.id], 'Ordenar el cuarto', 30, ChoreRepeat.daily);
+}
+
 void main() {
-  final user = RegisteredUser(id: '1', fullName: 'Ana Demo', email: 'ana@example.com', passwordHash: '', role: 'Usuario');
-
-  setUpAll(() async {
-    // The default test font has square letters, much wider than the real ones.
-    final fonts = Directory('${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts');
-    final roboto = FontLoader('Roboto');
-    for (final weight in ['Regular', 'Medium', 'Bold']) {
-      roboto.addFont(File('${fonts.path}/Roboto-$weight.ttf').readAsBytes().then(ByteData.sublistView));
-    }
-    await roboto.load();
-  });
-
-  for (final scale in [1.0, 2.0]) testWidgets('every tab and form fits and is accessible with letters at ${scale}x', (tester) async {
-    final semantics = tester.ensureSemantics();
-    SharedPreferences.setMockInitialValues({});
-    globalPrefs = await SharedPreferences.getInstance();
-    await CashStorageEngine.initializeCleanWorkspaceForNewUser(user);
-    final email = user.email;
-    final bank = CashStorageEngine.getAccounts(email).first.name;
-    final category = CashStorageEngine.getCategories(email).firstWhere((c) => c.type == 2).name;
-    await CashStorageEngine.saveTransactions(email, [
+  testScreens('every tab and form', (screens) async {
+    final tester = screens.tester;
+    final container = await _account();
+    final bank = CashStorageEngine.getAccounts(_email).first.name;
+    final category = CashStorageEngine.getCategories(_email).firstWhere((c) => c.type == 2).name;
+    await CashStorageEngine.saveAccounts(_email, [
+      ...CashStorageEngine.getAccounts(_email),
+      AccountModel(id: 'l1', name: 'Mariana Demo', type: AccountModel.loanType, balance: 1250.5, dueDate: DateTime(2020, 9, 30)),
+      AccountModel(id: 'l2', name: 'Luis Demo', type: AccountModel.loanType, balance: -80, dueDate: DateTime(2090, 9, 30)),
+      AccountModel(id: 'l3', name: 'Carla Demo', type: AccountModel.loanType, balance: 0),
+    ]);
+    await CashStorageEngine.saveTransactions(_email, [
       for (final (id, who) in [('1', 'Ana Demo'), ('2', 'Luis Demo')])
         TxItem(id: 't$id', description: 'Compra de la semana en el supermercado', amount: 1234.56, type: 2,
             categoryName: category, accountName: bank, memberName: who, memberId: id, date: DateTime.now()),
     ]);
-    await CashStorageEngine.saveMembers(email, [
-      ...CashStorageEngine.getMembers(email),
+    await CashStorageEngine.saveMembers(_email, [
+      ...CashStorageEngine.getMembers(_email),
       HouseholdMember(id: '2', name: 'Luis Demo', email: ''),
     ]);
-    await CashStorageEngine.saveInstallments(email, [
+    await CashStorageEngine.saveInstallments(_email, [
       CreditInstallmentModel(id: 'i', cardName: 'Visa', description: 'Refrigeradora', totalAmount: 1200, totalMonths: 12, paidMonths: 3)
     ]);
-    await CashStorageEngine.saveGoals(email,
+    await CashStorageEngine.saveGoals(_email,
         [SavingsGoalModel(id: 'g', title: 'Viaje', targetAmount: 5000, currentAmount: 1500, deadline: '15/07/2030')]);
-    await CashStorageEngine.saveBills(email,
-        [RecurringBillModel(id: 'b', title: 'Seguro', category: category, amount: 90, dueDay: 5, everyMonths: 12, dueMonth: 6)]);
+    await CashStorageEngine.saveBills(_email, [
+      RecurringBillModel(id: 'b', title: 'Seguro', category: category, amount: 90, dueDay: 5, everyMonths: 12, dueMonth: 6),
+      RecurringBillModel(id: 's', title: 'Sueldo', category: 'Sueldo', amount: 50, dueDay: 28, isIncome: true),
+    ]);
+    await screens.show(const CompleteHomeShell(), container: container);
 
-    tester.view.physicalSize = const Size(360, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final container = ProviderContainer();
-    container.read(authSessionProvider.notifier).state = user;
-    await tester.pumpWidget(UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(
-            theme: adultTheme(Brightness.light),
-            builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)), child: child!),
-            home: const CompleteHomeShell())));
-
-    // Collected instead of failing on the first one, so that one run shows everything there is to fix.
-    final problems = <String>{};
-    var place = '';
-    final reportError = FlutterError.onError;
-    FlutterError.onError = (details) {
-      final line = RegExp(r'lib/\S+').firstMatch('$details')?.group(0);
-      problems.add('$place: ${details.exceptionAsString().split('\n').first} $line');
-    };
-
-    Future<void> check() async {
-      final names = await labeledTapTargetGuideline.evaluate(tester);
-      for (final line in (names.reason ?? '').split('\n')) {
-        // Without its position and number, a button that shows at several points of the list counts once.
-        final button = line.replaceAll(RegExp(r'SemanticsNode#\d+\(Rect\.fromLTRB\([^)]*\), '), '').trim();
-        if (button.isNotEmpty) problems.add('$place: $button');
-      }
-      // androidTapTargetGuideline measures only the part inside the list, so it fails for a button at the edge.
-      final buttons = find.byWidgetPredicate((w) =>
-          w is ButtonStyleButton || w is IconButton || w is PopupMenuButton || w is DropdownButton || w is ChoiceChip);
-      for (final button in buttons.evaluate()) {
-        final size = button.size!;
-        if (size.width < 48 || size.height < 48) problems.add('$place: ${button.widget} is $size');
-      }
-      for (final text in tester.allRenderObjects.whereType<RenderParagraph>()) {
-        // Nothing overflows when a word continues on the next line, but it is hard to read. An email may be too long.
-        if (!text.text.toPlainText().contains('@') && text.softWrap && text.overflow == TextOverflow.clip && text.getMinIntrinsicWidth(double.infinity) > text.size.width + 1) {
-          problems.add('$place: a word is cut in "${text.text.toPlainText()}"');
-        }
-      }
-    }
-
-    /// Goes down the list from the top, checking each part, until [until] is on the screen or the list ends.
-    Future<bool> goDown(Finder list, [Finder? until]) async {
-      final position = tester.state<ScrollableState>(
-          find.descendant(of: list, matching: find.byType(Scrollable)).first).position;
-      position.jumpTo(0);
-      while (true) {
-        await tester.pumpAndSettle();
-        await check();
-        if (until != null && until.hitTestable().evaluate().isNotEmpty) return true;
-        if (position.pixels >= position.maxScrollExtent) return until == null;
-        position.jumpTo((position.pixels + 200).clamp(0, position.maxScrollExtent));
-      }
-    }
-
-    Future<void> checkForm() async {
-      final sheet = find.byWidgetPredicate((w) => w is BottomSheet || w is Dialog);
-      if (sheet.evaluate().isEmpty) {
-        problems.add('$place does not open');
-        return;
-      }
-      if (find.descendant(of: sheet, matching: find.byType(SingleChildScrollView)).evaluate().isNotEmpty) {
-        await goDown(sheet);
-      } else {
-        await check();
-      }
-      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-      await tester.pumpAndSettle();
-    }
-
-    try {
     for (final (tab, part, text, forms) in [
-      (0, 0, 'Movimientos', ['Factura XML', 'Registrar', 'Compra de la semana en el supermercado']),
+      (0, 0, 'Últimos movimientos', ['Factura XML', 'Registrar', 'Compra de la semana en el supermercado']),
       (1, 0, '4. Tipos de Gastos', [
         '+ Cuenta', '+ Billetera Digital', 'Traer movimientos del banco', '+ Nuevo Pago Fijo', '+ Ingreso Fijo',
-        '+ Préstamo o Deuda', '+ Rubro de Gasto', '+ Rubro de Ingreso',
+        '+ Préstamo o Deuda', 'Me pagó', '+ Rubro de Gasto', '+ Rubro de Ingreso',
       ]),
       (2, 0, 'Refrigeradora', ['+ Nuevo Diferido']),
       (2, 1, 'Viaje', ['+ Nueva Meta', 'Abonar']),
+      (2, 2, 'Próximos 60 días', <String>[]),
       (2, 2, 'Regla 50% Necesidades', <String>[]),
-      (3, 0, 'Para quedar a mano', <String>[]),
+      (3, 0, 'Para quedar a mano', ['Mi código de recuperación']),
       (4, 0, 'Tareas que dan tiempo de uso', ['Agregar hijo/a']),
       // The same tab once there is a child.
       (4, 1, 'Ordenar el cuarto', ['Nueva tarea', 'Agregar hijo/a']),
     ]) {
-      place = 'Tab $tab.$part';
+      screens.place = 'Tab $tab.$part';
       container.read(navIndexProvider.notifier).state = tab;
       if (tab == 2) container.read(copilotSubTabProvider.notifier).state = part;
-      if (tab == 4 && part == 1) {
-        final chores = container.read(choreActionsProvider);
-        await chores.addChild('Sofía');
-        final sofia = container.read(childrenProvider).single;
-        await chores.adjustMinutes(sofia, 95, '');
-        await chores.adjustMinutes(sofia, -20, '');
-        await chores.adjustMinutes(sofia, -65, 'Tiempo de uso');
-        await chores.addChore([container.read(childrenProvider).single.id], 'Ordenar el cuarto', 30, ChoreRepeat.daily);
-      }
+      if (tab == 4 && part == 1) await _addChores(container.read(choreActionsProvider), container);
       await tester.pumpAndSettle();
       // The chores tab is not a list until there is a child.
       final list = find.byType(tab == 4 && part == 0 ? SingleChildScrollView : ListView).first;
-      if (!await goDown(list, find.textContaining(text))) problems.add('$place does not show "$text"');
-      await goDown(list);
+      if (!await screens.goDown(list, find.textContaining(text))) screens.report('it does not show "$text"');
+      await screens.goDown(list);
       for (final form in forms) {
-        place = 'Tab $tab.$part';
-        if (!await goDown(list, find.textContaining(form))) {
-          problems.add('$place does not show "$form"');
-          continue;
-        }
-        place = 'Form "$form"';
-        await tester.tap(find.textContaining(form).hitTestable().first);
-        await tester.pumpAndSettle();
-        await checkForm();
+        screens.place = 'Tab $tab.$part, "$form"';
+        if (await screens.press(list, find.textContaining(form))) await screens.checkForm();
       }
     }
-    for (final option in ['Dar o quitar minutos', 'Límites de uso', 'Resumen semanal', 'Ver historial']) {
-      place = 'Form "$option"';
-      final list = find.byType(ListView).first;
-      await goDown(list, find.byTooltip('Opciones de Sofía'));
-      await tester.tap(find.byTooltip('Opciones de Sofía'));
+
+    container.read(navIndexProvider.notifier).state = 0;
+    await tester.pumpAndSettle();
+    screens.place = 'Movements';
+    await screens.press(find.byType(ListView).first, find.text('Buscar y ver todos'));
+    await screens.goDown(find.byType(ListView).last);
+    for (final filter in ['Fechas', 'Tipo', 'Categoría', 'Cuenta', 'Persona']) {
+      screens.place = 'Filter "$filter"';
+      await screens.press(find.byType(ListView).last, find.widgetWithText(InputChip, filter));
+      await screens.checkForm();
+    }
+    screens.place = 'Movements with filters';
+    await tester.enterText(find.byType(TextField).last, 'nothing like this');
+    await tester.pump(const Duration(seconds: 1));
+    if (!await screens.goDown(find.byType(ListView).last, find.text('Quitar los filtros'))) screens.report('no way back');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    for (final (tab, menu, options) in [
+      (1, 'Opciones de Mariana Demo', ['Corregir', 'Dar por saldado']),
+      (3, 'Opciones de Luis Demo', ['Quitar del hogar']),
+      (4, 'Opciones de Sofía', ['Dar o quitar minutos', 'Límites de uso', 'Resumen semanal', 'Ver historial']),
+    ]) {
+      container.read(navIndexProvider.notifier).state = tab;
       await tester.pumpAndSettle();
+      for (final option in options) {
+        screens.place = 'Option "$option"';
+        if (!await screens.press(find.byType(ListView).first, find.byTooltip(menu))) continue;
+        await screens.check();
+        await tester.tap(find.text(option));
+        await tester.pumpAndSettle();
+        if (option == 'Límites de uso') {
+          // Each limit shows its fields once it is on.
+          for (final (limit, field) in [
+            ('Máximo por día', 'Minutos por día'),
+            ('Solo en un horario', 'Desde'),
+            ('Otros límites el fin de semana', 'Sin límites'),
+          ]) {
+            await tester.ensureVisible(find.text(limit));
+            await tester.tap(find.text(limit));
+            await tester.pumpAndSettle();
+            if (find.textContaining(field).evaluate().isEmpty) screens.report('it does not show "$field"');
+          }
+        }
+        await screens.checkForm();
+      }
+    }
+  });
+
+  testScreens('signing in', (screens) async {
+    SharedPreferences.setMockInitialValues({});
+    globalPrefs = await SharedPreferences.getInstance();
+    await screens.show(const RealAuthScreen(), container: ProviderContainer());
+    final page = find.byType(SingleChildScrollView).first;
+    for (final (mode, button) in [
+      ('Iniciar Sesión', 'Iniciar Sesión'),
+      ('¿Olvidaste tu contraseña?', 'Cambiar contraseña'),
+      ('Crear Cuenta', 'Crear cuenta'),
+    ]) {
+      screens.place = '"$mode"';
+      await screens.press(page, find.text(mode));
+      await screens.goDown(page);
+      // Sent empty, it says what is missing.
+      await screens.press(page, find.widgetWithText(FilledButton, button));
+      await screens.goDown(page);
+    }
+  });
+
+  testScreens('a child\'s device', (screens) async {
+    final tester = screens.tester;
+    var lock = {'configured': false, 'permission': false, 'allowed': <String>[]};
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('cash/device_lock'),
+        (call) async => switch (call.method) {
+              'status' => lock,
+              'apps' => [for (final name in ['Biblioteca de la escuela', 'Mapas']) {'id': name, 'name': name}],
+              'checkPin' => call.arguments['pin'] == '2468' ? null : 'Demasiados intentos. Espera 12 min.',
+              _ => null,
+            });
+    final container = await _account(overrides: [
+      installedBuildProvider.overrideWithValue(39),
+      latestBuildProvider.overrideWithValue(() async => 40),
+    ]);
+    final actions = container.read(choreActionsProvider);
+    await _addChores(actions, container);
+    final sofia = container.read(childrenProvider).single;
+    await actions.adjustMinutes(sofia, 200, '');
+    for (final chore in ['Poner la mesa y lavar los platos después de cenar', 'Leer', 'Pasear al perro']) {
+      await actions.addChore([sofia.id], chore, 15, ChoreRepeat.once);
+    }
+    final device = ChildDevice(sofia.id, 'Sofía', email: _email);
+    await screens.show(ChildHome(device: device), container: container, theme: kidsTheme(Brightness.light));
+    final page = find.byType(Scrollable).first;
+    Future<void> visit(String place) async {
+      screens.place = place;
+      await screens.goDown(find.ancestor(of: page, matching: find.byType(RefreshIndicator)).evaluate().isEmpty
+          ? find.byType(ListView).first
+          : find.byType(RefreshIndicator).first);
+    }
+
+    await visit('Chores');
+    await screens.press(find.byType(ListView).first, find.text('Ya la hice'));
+    await visit('A chore that waits');
+    await screens.press(find.byType(ListView).first, find.text('Usar mi tiempo'));
+    await visit('Using the time');
+    await screens.press(find.byType(ListView).first, find.textContaining('Parar'));
+
+    Future<void> openMenu(String option) async {
+      await tester.tap(find.byTooltip('Para la persona adulta'));
+      await tester.pumpAndSettle();
+      await screens.check();
       await tester.tap(find.text(option));
       await tester.pumpAndSettle();
-      if (option == 'Límites de uso') {
-        // Each limit shows its fields once it is on.
-        for (final (limit, field) in [('Máximo por día', 'Minutos por día'), ('Solo en un horario', 'Desde'), ('Otros límites el fin de semana', 'Sin límites')]) {
-          await tester.ensureVisible(find.text(limit));
-          await tester.tap(find.text(limit));
-          await tester.pumpAndSettle();
-          if (find.textContaining(field).evaluate().isEmpty) problems.add('$place does not show "$field"');
-        }
-      }
-      await checkForm();
     }
-    } catch (error) {
-      problems.add('$place: $error');
-    } finally {
-      FlutterError.onError = reportError;
+
+    screens.place = 'Going back to the account';
+    await openMenu('Volver a la cuenta de la persona adulta');
+    await screens.checkForm();
+
+    screens.place = 'The lock, off';
+    await openMenu('Bloqueo del dispositivo');
+    await screens.goDown(find.byType(ListView).last);
+    screens.place = 'A new PIN';
+    await screens.press(find.byType(ListView).last, find.text('Aceptar y crear un PIN'));
+    await screens.checkForm();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    for (final permission in [false, true]) {
+      screens.place = 'The lock, on, ${permission ? 'with' : 'without'} its permission';
+      lock = {'configured': true, 'permission': permission, 'allowed': ['Mapas']};
+      await openMenu('Bloqueo del dispositivo');
+      await tester.enterText(find.byType(TextField), '0000');
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      await screens.check();
+      await tester.enterText(find.byType(TextField), '2468');
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      await screens.goDown(find.byType(ListView).last);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
     }
-    expect(problems.join('\n'), isEmpty);
-    semantics.dispose();
-    await tester.pumpWidget(const SizedBox());
-    container.dispose();
+  });
+
+  testScreens('questions and notices', (screens) async {
+    final container = await _account(overrides: [
+      installedBuildProvider.overrideWithValue(39),
+      latestBuildProvider.overrideWithValue(() async => 40),
+    ]);
+    late BuildContext context;
+    await screens.show(Scaffold(body: Builder(builder: (page) {
+      context = page;
+      return ListView(children: const [
+        NewVersionCard(),
+        AndroidAppCard(),
+        LockDownload('Instala en él la versión con bloqueo:'),
+      ]);
+    })), container: container);
+    screens.place = 'Notices';
+    await screens.goDown(find.byType(ListView));
+    for (final (name, open) in <(String, Future<void> Function())>[
+      ('A question', () => confirmAction(context, title: 'Quitar del hogar', message: 'Luis Demo dejará de ver los datos del hogar.', action: 'Quitar del hogar')),
+      ('A password', () => askPassword(context, title: 'Hacer titular a Luis Demo', message: 'Luis Demo podrá invitar y quitar personas, también a ti, y crear códigos para que alguien recupere su contraseña.', button: 'Hacer titular', action: (_) async {})),
+      ('A recovery code', () => showRecoveryCode(context, 'ABCD-EFGH-JKMN-PQRS')),
+      ('A recovery code for someone', () => showRecoveryCode(context, 'ABCD-EFGH-JKMN-PQRS', forPerson: 'Luis Demo')),
+      ('A PIN', () => askPin(context)),
+    ]) {
+      screens.place = name;
+      open();
+      await screens.tester.pumpAndSettle();
+      await screens.checkForm();
+    }
   });
 }

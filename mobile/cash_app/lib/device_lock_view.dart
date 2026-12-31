@@ -5,6 +5,7 @@ import 'app_name.dart';
 import 'device_lock.dart';
 import 'household_actions.dart';
 import 'theme.dart';
+import 'updates.dart';
 
 /// Pide el PIN de la persona adulta. Devuelve si es correcto.
 Future<bool> askPin(BuildContext context) async =>
@@ -54,36 +55,35 @@ class _PinDialogState extends State<_PinDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: Text(widget.isNew ? 'Crea un PIN' : 'PIN de la persona adulta'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.isNew) ...[
-                Text(DeviceLock.isApple
-                    ? 'Solo tú debes conocerlo. Sirve para cambiar o quitar el bloqueo en $appName.'
-                    : 'Solo tú debes conocerlo. Sirve para abrir los ajustes de este dispositivo y para quitar el bloqueo.'),
-                const SizedBox(height: 14),
-              ],
-              TextField(
-                controller: _pinCtrl,
-                obscureText: true,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                    labelText: 'PIN', errorText: _error, errorMaxLines: 3),
-              ),
-              if (widget.isNew) ...[
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _repeatCtrl,
-                  obscureText: true,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Repite el PIN'),
-                ),
-              ],
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.isNew) ...[
+              Text(DeviceLock.isApple
+                  ? 'Solo tú debes conocerlo. Sirve para cambiar o quitar el bloqueo en $appName.'
+                  : 'Solo tú debes conocerlo. Sirve para abrir los ajustes de este dispositivo y para quitar el bloqueo.'),
+              const SizedBox(height: 14),
             ],
-          ),
+            TextField(
+              controller: _pinCtrl,
+              obscureText: true,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                  labelText: 'PIN', errorText: _error, errorMaxLines: 3),
+            ),
+            if (widget.isNew) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _repeatCtrl,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Repite el PIN'),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(
@@ -94,8 +94,47 @@ class _PinDialogState extends State<_PinDialog> {
       );
 }
 
+/// Dónde se descarga la versión con bloqueo, para abrirlo en este dispositivo o enviarlo a otro.
+class LockDownload extends StatelessWidget {
+  static const address = '$androidDownloads/casmy-ninos.apk';
+  final String message;
+  const LockDownload(this.message, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(message),
+          const SizedBox(height: 8),
+          const SelectableText(address),
+        ],
+      );
+}
+
 /// Abre los ajustes del bloqueo, con el PIN si ya existe.
 Future<void> openLockSettings(BuildContext context, String childName) async {
+  if (DeviceLock.needsOtherVersion) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bloqueo del dispositivo'),
+        scrollable: true,
+        content: const LockDownload(
+            'Esta versión de $appName no bloquea las demás apps. Descarga la versión con bloqueo e instálala encima de esta, sin borrarla. Las tareas y los minutos se quedan.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar')),
+          FilledButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                openLink(context, LockDownload.address);
+              },
+              child: const Text('Descargar')),
+        ],
+      ),
+    );
+  }
   final isConfigured = (await DeviceLock.status()).isConfigured;
   if (!context.mounted) return;
   if (isConfigured && !await askPin(context)) return;

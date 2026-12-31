@@ -17,6 +17,7 @@ import 'common_widgets.dart';
 import 'providers.dart';
 import 'storage.dart';
 import 'theme.dart';
+import 'updates.dart';
 
 // ============================================================================
 // PESTAÑA DE TAREAS, PARA MADRES Y PADRES
@@ -254,27 +255,26 @@ class _TextDialogState extends State<_TextDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: Text(widget.title),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.message != null) ...[
-                Text(widget.message!),
-                const SizedBox(height: 14),
-              ],
-              TextField(
-                controller: _ctrl,
-                autofocus: true,
-                textCapitalization: widget.capitalization,
-                decoration: InputDecoration(
-                    labelText: widget.label,
-                    errorText: _error,
-                    errorMaxLines: 3),
-              ),
-              const SlowServerNote(),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.message != null) ...[
+              Text(widget.message!),
+              const SizedBox(height: 14),
             ],
-          ),
+            TextField(
+              controller: _ctrl,
+              autofocus: true,
+              textCapitalization: widget.capitalization,
+              decoration: InputDecoration(
+                  labelText: widget.label,
+                  errorText: _error,
+                  errorMaxLines: 3),
+            ),
+            const SlowServerNote(),
+          ],
         ),
         actions: [
           TextButton(
@@ -498,6 +498,7 @@ Future<void> _showLinkCode(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Vincular el dispositivo de ${child.name}'),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -512,12 +513,15 @@ Future<void> _showLinkCode(
                       fontWeight: FontWeight.bold,
                       fontFamily: 'monospace')),
             ),
+            const SizedBox(height: 16),
+            const LockDownload(
+                'Para bloquear las demás apps en un Android, instala en él la versión de $appName con bloqueo:'),
           ],
         ),
         actions: [
           TextButton(
               onPressed: () => Clipboard.setData(ClipboardData(text: code)),
-              child: const Text('Copiar')),
+              child: const Text('Copiar código')),
           FilledButton(
               onPressed: () => Navigator.pop(ctx), child: const Text('Listo')),
         ],
@@ -1130,6 +1134,7 @@ class _ChildHomeState extends ConsumerState<ChildHome>
 
   @override
   Widget build(BuildContext context) {
+    final hasNewVersion = ref.watch(newVersionProvider).valueOrNull != null;
     final child = _child;
     return Scaffold(
       appBar: AppBar(
@@ -1143,13 +1148,18 @@ class _ChildHomeState extends ConsumerState<ChildHome>
             tooltip: 'Para la persona adulta',
             onSelected: (option) async {
               if (option == 'leave') return _leave();
+              // Con el bloqueo puesto, el navegador y el instalador piden el PIN.
+              if (option == 'update') return openLink(context, androidDownload);
               await openLockSettings(context, child?.name ?? widget.device.name);
               if (child != null) await _syncLock(child);
             },
             itemBuilder: (_) => [
-              if (DeviceLock.isSupported)
+              if (DeviceLock.isSupported || DeviceLock.needsOtherVersion)
                 const PopupMenuItem(
                     value: 'lock', child: Text('Bloqueo del dispositivo')),
+              if (hasNewVersion)
+                const PopupMenuItem(
+                    value: 'update', child: Text('Descargar la versión nueva')),
               PopupMenuItem(
                   value: 'leave',
                   child: Text(widget.device.email == null
@@ -1229,12 +1239,16 @@ class _ChildHomeState extends ConsumerState<ChildHome>
                               : 'Tienes',
                       style: const TextStyle(fontSize: 16)),
                   const SizedBox(height: 4),
-                  Text(
-                      using
-                          ? countdownLabel(left)
-                          : minutesLabel(left.inMinutes),
-                      style: const TextStyle(
-                          fontSize: 48, fontWeight: FontWeight.bold)),
+                  // Con letra grande no cabe en la línea, y ya es lo más grande de la pantalla.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                        using
+                            ? countdownLabel(left)
+                            : minutesLabel(left.inMinutes),
+                        style: const TextStyle(
+                            fontSize: 48, fontWeight: FontWeight.bold)),
+                  ),
                   const SizedBox(height: 16),
                   if (using)
                     _ActionButton(
@@ -1272,7 +1286,7 @@ class _ChildHomeState extends ConsumerState<ChildHome>
             Card(
               key: ValueKey(chore.id),
               color: cards[i % cards.length],
-              child: ListTile(
+              child: ItemTile(
                 leading: _StatusIcon(chore.status),
                 title: Text(chore.title),
                 subtitle: Text(switch (chore.status) {

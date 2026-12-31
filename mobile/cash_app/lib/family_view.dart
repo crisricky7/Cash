@@ -16,6 +16,7 @@ import 'money.dart';
 import 'planning.dart';
 import 'providers.dart';
 import 'theme.dart';
+import 'updates.dart';
 
 // ============================================================================
 // PESTAÑA 4: FAMILIA
@@ -262,6 +263,7 @@ class _FamilyViewState
         if (AppConfig.isShared && !isFamily) const JoinHouseholdCard(),
         const RecoveryCodeCard(),
         const BackupCard(),
+        const AndroidAppCard(),
       ],
     );
   }

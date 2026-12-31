@@ -26,20 +26,17 @@ public class GetMonthsQueryHandler(IUnitOfWork unitOfWork, HouseholdCalendar cal
         var fromUtc = calendar.MonthRange(first.Year, first.Month).FromUtc;
         var toUtc = calendar.MonthRange(last.Year, last.Month).ToUtc;
 
-        var byMonth = (await unitOfWork.Transactions.FindAsync(t => t.Date >= fromUtc && t.Date < toUtc && t.Type != TransactionType.Transfer, ct))
-            .ToLookup(t => { var day = calendar.ToLocal(t.Date); return (day.Year, day.Month); });
+        var byMonth = (await unitOfWork.Transactions.GetMonthTotalsAsync(fromUtc, toUtc, calendar.TimeZoneId, SmallExpense, ct)).ToLookup(t => (t.Year, t.Month));
 
         return Enumerable.Range(0, request.Count).Select(first.AddMonths).Select(month =>
         {
-            var movements = byMonth[(month.Year, month.Month)].ToList();
-            var expenses = movements.Where(t => t.Type == TransactionType.Expense).ToList();
-            var small = expenses.Where(t => t.Amount <= SmallExpense).ToList();
+            var totals = byMonth[(month.Year, month.Month)].ToList();
+            var expenses = totals.Where(t => t.Type == TransactionType.Expense).ToList();
             return new MonthDto(month.Year, month.Month,
-                movements.Where(t => t.Type == TransactionType.Income).Sum(t => t.Amount),
-                expenses.Sum(t => t.Amount),
-                new SmallExpensesDto(small.Count, small.Sum(t => t.Amount)),
-                expenses.Where(t => t.CategoryId is not null).GroupBy(t => t.CategoryId!.Value)
-                    .Select(g => new CategoryTotalDto(g.Key, g.Sum(t => t.Amount))).ToList());
+                totals.Where(t => t.Type == TransactionType.Income).Sum(t => t.Total),
+                expenses.Sum(t => t.Total),
+                new SmallExpensesDto(expenses.Sum(t => t.SmallCount), expenses.Sum(t => t.SmallTotal)),
+                [.. expenses.Where(t => t.CategoryId is not null).Select(t => new CategoryTotalDto(t.CategoryId!.Value, t.Total))]);
         }).ToList();
     }
 }

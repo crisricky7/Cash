@@ -19,7 +19,8 @@ def replace(path, *changes):
 
 
 replace("android/app/src/main/AndroidManifest.xml", (r'(<application\s[^>]*?android:label=")[^"]*(")', NAME))
-replace("android/app/src/main/res/values/cash_lock.xml", (r'(name="cash_lock_label">)[^:]*(:)', NAME))
+if (app / "android/app/src/main/res/values/cash_lock.xml").exists():
+    replace("android/app/src/main/res/values/cash_lock.xml", (r'(name="cash_lock_label">)[^:]*(:)', NAME))
 replace(
     "ios/Runner/Info.plist",
     (r"(<key>CFBundleDisplayName</key>\s*<string>)[^<]*(</string>)", NAME),

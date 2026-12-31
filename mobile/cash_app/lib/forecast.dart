@@ -1,0 +1,236 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import 'common_widgets.dart';
+import 'models.dart';
+import 'planning.dart';
+import 'providers.dart';
+import 'theme.dart';
+
+// ============================================================================
+// PRÓXIMOS 60 DÍAS: LO QUE YA SE SABE QUE VA A ENTRAR Y A SALIR
+// ============================================================================
+const forecastDays = 60;
+
+double _cents(double value) => (value * 100).round() / 100;
+
+class ForecastStep {
+  final DuePayment payment;
+
+  /// El día en que se cuenta. Es hoy para un pago atrasado.
+  final DateTime date;
+
+  /// Lo que queda después de este pago.
+  final double balance;
+  const ForecastStep(this.payment, this.date, this.balance);
+}
+
+class Forecast {
+  /// El dinero de hoy.
+  final double start;
+  final List<ForecastStep> steps;
+
+  /// Ingresos que ya debían llegar. No se cuentan, porque no se sabe cuándo llegan.
+  final List<DuePayment> late;
+  const Forecast(this.start, this.steps, {this.late = const []});
+
+  /// El momento con menos dinero. Null si hoy es cuando menos hay.
+  ForecastStep? get lowest {
+    ForecastStep? found;
+    for (final s in steps) {
+      if (s.balance < (found?.balance ?? start)) found = s;
+    }
+    return found;
+  }
+
+  /// El primer pago para el que no alcanza el dinero.
+  ForecastStep? get firstShort =>
+      steps.where((s) => !s.payment.isIncome && s.balance < 0).firstOrNull;
+}
+
+/// Suma y resta a [balance] los pagos fijos, los ingresos fijos, las cuotas y los préstamos con fecha, en orden.
+///
+/// Un pago atrasado se cuenta hoy.
+Forecast forecast(
+    double balance,
+    List<RecurringBillModel> bills,
+    List<CreditInstallmentModel> installments,
+    List<TxItem> movements,
+    DateTime now,
+    {List<AccountModel> loans = const [],
+    int days = forecastDays}) {
+  final today = DateTime(now.year, now.month, now.day);
+  final end = DateTime(now.year, now.month, now.day + days);
+  final thisMonth =
+      duePayments(bills, installments, movements, now, loans: loans);
+  final payments = [
+    ...thisMonth,
+    ...loanPayments(loans)
+        .where((p) => !p.date.isBefore(DateTime(now.year, now.month + 1))),
+  ];
+
+  // Cada cuota futura sale de cómo queda el diferido después de pagar la anterior.
+  var pending = [
+    for (final i in installments)
+      thisMonth.any((p) => p.installment?.id == i.id)
+          ? i.withPayment(i.nextQuota)
+          : i
+  ];
+  for (var m = 1; !DateTime(now.year, now.month + m).isAfter(end); m++) {
+    final month = DateTime(now.year, now.month + m);
+    // Sin movimientos de ese mes, faltan todas sus cuotas.
+    payments.addAll(duePayments(bills, pending, const [], month));
+    pending = [for (final i in pending) i.withPayment(i.nextQuota)];
+  }
+
+  bool isLate(DuePayment p) => p.isIncome && p.date.isBefore(today);
+  final dated = [
+    for (final p in payments)
+      if (!isLate(p))
+        (p, p.date.isBefore(today) ? today : p.date)
+  ].where((e) => !e.$2.isAfter(end)).toList()
+    // El mismo día se cuentan primero los pagos, para avisar aunque el ingreso llegue más tarde.
+    ..sort((a, b) {
+      final byDate = a.$2.compareTo(b.$2);
+      return byDate != 0
+          ? byDate
+          : (a.$1.isIncome ? 1 : 0) - (b.$1.isIncome ? 1 : 0);
+    });
+  var left = _cents(balance);
+  return Forecast(left, [
+    for (final (payment, date) in dated)
+      ForecastStep(
+          payment,
+          date,
+          left = _cents(
+              left + (payment.isIncome ? payment.amount : -payment.amount)))
+  ], late: payments.where(isLate).toList());
+}
+
+final forecastProvider = Provider<Forecast>((ref) => forecast(
+    ref.watch(moneyAccountsProvider).fold(0.0, (s, a) => s + a.balance),
+    ref.watch(recurringBillsProvider),
+    ref.watch(installmentsProvider),
+    ref.watch(transactionsListProvider),
+    ref.watch(todayProvider),
+    loans: ref.watch(loansProvider)));
+
+/// El pago de los próximos 30 días para el que no alcanza el dinero.
+///
+/// Null si el hogar no ha anotado un ingreso fijo: entonces faltaría dinero siempre, y el aviso no diría nada.
+final shortPaymentProvider = Provider<ForecastStep?>((ref) {
+  if (!ref.watch(recurringBillsProvider).any((b) => b.isIncome)) return null;
+  final now = ref.watch(todayProvider);
+  final short = ref.watch(forecastProvider).firstShort;
+  return short == null ||
+          short.date.isAfter(DateTime(now.year, now.month, now.day + 30))
+      ? null
+      : short;
+});
+
+final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
+final _day = DateFormat('dd/MM');
+
+/// Cuánto falta, y para qué pago.
+String shortText(ForecastStep s) =>
+    'El ${_day.format(s.date)} faltarían ${_currency.format(-s.balance)} para pagar ${s.payment.title}.';
+
+class ForecastCard extends ConsumerStatefulWidget {
+  const ForecastCard({super.key});
+  @override
+  ConsumerState<ForecastCard> createState() => _ForecastCardState();
+}
+
+class _ForecastCardState extends ConsumerState<ForecastCard> {
+  static const _shown = 5;
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = ref.watch(forecastProvider);
+    final hasIncome =
+        ref.watch(recurringBillsProvider).any((b) => b.isIncome);
+    final short = plan.firstShort;
+    final lowest = plan.lowest;
+    final small =
+        TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant);
+    final steps = _all ? plan.steps : plan.steps.take(_shown).toList();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Próximos $forecastDays días',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  const SizedBox(height: 6),
+                  if (plan.steps.isEmpty)
+                    const Text(
+                        'Anota tus pagos fijos y tu sueldo en Billeteras para ver aquí si te alcanza el dinero.')
+                  else ...[
+                    Text(
+                      short != null
+                          ? shortText(short)
+                          : lowest == null
+                              ? 'Te alcanza para todos tus pagos.'
+                              : 'Te alcanza para todos tus pagos. Cuando menos tendrás es el ${_day.format(lowest.date)}: ${_currency.format(lowest.balance)}.',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: short != null ? context.scheme.error : null),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                        'Hoy tienes ${_currency.format(plan.start)}. No cuenta los gastos del día a día.'
+                        '${plan.late.isEmpty ? '' : ' Tampoco cuenta ${plan.late.map((p) => p.title).join(', ')}, que todavía no llega.'}'
+                        '${hasIncome ? '' : ' Agrega tu sueldo en Billeteras, con "+ Ingreso Fijo", para contarlo también.'}',
+                        style: small),
+                  ],
+                ],
+              ),
+            ),
+            for (final s in steps)
+              ItemTile(
+                dense: true,
+                leading: Icon(
+                    s.payment.isIncome ? Icons.south_west : Icons.north_east,
+                    color: s.payment.isIncome
+                        ? context.cashColors.income
+                        : context.cashColors.expense),
+                title: Text(s.payment.title,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(
+                    '${s.payment.date.isBefore(s.date) ? 'Atrasado' : _day.format(s.date)} • Quedan ${_currency.format(s.balance)}',
+                    style: s.balance < 0
+                        ? TextStyle(color: context.scheme.error)
+                        : null),
+                trailing: Text(
+                    '${s.payment.isIncome ? '+' : '-'}${_currency.format(s.payment.amount)}',
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: s.payment.isIncome
+                            ? context.cashColors.income
+                            : context.cashColors.expense)),
+              ),
+            if (plan.steps.length > _shown)
+              Align(
+                child: TextButton(
+                  onPressed: () => setState(() => _all = !_all),
+                  child: Text(_all
+                      ? 'Ver menos'
+                      : 'Ver los ${plan.steps.length}'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

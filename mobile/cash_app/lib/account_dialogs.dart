@@ -16,6 +16,7 @@ Future<bool> confirmAction(BuildContext context,
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
+        scrollable: true,
         content: Text(message),
         actions: [
           TextButton(
@@ -40,6 +41,7 @@ Future<void> showRecoveryCode(BuildContext context, String code,
           title: Text(forPerson == null
               ? 'Guarda tu código de recuperación'
               : 'Código para $forPerson'),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -118,23 +120,22 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: Text(widget.title),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(widget.message),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _passwordCtrl,
-                obscureText: true,
-                decoration: InputDecoration(
-                    labelText: 'Contraseña',
-                    errorText: _error,
-                    errorMaxLines: 3),
-              ),
-            ],
-          ),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.message),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _passwordCtrl,
+              obscureText: true,
+              decoration: InputDecoration(
+                  labelText: 'Contraseña',
+                  errorText: _error,
+                  errorMaxLines: 3),
+            ),
+          ],
         ),
         actions: [
           TextButton(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'common_widgets.dart';
+import 'forecast.dart';
 import 'household_actions.dart';
 import 'models.dart';
 import 'money.dart';
@@ -49,7 +50,8 @@ class AlertsCard extends ConsumerWidget {
         ref.watch(categoriesProvider), ref.watch(monthsProvider).last);
     final coming = comingPayments(ref.watch(recurringBillsProvider), now,
         loans: ref.watch(loansProvider));
-    if (soon.isEmpty && budgets.isEmpty && coming.isEmpty) return const SizedBox.shrink();
+    final short = ref.watch(shortPaymentProvider);
+    if (soon.isEmpty && budgets.isEmpty && coming.isEmpty && short == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final later =
         due.where((p) => !p.isIncome && p.daysFrom(now) > 7).length;
@@ -69,6 +71,18 @@ class AlertsCard extends ConsumerWidget {
               child: Text('Para atender',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
             ),
+            if (short != null)
+              ListTile(
+                dense: true,
+                leading: Icon(Icons.warning_amber, color: scheme.error),
+                title: Text(shortText(short)),
+                subtitle: const Text('Mira tus próximos $forecastDays días'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  ref.read(copilotSubTabProvider.notifier).state = 2;
+                  ref.read(navIndexProvider.notifier).state = 2;
+                },
+              ),
             for (final p in soon)
               ItemTile(
                 dense: true,

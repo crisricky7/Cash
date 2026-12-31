@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Cash.Domain.Entities;
+using Cash.Domain.Enums;
 
 namespace Cash.Domain.Interfaces;
 
@@ -29,7 +30,34 @@ public interface ITransactionRepository : IRepository<Transaction>
     Task<Transaction?> LockAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Transaction>> GetRecentWithDetailsAsync(int count, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Transaction>> GetBetweenAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken = default);
+
+    /// <summary>The newest movements that match, or the ones that follow <paramref name="after"/>.</summary>
+    Task<IReadOnlyList<Transaction>> SearchAsync(TransactionFilter filter, TransactionCursor? after, int count, CancellationToken cancellationToken = default);
+
+    /// <summary>Every movement that matches, newest first, without holding them all in memory.</summary>
+    IAsyncEnumerable<Transaction> StreamAsync(TransactionFilter filter);
+
+    /// <summary>Totals by type, category and person of the movements that match. The database adds them.</summary>
+    Task<IReadOnlyList<TransactionTotal>> GetTotalsAsync(TransactionFilter filter, CancellationToken cancellationToken = default);
+
+    /// <summary>Income and expenses by month, type and category. Months are the ones of <paramref name="timeZoneId"/>.</summary>
+    Task<IReadOnlyList<MonthTotal>> GetMonthTotalsAsync(DateTime fromUtc, DateTime toUtc, string timeZoneId, decimal smallAmount, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Which movements to look for. A null value does not filter.</summary>
+/// <param name="Text">In the description, the category or an account, without looking at capitals or accents.</param>
+/// <param name="Amount">With <paramref name="Text"/>, a movement matches with either one.</param>
+/// <param name="AccountId">The account of the movement, or the one that receives a transfer.</param>
+public record TransactionFilter(DateTime? FromUtc = null, DateTime? ToUtc = null, string? Text = null, decimal? Amount = null,
+    TransactionType? Type = null, Guid? AccountId = null, Guid? CategoryId = null, string? MemberName = null);
+
+/// <summary>The last movement of a page.</summary>
+public record TransactionCursor(DateTime Date, Guid Id);
+
+public record TransactionTotal(TransactionType Type, Guid? CategoryId, string MemberName, int Count, decimal Total);
+
+/// <param name="SmallCount">How many movements are not over the small amount.</param>
+public record MonthTotal(int Year, int Month, TransactionType Type, Guid? CategoryId, decimal Total, int SmallCount, decimal SmallTotal);
 
 public interface IInstallmentRepository : IRepository<CreditCardInstallment>
 {

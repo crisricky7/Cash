@@ -6,6 +6,7 @@ import 'package:cash_app/chores.dart';
 import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/loans.dart';
 import 'package:cash_app/models.dart';
+import 'package:cash_app/movements.dart';
 import 'package:cash_app/offline.dart';
 import 'package:cash_app/planning.dart';
 import 'package:cash_app/providers.dart';
@@ -602,6 +603,51 @@ void main() {
     await person.actions.signOut();
     expect(globalPrefs.getKeys().where((k) => k.contains(session.user.id)), isEmpty);
   }, skip: _url == null ? 'Set CASH_TEST_API to run it' : false);
+
+  test('every movement can be found, also the ones that this device does not have', () async {
+    final run = DateTime.now().microsecondsSinceEpoch;
+    final ana = await _Person.enter(await anonymous.register(
+        'Ana Demo', 'search$run@example.com', 'demo-password'));
+    final category = ana.read(categoriesProvider).firstWhere((c) => c.type == 2).name;
+    await ana.actions.addAccount('Banco', 'Banco', 100000);
+    // More than one page, and all of them recorded at the same moment.
+    final date = DateTime(2024, 5, 20, 12);
+    await ana.actions.importMovements('Banco', [
+      for (var i = 1; i <= 230; i++)
+        TxItem(id: '$i', description: 'Café $i', amount: i.toDouble(), type: 2, categoryName: category,
+            accountName: 'Banco', memberName: 'ignored', date: date),
+    ], null);
+    // A new device that only keeps this month.
+    ana.container.read(transactionsListProvider.notifier).state = [];
+
+    final all = await ana.actions.everyMovement(const MovementFilter(text: 'cafe'));
+    expect({for (final t in all) t.description}, hasLength(230));
+    final first = await ana.actions.searchMovements(MovementFilter.month(DateTime(2024, 5), category: category, account: 'Banco'));
+    expect((first.items.length, first.totals!.count, first.totals!.expense), (100, 230, 230 * 231 / 2));
+    expect(first.next, isNotNull);
+    expect((await ana.actions.searchMovements(const MovementFilter(text: '57,00'))).items.single.description, 'Café 57');
+    expect((await ana.actions.searchMovements(const MovementFilter(type: 1))).items, isEmpty);
+
+    // An old one can be corrected, although it is not in the list of recent ones.
+    final old = all.firstWhere((t) => t.description == 'Café 57');
+    await ana.actions.deleteMovement(old);
+    expect((await ana.actions.searchMovements(const MovementFilter(text: 'cafe 57'))).items, isEmpty);
+
+    // Without a connection it says that it only looked on the device, with what waits to be sent.
+    ana.api.network = _Network.off;
+    await ana.actions.addMovement(_expense(3, category));
+    final offline = await ana.actions.searchMovements(const MovementFilter(text: 'compras'));
+    expect((offline.isOffline, offline.items.single.isPending, offline.totals!.expense), (true, true, 3));
+    await expectLater(ana.actions.everyMovement(const MovementFilter()), throwsA(isA<CashActionException>()));
+
+    // With a connection, what still waits goes before what the server has.
+    ana.api.network = _Network.on;
+    final mixed = await ana.actions.searchMovements(MovementFilter(category: category));
+    expect(mixed.items.first.isPending, isTrue);
+    expect(mixed.totals!.count, 230);
+    await ana.refresh();
+    expect((await ana.actions.searchMovements(const MovementFilter(text: 'compras'))).items.single.isPending, isFalse);
+  }, skip: _url == null ? 'Set CASH_TEST_API' : false);
 
   test('a person leaves, comes back and is removed', () async {
     final run = DateTime.now().microsecondsSinceEpoch;

@@ -14,12 +14,13 @@ import 'invoice_view.dart';
 import 'loans.dart';
 import 'models.dart';
 import 'money.dart';
-import 'movement_form.dart';
+import 'movements_view.dart';
 import 'payments.dart';
 import 'planning.dart';
 import 'providers.dart';
 import 'shopping_view.dart';
 import 'theme.dart';
+import 'updates.dart';
 
 // ============================================================================
 // PESTAÑA 1: "HOY" (RESUMEN Y MOVIMIENTOS)
@@ -71,17 +72,6 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     if (saved) _magicInputCtrl.clear();
   }
 
-  Future<void> _deleteTransactionAndRevertBalance(TxItem tx) async {
-    final deleted = await runAction(
-        context, () => ref.read(householdActionsProvider).deleteMovement(tx));
-    if (deleted && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Movimiento eliminado y saldo actualizado.')),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final accounts = ref.watch(moneyAccountsProvider);
@@ -90,8 +80,6 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     final installments = ref.watch(installmentsProvider);
     final members = ref.watch(householdMembersProvider);
     final isFamily = ref.watch(isFamilyModeProvider);
-    final selectedMember = ref.watch(selectedMemberFilterProvider);
-    final searchQuery = ref.watch(searchQueryProvider);
     final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
     if (members.isNotEmpty &&
@@ -133,21 +121,10 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
     final remainingDays = (daysInMonth - now.day + 1).clamp(1, 31);
     final safeToSpendToday = freeMonthMoney / remainingDays;
 
-    final txAuthors =
-        monthTx.where((t) => t.type == 2).map((t) => t.memberName).toSet().toList();
-    final filteredTx = allTx.where((t) {
-      final matchesMember =
-          selectedMember == null || t.memberName == selectedMember;
-      final matchesSearch = searchQuery.isEmpty ||
-          t.description.toLowerCase().contains(searchQuery.toLowerCase()) ||
-          t.categoryName.toLowerCase().contains(searchQuery.toLowerCase()) ||
-          t.accountName.toLowerCase().contains(searchQuery.toLowerCase());
-      return matchesMember && matchesSearch;
-    }).toList();
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       children: [
+        const NewVersionCard(),
         const DeviceDataCard(),
         // 1. TARJETA PRINCIPAL DE DISPONIBLE DIARIO Y SALDOS
         Card(
@@ -366,56 +343,11 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
         const ShoppingCard(),
         const SizedBox(height: 18),
 
-        // 3. HISTORIAL DE MOVIMIENTOS
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text('Movimientos',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-            Text('${filteredTx.length} registros',
-                style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
-          ],
-        ),
+        // 3. ÚLTIMOS MOVIMIENTOS
+        const Text('Últimos movimientos',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
-        if (txAuthors.length > 1) ...[
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              ChoiceChip(
-                label: Text('Todos (${currency.format(expense)})'),
-                selected: selectedMember == null,
-                onSelected: (_) => ref
-                    .read(selectedMemberFilterProvider.notifier)
-                    .state = null,
-              ),
-              ...txAuthors.map((m) {
-                final mSpent = monthTx
-                    .where((t) => t.type == 2 && t.memberName == m)
-                    .fold(0.0, (s, t) => s + t.amount);
-                return ChoiceChip(
-                  label: Text('$m (${currency.format(mSpent)})'),
-                  selected: selectedMember == m,
-                  onSelected: (_) =>
-                      ref.read(selectedMemberFilterProvider.notifier).state = m,
-                );
-              }),
-            ],
-          ),
-          const SizedBox(height: 8),
-        ],
-        if (allTx.isNotEmpty) ...[
-          TextField(
-            onChanged: (v) => ref.read(searchQueryProvider.notifier).state = v,
-            decoration: const InputDecoration(
-              hintText: 'Buscar por descripción, categoría o cuenta...',
-              prefixIcon: Icon(Icons.search),
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-        if (filteredTx.isEmpty)
+        if (allTx.isEmpty)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -435,71 +367,20 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
                 ],
               ),
             ),
+          )
+        else ...[
+          // Lo que falta por enviar va primero, aunque su fecha sea vieja.
+          for (final t in [
+            ...allTx.where((t) => t.isPending).take(20),
+            ...allTx.where((t) => !t.isPending).take(8)
+          ])
+            MovementTile(t, key: ValueKey(t.id)),
+          OutlinedButton.icon(
+            onPressed: () => openMovements(context),
+            icon: const Icon(Icons.manage_search),
+            label: const Text('Buscar y ver todos'),
           ),
-        ...filteredTx.map((t) {
-          final isInc = t.type == 1;
-          final isTransfer = t.type == 3;
-          final fgColor = isTransfer
-              ? context.cashColors.transfer
-              : (isInc ? context.cashColors.income : context.cashColors.expense);
-
-          return Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            clipBehavior: Clip.antiAlias,
-            child: ItemTile(
-              onTap: () => showAdaptiveSheetOrDialog(
-                  context: context, child: ManualTxFormModal(existing: t)),
-              leading: CircleAvatar(
-                backgroundColor: fgColor.withOpacity(0.12),
-                child: Icon(
-                  t.isPending
-                      ? (t.sendError == null
-                          ? Icons.schedule_send_outlined
-                          : Icons.error_outline)
-                      : isTransfer
-                      ? Icons.swap_horiz
-                      : (isInc ? Icons.arrow_downward : Icons.arrow_upward),
-                  color: fgColor,
-                  size: 18,
-                ),
-              ),
-              title: Text(t.description,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(
-                t.sendError != null
-                    ? 'No se pudo enviar: ${t.sendError}'
-                    : t.isPending
-                        ? 'Por enviar • ${t.accountName}'
-                        : isTransfer
-                    ? '${t.accountName} → ${t.destinationAccountName ?? ""} • ${DateFormat("dd/MM HH:mm").format(t.date)}'
-                    : '${DateFormat("dd/MM").format(t.date)} • ${t.categoryName} • ${t.accountName} • ${t.memberName}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12),
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '${isTransfer ? '⇄ ' : (isInc ? '+' : '-')}${currency.format(t.amount)}',
-                    style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: fgColor),
-                  ),
-                  IconButton(
-                    tooltip: 'Eliminar movimiento y revertir saldo',
-                    icon: Icon(Icons.delete_outline,
-                        size: 18, color: context.scheme.onSurfaceVariant),
-                    onPressed: () => _deleteTransactionAndRevertBalance(t),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
+        ],
       ],
     );
   }

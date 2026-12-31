@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Cash.Domain;
 using Cash.Domain.Entities;
+using Cash.Domain.Enums;
 using Cash.Domain.Interfaces;
 using Cash.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -48,6 +49,56 @@ public class TransactionRepository(CashDbContext context) : Repository<Transacti
 
     public async Task<IReadOnlyList<Transaction>> GetBetweenAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct = default) =>
         await WithDetails.Where(t => t.Date >= fromUtc && t.Date < toUtc).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Transaction>> SearchAsync(TransactionFilter filter, TransactionCursor? after, int count, CancellationToken ct = default)
+    {
+        var found = Matching(filter);
+        // The id decides between movements of the same moment, so that no page repeats or skips one.
+        if (after is not null)
+            found = found.Where(t => EF.Functions.LessThan(ValueTuple.Create(t.Date, t.Id), ValueTuple.Create(after.Date, after.Id)));
+        return await Newest(found).Take(count).ToListAsync(ct);
+    }
+
+    public IAsyncEnumerable<Transaction> StreamAsync(TransactionFilter filter) => Newest(Matching(filter)).AsAsyncEnumerable();
+
+    public async Task<IReadOnlyList<TransactionTotal>> GetTotalsAsync(TransactionFilter filter, CancellationToken ct = default) =>
+        await Matching(filter).GroupBy(t => new { t.Type, t.CategoryId, t.MemberName })
+            .Select(g => new TransactionTotal(g.Key.Type, g.Key.CategoryId, g.Key.MemberName, g.Count(), g.Sum(t => t.Amount)))
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<MonthTotal>> GetMonthTotalsAsync(DateTime fromUtc, DateTime toUtc, string timeZoneId, decimal smallAmount, CancellationToken ct = default) =>
+        await _context.Transactions.Where(t => t.Date >= fromUtc && t.Date < toUtc && t.Type != TransactionType.Transfer)
+            .Select(t => new { Day = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(t.Date, timeZoneId), t.Type, t.CategoryId, t.Amount })
+            .GroupBy(t => new { t.Day.Year, t.Day.Month, t.Type, t.CategoryId })
+            .Select(g => new MonthTotal(g.Key.Year, g.Key.Month, g.Key.Type, g.Key.CategoryId, g.Sum(t => t.Amount),
+                g.Count(t => t.Amount <= smallAmount), g.Sum(t => t.Amount <= smallAmount ? t.Amount : 0)))
+            .ToListAsync(ct);
+
+    private static IQueryable<Transaction> Newest(IQueryable<Transaction> query) => query.AsNoTracking()
+        .Include(t => t.Account).Include(t => t.DestinationAccount).Include(t => t.Category)
+        .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id);
+
+    private IQueryable<Transaction> Matching(TransactionFilter filter)
+    {
+        var query = _context.Transactions.AsQueryable();
+        if (filter.FromUtc is { } from) query = query.Where(t => t.Date >= from);
+        if (filter.ToUtc is { } to) query = query.Where(t => t.Date < to);
+        if (filter.Type is { } type) query = query.Where(t => t.Type == type);
+        if (filter.AccountId is { } account) query = query.Where(t => t.AccountId == account || t.DestinationAccountId == account);
+        if (filter.CategoryId is { } category) query = query.Where(t => t.CategoryId == category);
+        if (filter.MemberName is { } member) query = query.Where(t => t.MemberName == member);
+        if (filter.Text is { } raw)
+        {
+            var text = PlainText.Of(raw);
+            query = query.Where(t => t.Amount == filter.Amount
+                || PlainText.Sql(t.Description).Contains(text)
+                || PlainText.Sql(t.Category!.Name).Contains(text)
+                || PlainText.Sql(t.Account!.Name).Contains(text)
+                || PlainText.Sql(t.DestinationAccount!.Name).Contains(text));
+        }
+        else if (filter.Amount is { } amount) query = query.Where(t => t.Amount == amount);
+        return query;
+    }
 }
 
 public class InstallmentRepository(CashDbContext context) : Repository<CreditCardInstallment>(context), IInstallmentRepository

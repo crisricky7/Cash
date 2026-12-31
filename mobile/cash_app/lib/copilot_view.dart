@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'common_widgets.dart';
+import 'forecast.dart';
 import 'household_actions.dart';
 import 'models.dart';
 import 'money.dart';
@@ -263,7 +264,11 @@ class CopilotCardsAndGoalsView extends ConsumerWidget {
         ],
 
         // SUB-VISTA 2: MESES, COMPARACIÓN Y 50/30/20
-        if (subTab == 2) const MonthReportView(),
+        if (subTab == 2) ...[
+          const ForecastCard(),
+          const SizedBox(height: 12),
+          const MonthReportView(),
+        ],
       ],
     );
   }

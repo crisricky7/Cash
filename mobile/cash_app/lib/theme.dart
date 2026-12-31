@@ -158,15 +158,25 @@ ThemeData kidsTheme(Brightness brightness) => brightness == Brightness.light
         ),
         CashColors.dark);
 
-ThemeData _theme(ColorScheme scheme, CashColors colors) => ThemeData(
-      colorScheme: scheme,
-      scaffoldBackgroundColor: scheme.surface,
-      extensions: [colors],
-      inputDecorationTheme: InputDecorationTheme(
-        filled: scheme.brightness == Brightness.light,
-        fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-    );
+ThemeData _theme(ColorScheme scheme, CashColors colors) {
+  final theme = ThemeData(
+    colorScheme: scheme,
+    scaffoldBackgroundColor: scheme.surface,
+    extensions: [colors],
+    inputDecorationTheme: InputDecorationTheme(
+      filled: scheme.brightness == Brightness.light,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+  );
+  // Un título más pequeño y más ancho que el normal, para que una palabra larga quepa con letra grande.
+  return theme.copyWith(
+    dialogTheme: DialogThemeData(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      constraints: const BoxConstraints(minWidth: 280, maxWidth: 560),
+      titleTextStyle: theme.textTheme.titleLarge!
+          .copyWith(fontSize: 18, fontWeight: FontWeight.bold),
+    ),
+  );
+}

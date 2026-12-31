@@ -1,17 +1,22 @@
 # Changelog
 
-Notable changes to this project, built from the git history. The project has no tagged releases yet. Entries describe what the code does, so some differ from the original commit messages.
+Notable changes to this project, built from the git history. Each release of the Android app has a tag. Entries describe what the code does, so some differ from the original commit messages.
 
 ## Unreleased
 
 ### Added
 
+- The Android app says when there is a newer version, and the web app has a card to download it.
+- Every movement of the household in one list, with search, filters and their totals, and a CSV file of what it shows. `GET /api/transactions/search` finds them in pages.
+- An icon for the app on Android, iPhone and the web: a white house with a heart, on oak. `app_icon/` puts it in the generated folders.
+- Direct downloads of the Android app in GitHub Releases. `casmy.apk` is for adults and has no sensitive permissions. `casmy-ninos.apk` adds the lock for a child's device.
+- The next 60 days in Copiloto: each known payment and income with the balance after it, and a warning in Hoy when the money does not reach.
 - Someone who used the app without a server is told, when it starts using one, that their data is still on the device and how to copy it.
 - The app waits for a free server that was asleep and says so, instead of showing an error.
 - The API accepts the `postgresql://` address that Neon gives, and has a health check that does not use the database, `GET /health/live`.
 - A daily chore can be only for some days of the week, and a child can have other limits on Saturday and Sunday. Adds the `ChoreDaysAndWeekendLimits` migration.
 - A summary of each child's last four weeks, `GET /api/children/{id}/weeks`.
-- Every tab and form can be read with the phone's letters at twice the size, and every button there has a name for screen readers.
+- Every tab, form and question can be read with the phone's letters at twice the size, also when signing in and on a child's device, and every button there has a name for screen readers.
 - A limit of minutes per day and allowed hours for a child's screen time, `PUT /api/children/{id}/limits`. Adds the `ScreenTimeLimits` migration.
 - A fixed key can sign the APK, so a new version installs over the old one. `android_signing/` is added to the generated Android project.
 - OpenAPI document at `/openapi/v1.json`, and architecture notes in `docs/architecture.md`.
@@ -59,7 +64,11 @@ Notable changes to this project, built from the git history. The project has no 
 - An open app only downloads the household again when something may have changed, `GET /api/version`.
 - The API starts faster on a small server, compresses its answers, and closes idle database connections after a minute.
 - On Render, login attempts are limited per person instead of for everyone together.
+- "Hoy" shows the last movements, and deleting one asks first.
+- `GET /api/reports/export-csv` exports every movement instead of the last 500, and takes the filters of the search.
+- The database adds the totals of `GET /api/reports/months` and `GET /api/dashboard`, instead of sending every movement to the API.
 - The app is now called Casmy. Saved data and earlier backup files keep working.
+- The Android app has the id `io.github.crisricky7.cash` instead of `com.example.cash_app`. Android installs it next to an earlier one, and a backup file takes the data to it.
 - The money available each day also leaves out this month's unpaid installments.
 - Dates and system dialogs in the app are in Spanish.
 - Changing the password, leaving a household or being removed closes the sessions that were open. Everyone must sign in again after this update.

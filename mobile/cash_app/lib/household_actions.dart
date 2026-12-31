@@ -8,6 +8,7 @@ import 'api_client.dart';
 import 'chores.dart';
 import 'models.dart';
 import 'money.dart';
+import 'movements.dart';
 import 'offline.dart';
 import 'planning.dart';
 import 'providers.dart';
@@ -35,6 +36,9 @@ abstract class HouseholdActions {
 
   /// Los movimientos de los meses que van de [from] a [to].
   Future<List<TxItem>> movementsBetween(DateTime from, DateTime to);
+
+  /// Los movimientos que cumplen [filter], del más nuevo al más antiguo. [after] es el `next` de la página anterior.
+  Future<MovementPage> searchMovements(MovementFilter filter, {String? after});
 
   /// Anota varios movimientos de la cuenta [account] y, si se indica, deja su saldo en [balance].
   /// Devuelve lo que la persona debe saber si algo quedó pendiente.
@@ -102,6 +106,24 @@ abstract class HouseholdActions {
   Future<void> signOut();
 }
 
+extension AllMovements on HouseholdActions {
+  /// Todos los que cumplen [filter], página por página.
+  Future<List<TxItem>> everyMovement(MovementFilter filter) async {
+    final all = <TxItem>[];
+    String? next;
+    do {
+      final page = await searchMovements(filter, after: next);
+      if (page.isOffline) {
+        throw const CashActionException(
+            'Hace falta conexión para traer todos los movimientos.');
+      }
+      all.addAll(page.items);
+      next = page.next;
+    } while (next != null);
+    return all;
+  }
+}
+
 String newLocalId() => DateTime.now().microsecondsSinceEpoch.toString();
 
 /// Ejecuta una acción y muestra el error, si lo hay. Devuelve si se completó.
@@ -116,6 +138,7 @@ Future<bool> runAction(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('No se pudo completar'),
+          scrollable: true,
           content: Text(e.message),
           actions: [
             TextButton(
@@ -258,6 +281,11 @@ class LocalHouseholdActions implements HouseholdActions {
   @override
   Future<List<TxItem>> movementsBetween(DateTime from, DateTime to) async =>
       _ref.read(transactionsListProvider);
+
+  @override
+  Future<MovementPage> searchMovements(MovementFilter filter,
+          {String? after}) async =>
+      MovementPage.of(_ref.read(transactionsListProvider), filter);
 
   @override
   Future<String?> importMovements(
@@ -994,6 +1022,47 @@ class SharedHouseholdActions implements HouseholdActions {
       for (final answer in answers)
         for (final t in answer) t['id'] as String: _movement(t),
     }.values.toList();
+  }
+
+  @override
+  Future<MovementPage> searchMovements(MovementFilter filter,
+      {String? after}) async {
+    final amount = parseAmount(filter.text);
+    final query = Uri(queryParameters: {
+      'count': '100',
+      if (after != null) 'after': after,
+      if (filter.text.trim().isNotEmpty) 'text': filter.text.trim(),
+      if (amount != null) 'amount': '$amount',
+      if (filter.type != null) 'type': '${filter.type}',
+      if (filter.category != null) 'categoryId': _categoryId(filter.category!),
+      if (filter.account != null) 'accountId': _accountId(filter.account),
+      if (filter.member != null) 'member': filter.member,
+      if (filter.from != null) 'from': AccountModel.dateText(filter.from),
+      if (filter.to != null) 'to': AccountModel.dateText(filter.to),
+    }).query;
+    final dynamic answer;
+    try {
+      answer = await _api.get('/api/transactions/search?$query');
+    } on CashActionException catch (e) {
+      if (e.sessionExpired) await _expireSession();
+      if (!e.noConnection || after != null) rethrow;
+      return MovementPage.of(_ref.read(transactionsListProvider), filter,
+          isOffline: true);
+    }
+    final items = [for (final t in answer['items']) _movement(t)];
+    final totals = answer['totals'];
+    if (totals == null) return MovementPage(items, next: answer['next']);
+    // Uno sin enviar puede estar ya en el servidor, si solo se perdió la respuesta.
+    final known = {for (final t in items) t.id};
+    final waiting = _ref
+        .read(transactionsListProvider)
+        .where((t) => t.isPending && filter.matches(t) && !known.contains(t.id))
+        .toList();
+    return MovementPage([...waiting, ...items],
+        next: answer['next'],
+        totals: MovementTotals(totals['count'], _number(totals['income']),
+                _number(totals['expense'])) +
+            MovementTotals.of(waiting));
   }
 
   @override
