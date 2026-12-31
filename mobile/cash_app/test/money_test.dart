@@ -73,6 +73,15 @@ void main() {
       expect((tx.amount, tx.type, tx.category), (1200.5, 1, 'Sueldo'));
     });
 
+    test('words in English', () {
+      final lunch = parse('Lunch 8.50 wallet')!;
+      expect((lunch.type, lunch.accountName, lunch.category), (2, 'Mi Billetera', 'Restaurantes y Ocio'));
+      final salary = parse('Salary 1200')!;
+      expect((salary.type, salary.category), (1, 'Sueldo'));
+      expect([for (final text in ['Pharmacy 7', 'Electricity 30', 'School fees 90']) parse(text)!.category],
+          ['Educación y Salud', 'Servicios Básicos', 'Educación y Salud']);
+    });
+
     test('the amount is not the first number', () {
       final tx = parse('Internet 2 meses 45')!;
       expect((tx.amount, tx.category), (45.0, 'Servicios Básicos'));

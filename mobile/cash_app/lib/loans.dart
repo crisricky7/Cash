@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'account_dialogs.dart';
 import 'household_actions.dart';
 import 'common_widgets.dart';
+import 'language.dart';
 import 'models.dart';
 import 'money.dart';
 import 'providers.dart';
@@ -13,7 +14,6 @@ import 'theme.dart';
 // ============================================================================
 // PRÉSTAMOS Y DEUDAS CON OTRAS PERSONAS
 // ============================================================================
-final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
 double _cents(double value) => (value * 100).round() / 100;
 
@@ -24,8 +24,8 @@ String loanSummary(List<AccountModel> loans) {
   final weOwe =
       loans.where((l) => l.balance < 0).fold(0.0, (s, l) => s - l.balance);
   return [
-    if (owedToUs > 0) 'Te deben ${_currency.format(owedToUs)}',
-    if (weOwe > 0) 'Debes ${_currency.format(weOwe)}',
+    if (owedToUs > 0) tr('Te deben {}', [currency.format(owedToUs)]),
+    if (weOwe > 0) tr('Debes {}', [currency.format(weOwe)]),
   ].join(' • ');
 }
 
@@ -99,7 +99,7 @@ class LoansSection extends ConsumerWidget {
     final today = DateUtils.dateOnly(ref.watch(todayProvider));
     bool isLate(AccountModel loan) => loan.dueDate?.isBefore(today) ?? false;
     String dueText(DateTime date) =>
-        '${date.isBefore(today) ? 'Venció' : 'Vence'} el ${_dateLabel(date)}';
+        tr('{} el {}', [date.isBefore(today) ? tr('Venció') : tr('Vence'), _dateLabel(date)]);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -110,13 +110,13 @@ class LoansSection extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text('2. Préstamos y Deudas',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            Text(tr('2. Préstamos y Deudas'),
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
             FilledButton.tonalIcon(
               onPressed: () => showAdaptiveSheetOrDialog(
                   context: context, child: const _LoanForm()),
               icon: const Icon(Icons.handshake_outlined, size: 18),
-              label: const Text('+ Préstamo o Deuda'),
+              label: Text(tr('+ Préstamo o Deuda')),
             ),
           ],
         ),
@@ -126,7 +126,7 @@ class LoansSection extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
-                  'Anota aquí el dinero que prestas o que te prestan. No cuenta como gasto ni como ingreso.',
+                  tr('Anota aquí el dinero que prestas o que te prestan. No cuenta como gasto ni como ingreso.'),
                   style: small),
             ),
           ),
@@ -144,8 +144,8 @@ class LoansSection extends ConsumerWidget {
               subtitle: Text(
                 [
                   loan.balance > 0
-                      ? 'Te debe ${_currency.format(loan.balance)}'
-                      : 'Le debes ${_currency.format(-loan.balance)}',
+                      ? tr('Te debe {}', [currency.format(loan.balance)])
+                      : tr('Le debes {}', [currency.format(-loan.balance)]),
                   if (loan.dueDate != null) dueText(loan.dueDate!),
                 ].join(' • '),
                 style: isLate(loan) ? TextStyle(color: context.scheme.error) : null,
@@ -155,19 +155,19 @@ class LoansSection extends ConsumerWidget {
                 children: [
                   FilledButton.tonal(
                     onPressed: () => openLoanPayment(context, loan),
-                    child: Text(loan.balance > 0 ? 'Me pagó' : 'Pagar'),
+                    child: Text(loan.balance > 0 ? tr('Me pagó') : tr('Pagar')),
                   ),
                   PopupMenuButton<VoidCallback>(
-                    tooltip: 'Opciones de ${loan.name}',
+                    tooltip: tr('Opciones de {}', [loan.name]),
                     onSelected: (action) => action(),
                     itemBuilder: (_) => [
                       PopupMenuItem(
                           value: () => showAdaptiveSheetOrDialog(
                               context: context, child: _LoanEditForm(loan)),
-                          child: const Text('Corregir')),
+                          child: Text(tr('Corregir'))),
                       PopupMenuItem(
                           value: () => _settle(context, ref, loan),
-                          child: const Text('Dar por saldado')),
+                          child: Text(tr('Dar por saldado'))),
                     ],
                   ),
                 ],
@@ -177,7 +177,7 @@ class LoansSection extends ConsumerWidget {
         if (settled.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-            child: Text('Saldados: ${settled.map((l) => l.name).join(', ')}',
+            child: Text(tr('Saldados: {}', [settled.map((l) => l.name).join(', ')]),
                 style: small),
           ),
       ],
@@ -187,10 +187,10 @@ class LoansSection extends ConsumerWidget {
   Future<void> _settle(
       BuildContext context, WidgetRef ref, AccountModel loan) async {
     final sure = await confirmAction(context,
-        title: 'Dar por saldado',
+        title: tr('Dar por saldado'),
         message:
-            'Lo que falta (${_currency.format(loan.balance.abs())}) queda en cero, sin cambiar tus cuentas. Si hubo un pago, anótalo con "${loan.balance > 0 ? 'Me pagó' : 'Pagar'}".',
-        action: 'Dar por saldado');
+            tr('Lo que falta ({}) queda en cero, sin cambiar tus cuentas. Si hubo un pago, anótalo con "{}".', [currency.format(loan.balance.abs()), loan.balance > 0 ? tr('Me pagó') : tr('Pagar')]),
+        action: tr('Dar por saldado'));
     if (!sure || !context.mounted) return;
     await runAction(
         context,
@@ -220,14 +220,14 @@ class _AccountField extends ConsumerWidget {
         decoration: InputDecoration(labelText: label),
         items: [
           if (optional)
-            const DropdownMenuItem(
+            DropdownMenuItem(
                 value: null,
-                child: Text('Ya existía, no cambiar mis cuentas',
+                child: Text(tr('Ya existía, no cambiar mis cuentas'),
                     overflow: TextOverflow.ellipsis)),
           for (final a in ref.watch(moneyAccountsProvider))
             DropdownMenuItem(
                 value: a.name,
-                child: Text('${a.name} (${_currency.format(a.balance)})',
+                child: Text('${trFilled(a.name)} (${currency.format(a.balance)})',
                     overflow: TextOverflow.ellipsis)),
         ],
         onChanged: onChanged,
@@ -260,21 +260,21 @@ class _DateField extends StatelessWidget {
               onPressed: () => _pick(context),
               icon: const Icon(Icons.event),
               label: Text(value == null
-                  ? 'Poner fecha de pago (opcional)'
-                  : 'Fecha de pago: ${_dateLabel(value!)}'),
+                  ? tr('Poner fecha de pago (opcional)')
+                  : tr('Fecha de pago: {}', [_dateLabel(value!)])),
             ),
           ),
           if (value != null)
             IconButton(
-                tooltip: 'Quitar la fecha',
+                tooltip: tr('Quitar la fecha'),
                 onPressed: () => onChanged(null),
                 icon: const Icon(Icons.close)),
         ],
       );
 }
 
-const _amountDecoration = InputDecoration(
-    labelText: 'Monto (USD)', prefixIcon: Icon(Icons.attach_money));
+InputDecoration get _amountDecoration => InputDecoration(
+    labelText: tr('Monto (USD)'), prefixIcon: const Icon(Icons.attach_money));
 
 /// Muestra [error] si no es null.
 class _FormError extends StatelessWidget {
@@ -314,7 +314,7 @@ class _LoanFormState extends ConsumerState<_LoanForm> {
     final amount = parseAmount(_amountCtrl.text) ?? 0;
     final user = ref.read(authSessionProvider);
     if (person.isEmpty || amount <= 0 || user == null) {
-      setState(() => _error = 'Escribe el nombre de la persona y el monto.');
+      setState(() => _error = tr('Escribe el nombre de la persona y el monto.'));
       return;
     }
     final saved = await runAction(
@@ -330,14 +330,14 @@ class _LoanFormState extends ConsumerState<_LoanForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Nuevo préstamo o deuda',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          Text(tr('Nuevo préstamo o deuda'),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 14),
           SegmentedButton<bool>(
             direction: segmentDirection(context),
-            segments: const [
-              ButtonSegment(value: false, label: Text('Me deben')),
-              ButtonSegment(value: true, label: Text('Debo')),
+            segments: [
+              ButtonSegment(value: false, label: Text(tr('Me deben'))),
+              ButtonSegment(value: true, label: Text(tr('Debo'))),
             ],
             selected: {_isDebt},
             onSelectionChanged: (v) => setState(() => _isDebt = v.first),
@@ -347,7 +347,7 @@ class _LoanFormState extends ConsumerState<_LoanForm> {
               controller: _personCtrl,
               textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(
-                  labelText: _isDebt ? '¿A quién le debes?' : '¿Quién te debe?')),
+                  labelText: _isDebt ? tr('¿A quién le debes?') : tr('¿Quién te debe?'))),
           const SizedBox(height: 12),
           TextField(
               controller: _amountCtrl,
@@ -356,7 +356,7 @@ class _LoanFormState extends ConsumerState<_LoanForm> {
               decoration: _amountDecoration),
           const SizedBox(height: 12),
           _AccountField(
-              label: _isDebt ? 'El dinero entró en' : 'El dinero salió de',
+              label: _isDebt ? tr('El dinero entró en') : tr('El dinero salió de'),
               value: _account,
               optional: true,
               onChanged: (v) => _account = v),
@@ -365,7 +365,7 @@ class _LoanFormState extends ConsumerState<_LoanForm> {
               value: _dueDate,
               onChanged: (v) => setState(() => _dueDate = v)),
           _FormError(_error),
-          SaveButton(onPressed: _save, label: 'Guardar'),
+          SaveButton(onPressed: _save, label: tr('Guardar')),
         ],
       );
 }
@@ -398,7 +398,7 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
     if (user == null || account == null) return;
     if (amount <= 0 || amount > _left) {
       setState(() => _error =
-          'Escribe un monto de hasta ${_currency.format(_left)}. Un interés se anota aparte, como ${_isDebt ? 'gasto' : 'ingreso'}.');
+          tr('Escribe un monto de hasta {}. Un interés se anota aparte, como {}.', [currency.format(_left), _isDebt ? tr('gasto') : tr('ingreso')]));
       return;
     }
     final name = widget.loan.name;
@@ -425,8 +425,8 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
         children: [
           Text(
               _isDebt
-                  ? 'Pagar a ${widget.loan.name}'
-                  : '${widget.loan.name} me pagó',
+                  ? tr('Pagar a {}', [widget.loan.name])
+                  : tr('{} me pagó', [widget.loan.name]),
               style:
                   const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 14),
@@ -437,11 +437,11 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
               decoration: _amountDecoration),
           const SizedBox(height: 12),
           _AccountField(
-              label: _isDebt ? 'Pagar desde' : 'Recibir en',
+              label: _isDebt ? tr('Pagar desde') : tr('Recibir en'),
               value: _account,
               onChanged: (v) => _account = v),
           const SizedBox(height: 12),
-          Text('Si todavía queda algo por pagar, elige cuándo.',
+          Text(tr('Si todavía queda algo por pagar, elige cuándo.'),
               style: TextStyle(
                   fontSize: 12, color: context.scheme.onSurfaceVariant)),
           const SizedBox(height: 6),
@@ -449,7 +449,7 @@ class _RepaymentFormState extends ConsumerState<_RepaymentForm> {
               value: _dueDate,
               onChanged: (v) => setState(() => _dueDate = v)),
           _FormError(_error),
-          SaveButton(onPressed: _save, label: 'Registrar abono'),
+          SaveButton(onPressed: _save, label: tr('Registrar abono')),
         ],
       );
 }
@@ -480,7 +480,7 @@ class _LoanEditFormState extends ConsumerState<_LoanEditForm> {
     final name = _nameCtrl.text.trim();
     final amount = parseAmount(_amountCtrl.text) ?? 0;
     if (name.isEmpty || amount <= 0) {
-      setState(() => _error = 'Escribe el nombre de la persona y el monto.');
+      setState(() => _error = tr('Escribe el nombre de la persona y el monto.'));
       return;
     }
     final saved = await runAction(
@@ -509,27 +509,27 @@ class _LoanEditFormState extends ConsumerState<_LoanEditForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Corregir préstamo',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          Text(tr('Corregir préstamo'),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 14),
           TextField(
               controller: _nameCtrl,
-              decoration: const InputDecoration(labelText: 'Persona')),
+              decoration: InputDecoration(labelText: tr('Persona'))),
           const SizedBox(height: 12),
           TextField(
               controller: _amountCtrl,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                  labelText: 'Cuánto falta (USD)',
-                  helperText: 'No cambia tus cuentas.',
-                  prefixIcon: Icon(Icons.attach_money))),
+              decoration: InputDecoration(
+                  labelText: tr('Cuánto falta (USD)'),
+                  helperText: tr('No cambia tus cuentas.'),
+                  prefixIcon: const Icon(Icons.attach_money))),
           const SizedBox(height: 12),
           _DateField(
               value: _dueDate,
               onChanged: (v) => setState(() => _dueDate = v)),
           _FormError(_error),
-          SaveButton(onPressed: _save, label: 'Guardar'),
+          SaveButton(onPressed: _save, label: tr('Guardar')),
         ],
       );
 }

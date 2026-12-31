@@ -1,10 +1,14 @@
 import 'package:intl/intl.dart';
 
+import 'language.dart';
 import 'models.dart';
 
 // ============================================================================
 // MONTOS Y MOVIMIENTOS
 // ============================================================================
+/// Un monto como se lee en toda la app: $1,234.50.
+final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
+
 /// En minúsculas y sin tildes, para comparar textos.
 String normalizeText(String text) {
   const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u'};
@@ -84,14 +88,17 @@ String escapeCsvField(String value) {
 
 String generateTransactionsCsv(List<TxItem> items) {
   final buffer = StringBuffer();
-  buffer.writeln(
-      'Fecha,Tipo,Categoria,Descripcion,Cuenta_Billetera,Miembro,Monto_USD');
+  buffer.writeln(tr(
+      'Fecha,Tipo,Categoria,Descripcion,Cuenta_Billetera,Miembro,Monto_USD'));
   for (final t in items) {
-    final tipo =
-        t.type == 1 ? 'INGRESO' : (t.type == 3 ? 'TRANSFERENCIA' : 'GASTO');
+    final tipo = switch (t.type) {
+      1 => tr('INGRESO'),
+      3 => tr('TRANSFERENCIA'),
+      _ => tr('GASTO'),
+    };
     final fecha = DateFormat('yyyy-MM-dd').format(t.date);
     buffer.writeln(
-        '$fecha,$tipo,${escapeCsvField(t.categoryName)},${escapeCsvField(t.description)},${escapeCsvField(t.accountName)},${escapeCsvField(t.memberName)},${t.amount.toStringAsFixed(2)}');
+        '$fecha,$tipo,${escapeCsvField(trFilled(t.categoryName))},${escapeCsvField(trFilled(t.description))},${escapeCsvField(trFilled(t.accountName))},${escapeCsvField(t.memberName)},${t.amount.toStringAsFixed(2)}');
   }
   return buffer.toString();
 }
@@ -115,12 +122,15 @@ class SmartInputParser {
   // Palabras frecuentes y una parte del nombre de la categoría que les corresponde.
   static const _knownWords = [
     (['honorario', 'cobro', 'abono'], 'honorario'),
-    (['taxi', 'uber', 'bus', 'gasolina'], 'transporte'),
-    (['luz', 'agua', 'internet', 'plan'], 'servicio'),
-    (['farmacia', 'medico', 'medicina'], 'salud'),
-    (['colegio', 'escuela'], 'educa'),
-    (['cafe', 'cine', 'almuerzo', 'cena', 'salida', 'pizza'], 'restaurante'),
-    (['cine', 'salida'], 'ocio'),
+    (['taxi', 'uber', 'bus', 'gasolina', 'gasoline', 'parking'], 'transporte'),
+    (['luz', 'agua', 'internet', 'plan', 'electricity', 'phone'], 'servicio'),
+    (['farmacia', 'medico', 'medicina', 'pharmacy', 'doctor', 'medicine'], 'salud'),
+    (['colegio', 'escuela', 'school', 'tuition'], 'educa'),
+    ([
+      'cafe', 'cine', 'almuerzo', 'cena', 'salida', 'pizza', //
+      'coffee', 'movie', 'breakfast', 'lunch', 'dinner'
+    ], 'restaurante'),
+    (['cine', 'salida', 'movie'], 'ocio'),
   ];
 
   static Set<String> _words(String text) =>
@@ -133,7 +143,8 @@ class SmartInputParser {
   static bool shareWord(String a, String b) {
     const common = {
       'pago', 'pagos', 'mes', 'del', 'los', 'las', 'por', 'con', 'para', //
-      'una', 'uno', 'pos', 'casa', 'hogar', 'cuota', 'servicio'
+      'una', 'uno', 'pos', 'casa', 'hogar', 'cuota', 'servicio', //
+      'payment', 'bill', 'the', 'for', 'and', 'home', 'house', 'month', 'service'
     };
     final words = _words(a);
     return _words(b).any((w) =>
@@ -154,8 +165,7 @@ class SmartInputParser {
     // Primero, una categoría cuyo nombre comparte una palabra con el texto. Sirve también
     // para las que crea la persona. Después, palabras conocidas.
     CategoryModel? found = options
-        .where((c) => normalizeText(c.name)
-            .split(RegExp(r'[^a-z0-9ñ]+'))
+        .where((c) => _words('${c.name} ${trFilled(c.name)}')
             .any((w) => w.length > 3 && words.contains(w)))
         .firstOrNull;
     if (found == null) {
@@ -194,15 +204,19 @@ class SmartInputParser {
     final words = _words(text);
     bool mentions(List<String> options) => _mentions(words, options);
 
-    final isIncome = mentions(
-        ['sueldo', 'ingreso', 'abono', 'cobro', 'salario', 'honorario']);
+    final isIncome = mentions([
+      'sueldo', 'ingreso', 'abono', 'cobro', 'salario', 'honorario', //
+      'salary', 'income', 'paycheck'
+    ]);
 
     // Buscar si el texto menciona el nombre de alguna cuenta creada por el usuario
-    final named =
-        accounts.where((a) => lower.contains(normalizeText(a.name))).firstOrNull;
+    final named = accounts
+        .where((a) => [a.name, trFilled(a.name)]
+            .any((name) => lower.contains(normalizeText(name))))
+        .firstOrNull;
     String selectedAccount = (named ?? accounts.first).name;
     if (named == null) {
-      if (mentions(['deuna', 'payphone', 'billetera', 'qr'])) {
+      if (mentions(['deuna', 'payphone', 'billetera', 'wallet', 'qr'])) {
         final wallet = accounts.where((a) => a.type == 'Billetera Digital').firstOrNull;
         if (wallet != null) selectedAccount = wallet.name;
       } else if (mentions(['efectivo', 'caja', 'cash'])) {

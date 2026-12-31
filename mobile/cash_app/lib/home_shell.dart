@@ -14,6 +14,7 @@ import 'copilot_view.dart';
 import 'family_view.dart';
 import 'household_actions.dart';
 import 'invoice_view.dart';
+import 'language.dart';
 import 'movement_form.dart';
 import 'providers.dart';
 import 'theme.dart';
@@ -131,8 +132,8 @@ class CompleteHomeShell extends ConsumerWidget {
                                 fontWeight: FontWeight.bold, fontSize: 18)),
                         Text(
                           isFamily
-                              ? '${session?.fullName} • Modo Familiar (${members.length} miembros)'
-                              : '${session?.fullName} • Modo Personal',
+                              ? tr('{} • Modo Familiar ({} miembros)', [session?.fullName, members.length])
+                              : tr('{} • Modo Personal', [session?.fullName]),
                           overflow: TextOverflow.ellipsis,
                           style:
                               TextStyle(fontSize: 11, color: context.scheme.onSurfaceVariant),
@@ -145,33 +146,33 @@ class CompleteHomeShell extends ConsumerWidget {
             actions: [
               if (AppConfig.isShared)
                 IconButton(
-                  tooltip: 'Actualizar',
+                  tooltip: tr('Actualizar'),
                   icon: const Icon(Icons.refresh),
                   onPressed: sync.loading
                       ? null
                       : ref.read(householdActionsProvider).refresh,
                 ),
               IconButton(
-                tooltip: 'Anotar una factura',
+                tooltip: tr('Anotar una factura'),
                 icon: const Icon(Icons.document_scanner_outlined),
                 onPressed: () => openInvoice(context),
               ),
               IconButton(
-                tooltip: isDark ? 'Modo Claro' : 'Modo Oscuro',
+                tooltip: isDark ? tr('Modo Claro') : tr('Modo Oscuro'),
                 icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode),
                 onPressed: () =>
-                    ref.read(isDarkModeProvider.notifier).state = !isDark,
+                    ref.read(isDarkModeProvider.notifier).toggle(),
               ),
               IconButton(
-                tooltip: 'Cerrar sesión',
+                tooltip: tr('Cerrar sesión'),
                 icon: const Icon(Icons.logout),
                 onPressed: () async {
                   if (sync.pending > 0 &&
                       !await confirmAction(context,
-                          title: 'Cerrar sesión',
+                          title: tr('Cerrar sesión'),
                           message:
-                              'Tienes ${sync.pending} movimientos por enviar. Se quedan en este dispositivo y se envían cuando vuelvas a entrar aquí con tu cuenta.',
-                          action: 'Cerrar sesión')) {
+                              tr('Tienes {} movimientos por enviar. Se quedan en este dispositivo y se envían cuando vuelvas a entrar aquí con tu cuenta.', [sync.pending]),
+                          action: tr('Cerrar sesión'))) {
                     return;
                   }
                   ref.read(navIndexProvider.notifier).state = 0;
@@ -189,29 +190,29 @@ class CompleteHomeShell extends ConsumerWidget {
                   onDestinationSelected: (i) =>
                       ref.read(navIndexProvider.notifier).state = i,
                   destinations: [
-                    const NavigationRailDestination(
-                      icon: Icon(Icons.wb_sunny_outlined),
-                      selectedIcon: Icon(Icons.wb_sunny),
-                      label: Text('Hoy'),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.wb_sunny_outlined),
+                      selectedIcon: const Icon(Icons.wb_sunny),
+                      label: Text(tr('Hoy')),
                     ),
-                    const NavigationRailDestination(
-                      icon: Icon(Icons.account_balance_wallet_outlined),
-                      selectedIcon: Icon(Icons.account_balance_wallet),
-                      label: Text('Billeteras & Rubros'),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.account_balance_wallet_outlined),
+                      selectedIcon: const Icon(Icons.account_balance_wallet),
+                      label: Text(tr('Billeteras & Rubros')),
                     ),
-                    const NavigationRailDestination(
-                      icon: Icon(Icons.insights_outlined),
-                      selectedIcon: Icon(Icons.insights),
-                      label: Text('Diferidos, Metas & 50/30/20'),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.insights_outlined),
+                      selectedIcon: const Icon(Icons.insights),
+                      label: Text(tr('Diferidos, Metas & 50/30/20')),
                     ),
-                    const NavigationRailDestination(
-                      icon: Icon(Icons.group_add_outlined),
-                      selectedIcon: Icon(Icons.group_add),
-                      label: Text('Familia'),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.group_add_outlined),
+                      selectedIcon: const Icon(Icons.group_add),
+                      label: Text(tr('Familia')),
                     ),
                     NavigationRailDestination(
                       icon: Badge.count(count: waiting, isLabelVisible: waiting > 0, child: const Icon(Icons.task_alt)),
-                      label: const Text('Tareas'),
+                      label: Text(tr('Tareas')),
                     ),
                   ],
                 ),
@@ -227,13 +228,13 @@ class CompleteHomeShell extends ConsumerWidget {
                         if (sync.error != null)
                           MaterialBanner(
                             content: Text(sync.pending == 0
-                                ? sync.error!
-                                : '${sync.error!} Movimientos por enviar: ${sync.pending}.'),
+                                ? trFilled(sync.error!)
+                                : tr('{} Movimientos por enviar: {}.', [trFilled(sync.error!), sync.pending])),
                             actions: [
                               TextButton(
                                 onPressed:
                                     ref.read(householdActionsProvider).refresh,
-                                child: const Text('Reintentar'),
+                                child: Text(tr('Reintentar')),
                               ),
                             ],
                           ),
@@ -241,8 +242,8 @@ class CompleteHomeShell extends ConsumerWidget {
                           child: AppConfig.isShared && !sync.loadedOnce
                               ? Center(
                                   child: Text(sync.error == null
-                                      ? 'Cargando los datos de tu hogar...'
-                                      : 'Todavía no se cargaron tus datos.'))
+                                      ? tr('Cargando los datos de tu hogar...')
+                                      : tr('Todavía no se cargaron tus datos.')))
                               : pages[navIdx],
                         ),
                       ],
@@ -259,19 +260,19 @@ class CompleteHomeShell extends ConsumerWidget {
                   onDestinationSelected: (i) =>
                       ref.read(navIndexProvider.notifier).state = i,
                   destinations: [
-                    const NavigationDestination(
-                        icon: Icon(Icons.wb_sunny_outlined), label: 'Hoy'),
-                    const NavigationDestination(
-                        icon: Icon(Icons.account_balance_wallet_outlined),
-                        label: 'Billeteras'),
-                    const NavigationDestination(
-                        icon: Icon(Icons.insights_outlined), label: 'Copiloto'),
-                    const NavigationDestination(
-                        icon: Icon(Icons.group_add_outlined),
-                        label: 'Familia'),
+                    NavigationDestination(
+                        icon: const Icon(Icons.wb_sunny_outlined), label: tr('Hoy')),
+                    NavigationDestination(
+                        icon: const Icon(Icons.account_balance_wallet_outlined),
+                        label: tr('Billeteras')),
+                    NavigationDestination(
+                        icon: const Icon(Icons.insights_outlined), label: tr('Copiloto')),
+                    NavigationDestination(
+                        icon: const Icon(Icons.group_add_outlined),
+                        label: tr('Familia')),
                     NavigationDestination(
                         icon: Badge.count(count: waiting, isLabelVisible: waiting > 0, child: const Icon(Icons.task_alt)),
-                        label: 'Tareas'),
+                        label: tr('Tareas')),
                   ],
                 ),
           floatingActionButton: (AppConfig.isShared && !sync.loadedOnce) || pages[navIdx] is ChoresView
@@ -279,7 +280,7 @@ class CompleteHomeShell extends ConsumerWidget {
               : FloatingActionButton.extended(
             onPressed: () => _openManualForm(context),
             icon: const Icon(Icons.add),
-            label: const Text('Registrar'),
+            label: Text(tr('Registrar')),
           ),
         );
       },

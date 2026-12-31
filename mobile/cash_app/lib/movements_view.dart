@@ -10,6 +10,7 @@ import 'app_name.dart';
 import 'common_widgets.dart';
 import 'files.dart';
 import 'household_actions.dart';
+import 'language.dart';
 import 'models.dart';
 import 'money.dart';
 import 'month_report.dart';
@@ -18,7 +19,6 @@ import 'movements.dart';
 import 'providers.dart';
 import 'theme.dart';
 
-final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 final _day = DateFormat('dd/MM/yyyy');
 
 void openMovements(BuildContext context,
@@ -43,10 +43,10 @@ class MovementTile extends ConsumerWidget {
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
     final t = movement;
     if (!await confirmAction(context,
-            title: 'Eliminar movimiento',
+            title: tr('Eliminar movimiento'),
             message:
-                '${t.description}, ${_currency.format(t.amount)}. ${t.type == 3 ? 'El dinero vuelve a la cuenta de donde salió.' : 'El saldo de ${t.accountName} queda como si no se hubiera anotado.'}',
-            action: 'Eliminar') ||
+                '${trFilled(t.description)}, ${currency.format(t.amount)}. ${t.type == 3 ? tr('El dinero vuelve a la cuenta de donde salió.') : tr('El saldo de {} queda como si no se hubiera anotado.', [trFilled(t.accountName)])}',
+            action: tr('Eliminar')) ||
         !context.mounted) {
       return;
     }
@@ -54,8 +54,8 @@ class MovementTile extends ConsumerWidget {
     final deleted = await runAction(
         context, () => ref.read(householdActionsProvider).deleteMovement(t));
     if (deleted) {
-      messenger.showSnackBar(const SnackBar(
-          content: Text('Movimiento eliminado y saldo actualizado.')));
+      messenger.showSnackBar(SnackBar(
+          content: Text(tr('Movimiento eliminado y saldo actualizado.'))));
     }
     onChanged?.call();
   }
@@ -88,18 +88,18 @@ class MovementTile extends ConsumerWidget {
               color: color,
               size: 18),
         ),
-        title: Text(t.description,
+        title: Text(trFilled(t.description),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(
           t.sendError != null
-              ? 'No se pudo enviar: ${t.sendError}'
+              ? tr('No se pudo enviar: {}', [trFilled(t.sendError!)])
               : t.isPending
-                  ? 'Por enviar • ${t.accountName}'
+                  ? tr('Por enviar • {}', [trFilled(t.accountName)])
                   : t.type == 3
-                      ? '$date • ${t.accountName} → ${t.destinationAccountName ?? ''}'
-                      : '$date • ${t.categoryName} • ${t.accountName} • ${t.memberName}',
+                      ? '$date • ${trFilled(t.accountName)} → ${trFilled(t.destinationAccountName ?? '')}'
+                      : '$date • ${trFilled(t.categoryName)} • ${trFilled(t.accountName)} • ${t.memberName}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 12),
@@ -107,11 +107,11 @@ class MovementTile extends ConsumerWidget {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('$sign${_currency.format(t.amount)}',
+            Text('$sign${currency.format(t.amount)}',
                 style: TextStyle(
                     fontWeight: FontWeight.bold, fontSize: 14, color: color)),
             IconButton(
-              tooltip: 'Eliminar ${t.description}',
+              tooltip: tr('Eliminar {}', [trFilled(t.description)]),
               icon: Icon(Icons.delete_outline,
                   size: 18, color: context.scheme.onSurfaceVariant),
               onPressed: () => _delete(context, ref),
@@ -233,11 +233,11 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
     final itemCount = _items.length + 2;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Movimientos'),
+        title: Text(tr('Movimientos')),
         actions: [
           Builder(
             builder: (button) => IconButton(
-              tooltip: 'Guardar estos movimientos en un archivo de Excel (CSV)',
+              tooltip: tr('Guardar estos movimientos en un archivo de Excel (CSV)'),
               icon: const Icon(Icons.file_download_outlined),
               onPressed: _items.isEmpty ? null : () => _export(button),
             ),
@@ -276,8 +276,8 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
       List<CategoryModel> categories, List<HouseholdMember> members) {
     final totals = _totals;
     final options = {
-      'Este mes': MovementFilter.month(ref.watch(todayProvider)),
-      'El mes pasado': MovementFilter.month(
+      tr('Este mes'): MovementFilter.month(ref.watch(todayProvider)),
+      tr('El mes pasado'): MovementFilter.month(
           DateTime(ref.watch(todayProvider).year, ref.watch(todayProvider).month - 1)),
     };
     final year = ref.watch(todayProvider).year;
@@ -292,11 +292,11 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
             _typing = Timer(const Duration(milliseconds: 350),
                 () => _use(_filter.copyWith(text: text)));
           },
-          decoration: const InputDecoration(
-            labelText: 'Buscar',
-            helperText: 'Descripción, categoría, cuenta o monto',
+          decoration: InputDecoration(
+            labelText: tr('Buscar'),
+            helperText: tr('Descripción, categoría, cuenta o monto'),
             helperMaxLines: 2,
-            prefixIcon: Icon(Icons.search),
+            prefixIcon: const Icon(Icons.search),
           ),
         ),
         const SizedBox(height: 10),
@@ -305,18 +305,18 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
           runSpacing: 4,
           children: [
             _FilterChip<(DateTime, DateTime)>(
-              name: 'Fechas',
+              name: tr('Fechas'),
               value: _daysText,
               options: {
                 for (final MapEntry(:key, :value) in options.entries)
                   key: (value.from!, value.to!),
-                'Este año': (DateTime(year), DateTime(year, 12, 31)),
+                tr('Este año'): (DateTime(year), DateTime(year, 12, 31)),
               },
-              other: ('Elegir fechas', _pickDays),
+              other: (tr('Elegir fechas'), _pickDays),
               onChanged: (days) => _use(_filter.copyWith(days: () => days)),
             ),
             _FilterChip<int>(
-              name: 'Tipo',
+              name: tr('Tipo'),
               value: _typeNames[_filter.type],
               options: {
                 for (final MapEntry(:key, :value) in _typeNames.entries)
@@ -325,21 +325,21 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
               onChanged: (type) => _use(_filter.copyWith(type: () => type)),
             ),
             _FilterChip<String>(
-              name: 'Categoría',
-              value: _filter.category,
-              options: {for (final c in categories) c.name: c.name},
+              name: tr('Categoría'),
+              value: _shown(_filter.category),
+              options: {for (final c in categories) trFilled(c.name): c.name},
               onChanged: (name) =>
                   _use(_filter.copyWith(category: () => name)),
             ),
             _FilterChip<String>(
-              name: 'Cuenta',
-              value: _filter.account,
-              options: {for (final a in accounts) a.name: a.name},
+              name: tr('Cuenta'),
+              value: _shown(_filter.account),
+              options: {for (final a in accounts) trFilled(a.name): a.name},
               onChanged: (name) => _use(_filter.copyWith(account: () => name)),
             ),
             if (members.length > 1 || _filter.member != null)
               _FilterChip<String>(
-                name: 'Persona',
+                name: tr('Persona'),
                 value: _filter.member,
                 options: {for (final m in members) m.name: m.name},
                 onChanged: (name) =>
@@ -357,30 +357,32 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
               children: [
                 Text(
                     totals.count == 1
-                        ? '1 movimiento'
-                        : '${totals.count} movimientos',
+                        ? tr('1 movimiento')
+                        : tr('{} movimientos', [totals.count]),
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                 if (totals.income > 0)
-                  Text('Ingresos: ${_currency.format(totals.income)}',
+                  Text(tr('Ingresos: {}', [currency.format(totals.income)]),
                       style: TextStyle(color: context.cashColors.income)),
                 if (totals.expense > 0)
-                  Text('Gastos: ${_currency.format(totals.expense)}',
+                  Text(tr('Gastos: {}', [currency.format(totals.expense)]),
                       style: TextStyle(color: context.cashColors.expense)),
               ],
             ),
           ),
         if (_isOffline)
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
             child: Text(
-                'Sin conexión: solo se buscó en los movimientos más recientes, guardados en este dispositivo.'),
+                tr('Sin conexión: solo se buscó en los movimientos más recientes, guardados en este dispositivo.')),
           ),
         const SizedBox(height: 12),
       ],
     );
   }
 
-  static const _typeNames = {2: 'Gastos', 1: 'Ingresos', 3: 'Transferencias'};
+  static Map<int, String> get _typeNames => {2: tr('Gastos'), 1: tr('Ingresos'), 3: tr('Transferencias')};
+
+  static String? _shown(String? name) => name == null ? null : trFilled(name);
 
   String? get _daysText {
     final (from, to) = (_filter.from, _filter.to);
@@ -402,7 +404,7 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
       lastDate: DateTime(today.year + 1, 12, 31),
       initialDateRange:
           from == null || to == null ? null : DateTimeRange(start: from, end: to),
-      helpText: 'Elige el primer y el último día',
+      helpText: tr('Elige el primer y el último día'),
     );
     return picked == null ? null : (picked.start, picked.end);
   }
@@ -416,7 +418,7 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
           const SizedBox(height: 8),
           FilledButton.tonal(
               onPressed: () => _load(replace: _items.isEmpty),
-              child: const Text('Intentar otra vez')),
+              child: Text(tr('Intentar otra vez'))),
         ],
       );
     }
@@ -444,8 +446,8 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
             const SizedBox(height: 8),
             Text(
               _filter.isEmpty
-                  ? 'Todavía no hay movimientos.'
-                  : 'Ningún movimiento cumple lo que buscas.',
+                  ? tr('Todavía no hay movimientos.')
+                  : tr('Ningún movimiento cumple lo que buscas.'),
               textAlign: TextAlign.center,
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
@@ -456,7 +458,7 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
                   _textCtrl.clear();
                   _use(const MovementFilter());
                 },
-                child: const Text('Quitar los filtros'),
+                child: Text(tr('Quitar los filtros')),
               ),
             ],
           ],
@@ -529,9 +531,9 @@ class _FilterChip<T> extends StatelessWidget {
         selected: value != null,
         showCheckmark: false,
         materialTapTargetSize: MaterialTapTargetSize.padded,
-        tooltip: value == null ? 'Filtrar por ${name.toLowerCase()}' : '$name: $value',
+        tooltip: value == null ? tr('Filtrar por {}', [name.toLowerCase()]) : '$name: $value',
         onPressed: () => _choose(context),
-        deleteButtonTooltipMessage: 'Quitar $name',
+        deleteButtonTooltipMessage: tr('Quitar {}', [name]),
         onDeleted: value == null ? null : () => onChanged(null),
       );
 }

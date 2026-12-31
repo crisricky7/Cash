@@ -12,9 +12,22 @@ import 'storage.dart';
 // ============================================================================
 final authSessionProvider = StateProvider<RegisteredUser?>(
     (ref) => AppConfig.isShared ? ApiSession.load()?.user : null);
-final isDarkModeProvider = StateProvider<bool>((ref) => false);
+final isDarkModeProvider =
+    NotifierProvider<DarkModeNotifier, bool>(DarkModeNotifier.new);
 final navIndexProvider = StateProvider<int>((ref) => 0);
 final copilotSubTabProvider = StateProvider<int>((ref) => 0);
+
+class DarkModeNotifier extends Notifier<bool> {
+  static const _key = 'cash_dark';
+
+  @override
+  bool build() => globalPrefs.getBool(_key) ?? false;
+
+  void toggle() {
+    state = !state;
+    globalPrefs.setBool(_key, state);
+  }
+}
 
 final accountsProvider = StateProvider<List<AccountModel>>((ref) {
   final user = ref.watch(authSessionProvider);

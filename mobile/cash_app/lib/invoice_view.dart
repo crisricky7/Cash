@@ -12,6 +12,7 @@ import 'package:text_reader/text_reader.dart';
 import 'bank_statement.dart';
 import 'common_widgets.dart';
 import 'household_actions.dart';
+import 'language.dart';
 import 'models.dart';
 import 'money.dart';
 import 'providers.dart';
@@ -74,7 +75,7 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
     setState(() {
       _message = invoice.total == null
           ? nothingFound
-          : 'Compara estos datos con la factura antes de guardar.';
+          : tr('Compara estos datos con la factura antes de guardar.');
       _iva = invoice.iva;
       if (invoice.total != null) {
         _totalCtrl.text = invoice.total!.toStringAsFixed(2);
@@ -100,8 +101,8 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
     } on PlatformException {
       if (!mounted) return;
       setState(() => _message = source == ImageSource.camera
-          ? 'No se pudo abrir la cámara. Revisa que tenga permiso, o elige una foto.'
-          : 'No se pudieron abrir tus fotos.');
+          ? tr('No se pudo abrir la cámara. Revisa que tenga permiso, o elige una foto.')
+          : tr('No se pudieron abrir tus fotos.'));
     }
   }
 
@@ -122,17 +123,17 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
     if (!mounted) return;
     setState(() => _isReading = false);
     _fill(readReceipt(lines, DateTime.now()),
-        'No encontramos el total en la foto. Escríbelo tú, o prueba con otra más de cerca y con buena luz.');
+        tr('No encontramos el total en la foto. Escríbelo tú, o prueba con otra más de cerca y con buena luz.'));
   }
 
   Future<void> _openXml() async {
-    final file = await openFile(acceptedTypeGroups: const [
+    final file = await openFile(acceptedTypeGroups: [
       XTypeGroup(
-        label: 'Factura XML',
-        extensions: ['xml'],
+        label: tr('Factura XML'),
+        extensions: const ['xml'],
         // Algunos teléfonos no reconocen el tipo de un archivo descargado.
-        mimeTypes: ['text/xml', 'application/xml', 'text/plain', 'application/octet-stream'],
-        uniformTypeIdentifiers: ['public.xml', 'public.plain-text'],
+        mimeTypes: const ['text/xml', 'application/xml', 'text/plain', 'application/octet-stream'],
+        uniformTypeIdentifiers: const ['public.xml', 'public.plain-text'],
       )
     ]);
     if (file == null) return;
@@ -141,7 +142,7 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
   }
 
   void _readXml(String xml) => _fill(
-      SriInvoice.parse(xml), 'Ese no es el XML de una factura electrónica del SRI.');
+      SriInvoice.parse(xml), tr('Ese no es el XML de una factura electrónica del SRI.'));
 
   @override
   Widget build(BuildContext context) {
@@ -171,8 +172,8 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Anotar una factura',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        Text(tr('Anotar una factura'),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 14),
         Wrap(
           spacing: 8,
@@ -183,29 +184,29 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
                 onPressed:
                     _isReading ? null : () => _takePhoto(ImageSource.camera),
                 icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                label: const Text('Tomar foto'),
+                label: Text(tr('Tomar foto')),
               ),
               FilledButton.tonalIcon(
                 onPressed:
                     _isReading ? null : () => _takePhoto(ImageSource.gallery),
                 icon: const Icon(Icons.photo_library_outlined, size: 18),
-                label: const Text('Elegir foto'),
+                label: Text(tr('Elegir foto')),
               ),
             ],
             FilledButton.tonalIcon(
               onPressed: _isReading ? null : _openXml,
               icon: const Icon(Icons.file_open_outlined, size: 18),
-              label: const Text('Abrir XML'),
+              label: Text(tr('Abrir XML')),
             ),
           ],
         ),
         const SizedBox(height: 8),
         if (canReadText)
           Text(
-              'La foto se lee en este dispositivo. No se guarda ni se envía a nadie.${defaultTargetPlatform == TargetPlatform.android ? ' Google, que hizo el lector, recibe datos técnicos de su uso, nunca la foto ni lo que dice.' : ''}',
+              tr('La foto se lee en este dispositivo. No se guarda ni se envía a nadie.{}', [defaultTargetPlatform == TargetPlatform.android ? tr(' Google, que hizo el lector, recibe datos técnicos de su uso, nunca la foto ni lo que dice.') : '']),
               style: small)
         else
-          Text('Las fotos se leen en la app para teléfonos.', style: small),
+          Text(tr('Las fotos se leen en la app para teléfonos.'), style: small),
         if (_isReading || _message != null)
           Semantics(
             container: true,
@@ -214,15 +215,15 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
               margin: const EdgeInsets.only(top: 12),
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: Text(_isReading ? 'Leyendo la foto...' : _message!),
+                child: Text(_isReading ? tr('Leyendo la foto...') : _message!),
               ),
             ),
           ),
         const SizedBox(height: 14),
         TextField(
           controller: _merchantCtrl,
-          decoration: const InputDecoration(
-              labelText: 'Comercio', prefixIcon: Icon(Icons.storefront)),
+          decoration: InputDecoration(
+              labelText: tr('Comercio'), prefixIcon: const Icon(Icons.storefront)),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -230,10 +231,10 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
           onChanged: (_) => setState(() {}),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
-            labelText: 'Total (USD)',
+            labelText: tr('Total (USD)'),
             helperText: _iva == null
                 ? null
-                : 'Incluye \$${_iva!.toStringAsFixed(2)} de IVA.',
+                : tr('Incluye \${} de IVA.', [_iva!.toStringAsFixed(2)]),
             prefixIcon: const Icon(Icons.attach_money),
           ),
         ),
@@ -243,7 +244,7 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-                'Ya anotaste un gasto de ese monto ese día: ${repeated.description}.',
+                tr('Ya anotaste un gasto de ese monto ese día: {}.', [trFilled(repeated.description)]),
                 style: TextStyle(color: context.scheme.error)),
           ),
         const SizedBox(height: 12),
@@ -251,12 +252,12 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
           DropdownButtonFormField<String>(
             initialValue: _account,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Pagada con'),
+            decoration: InputDecoration(labelText: tr('Pagada con')),
             items: [
               for (final a in accounts)
                 DropdownMenuItem(
                     value: a.name,
-                    child: Text('${a.name} (${a.type})',
+                    child: Text('${trFilled(a.name)} (${trFilled(a.type)})',
                         overflow: TextOverflow.ellipsis)),
             ],
             onChanged: (v) => setState(() => _account = v),
@@ -268,12 +269,12 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
             key: ValueKey(_category),
             initialValue: _category,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Categoría'),
+            decoration: InputDecoration(labelText: tr('Categoría')),
             items: [
               for (final c in categories)
                 DropdownMenuItem(
                     value: c.name,
-                    child: Text(c.name, overflow: TextOverflow.ellipsis)),
+                    child: Text(trFilled(c.name), overflow: TextOverflow.ellipsis)),
             ],
             onChanged: (v) => setState(() => _category = v),
           ),
@@ -281,18 +282,18 @@ class _InvoiceFormState extends ConsumerState<InvoiceForm> {
         TextField(
           controller: _xmlCtrl,
           onChanged: _readXml,
-          decoration: const InputDecoration(
-              labelText: 'También puedes pegar el XML aquí',
-              prefixIcon: Icon(Icons.code)),
+          decoration: InputDecoration(
+              labelText: tr('También puedes pegar el XML aquí'),
+              prefixIcon: const Icon(Icons.code)),
         ),
         const SizedBox(height: 20),
         FormButtons(
           save: SaveButton(
-            label: 'Guardar factura',
+            label: tr('Guardar factura'),
             onPressed: () async {
               final total = parseAmount(_totalCtrl.text) ?? 0;
               if (total <= 0) {
-                setState(() => _message = 'Escribe el total de la factura.');
+                setState(() => _message = tr('Escribe el total de la factura.'));
                 return;
               }
               final account = _account, category = _category;

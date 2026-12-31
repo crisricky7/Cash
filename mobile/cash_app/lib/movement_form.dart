@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api_client.dart';
 import 'common_widgets.dart';
 import 'household_actions.dart';
+import 'language.dart';
 import 'models.dart';
 import 'money.dart';
 import 'providers.dart';
@@ -24,7 +25,8 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
   late final _existing = widget.existing;
   late final _amountCtrl =
       TextEditingController(text: _existing?.amount.toStringAsFixed(2));
-  late final _descCtrl = TextEditingController(text: _existing?.description);
+  late final _descCtrl =
+      TextEditingController(text: trFilled(_existing?.description ?? ''));
   late int _type = _existing?.type ?? widget.initialType;
   late String? _selectedCategory = _existing?.categoryName;
   late String? _selectedAccount = _existing?.accountName;
@@ -55,8 +57,8 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
     String accountLabel(String name) {
       final account = accounts.where((a) => a.name == name).firstOrNull;
       return account == null
-          ? name
-          : '$name (\$${account.balance.toStringAsFixed(2)})';
+          ? trFilled(name)
+          : '${trFilled(name)} (${currency.format(account.balance)})';
     }
 
     if (_selectedAccount == null ||
@@ -90,23 +92,23 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
         Text(
           _existing != null
               ? (_type == 3
-                  ? 'Editar transferencia'
+                  ? tr('Editar transferencia')
                   : _type == 1
-                      ? 'Editar ingreso'
-                      : 'Editar gasto')
+                      ? tr('Editar ingreso')
+                      : tr('Editar gasto'))
               : _type == 3
-              ? 'Recargar Billetera / Transferir'
-              : 'Registrar Movimiento Real',
+              ? tr('Recargar Billetera / Transferir')
+              : tr('Registrar Movimiento Real'),
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 14),
         // El tipo no cambia al editar. Para eso se elimina y se anota otra vez.
         if (_existing == null) SegmentedButton<int>(
           direction: segmentDirection(context),
-          segments: const [
-            ButtonSegment(value: 2, label: Text('Gasto')),
-            ButtonSegment(value: 1, label: Text('Ingreso')),
-            ButtonSegment(value: 3, label: Text('Transferir')),
+          segments: [
+            ButtonSegment(value: 2, label: Text(tr('Gasto'))),
+            ButtonSegment(value: 1, label: Text(tr('Ingreso'))),
+            ButtonSegment(value: 3, label: Text(tr('Transferir'))),
           ],
           selected: {_type},
           onSelectionChanged: (v) => setState(() => _type = v.first),
@@ -115,15 +117,15 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
         TextField(
           controller: _amountCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Monto (USD)',
-            prefixIcon: Icon(Icons.attach_money),
+          decoration: InputDecoration(
+            labelText: tr('Monto (USD)'),
+            prefixIcon: const Icon(Icons.attach_money),
           ),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _descCtrl,
-          decoration: const InputDecoration(labelText: 'Descripción'),
+          decoration: InputDecoration(labelText: tr('Descripción')),
         ),
         const SizedBox(height: 12),
         DateButton(date: _date, onChanged: (d) => setState(() => _date = d)),
@@ -134,7 +136,7 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
             isExpanded: true,
             decoration: InputDecoration(
               labelText:
-                  _type == 3 ? 'Cuenta Origen' : 'Cuenta o Billetera Digital',
+                  _type == 3 ? tr('Cuenta Origen') : tr('Cuenta o Billetera Digital'),
             ),
             items: accountNames
                 .map((name) => DropdownMenuItem(
@@ -151,7 +153,7 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
             value: _destinationAccount,
             isExpanded: true,
             decoration:
-                const InputDecoration(labelText: 'Cuenta o Billetera Destino'),
+                InputDecoration(labelText: tr('Cuenta o Billetera Destino')),
             items: destinationNames
                 .map((name) => DropdownMenuItem(
                       value: name,
@@ -165,11 +167,11 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
           DropdownButtonFormField<String>(
             value: _selectedCategory,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Categoría'),
+            decoration: InputDecoration(labelText: tr('Categoría')),
             items: categoryNames
                 .map((name) => DropdownMenuItem(
                       value: name,
-                      child: Text(name, overflow: TextOverflow.ellipsis),
+                      child: Text(trFilled(name), overflow: TextOverflow.ellipsis),
                     ))
                 .toList(),
             onChanged: (v) => setState(() => _selectedCategory = v),
@@ -180,7 +182,7 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
             value: _selectedMember,
             isExpanded: true,
             decoration:
-                const InputDecoration(labelText: 'Registrado por Integrante'),
+                InputDecoration(labelText: tr('Registrado por Integrante')),
             items: memberNames
                 .map((name) => DropdownMenuItem(value: name, child: Text(name)))
                 .toList(),
@@ -190,10 +192,11 @@ class _ManualTxFormModalState extends ConsumerState<ManualTxFormModal> {
         const SizedBox(height: 22),
         FormButtons(
           save: SaveButton(
-            label: 'Guardar',
+            label: tr('Guardar'),
             onPressed: () async {
               final amt = parseAmount(_amountCtrl.text) ?? 0;
-              final description = _descCtrl.text.trim();
+              final description =
+                  corrected(_existing?.description, _descCtrl.text.trim());
               final isTransfer = _type == 3;
               if (amt <= 0 || _selectedAccount == null || user == null) {
                 return;

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The whole app on a device against a running API:
 /// flutter test integration_test --dart-define=CASH_API_URL=http://10.0.2.2:8080
@@ -32,6 +33,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     }
 
+    // An emulator is usually in English, and the app starts in the language of the device.
+    await (await SharedPreferences.getInstance()).setString('cash_language', 'es');
     await app.main();
     await tap(find.text('Crear Cuenta'));
     final email = 'device${DateTime.now().microsecondsSinceEpoch}@example.com';

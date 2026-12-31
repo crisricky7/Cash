@@ -40,12 +40,12 @@ class BlockActivity : Activity() {
             visibility = View.GONE
         }
         val error = text(15f).apply { setTextColor(Color.rgb(255, 205, 210)) }
-        val adult = button("Soy la persona adulta") {}
+        val adult = button(store.say("Soy la persona adulta", "I am the adult")) {}
         adult.setOnClickListener {
             if (pin.visibility == View.GONE) {
                 pin.visibility = View.VISIBLE
                 pin.requestFocus()
-                adult.text = "Abrir por 10 minutos"
+                adult.text = store.say("Abrir por 10 minutos", "Open for 10 minutes")
                 return@setOnClickListener
             }
             val problem = store.checkPin(pin.text.toString())
@@ -62,15 +62,15 @@ class BlockActivity : Activity() {
             setPadding(padding, padding * 2, padding, padding * 2)
             addView(title)
             addView(message)
-            addView(button("Abrir $appName") {
+            addView(button(store.say("Abrir $appName", "Open $appName")) {
                 packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
                 finish()
             })
-            addView(button("Teléfono") {
+            addView(button(store.say("Teléfono", "Phone")) {
                 startActivity(Intent(Intent.ACTION_DIAL))
                 finish()
             })
-            addView(button("Ir al inicio") { goHome() })
+            addView(button(store.say("Ir al inicio", "Go to the home screen")) { goHome() })
             addView(pin)
             addView(adult)
             addView(error)
@@ -109,9 +109,14 @@ class BlockActivity : Activity() {
 
     private fun explain(intent: Intent) {
         val isSettings = intent.getBooleanExtra(IS_SETTINGS, false)
-        title.text = if (isSettings) "Ajustes protegidos" else "Ahora no puedes usar esta app"
-        message.text = if (isSettings) "Pide a una persona adulta que escriba su PIN."
-        else "Abre $appName para usar tus minutos o para ganar más con tus tareas."
+        title.text = if (isSettings) store.say("Ajustes protegidos", "Protected settings")
+        else store.say("Ahora no puedes usar esta app", "You cannot use this app now")
+        message.text = if (isSettings) store.say(
+            "Pide a una persona adulta que escriba su PIN.", "Ask an adult to type their PIN."
+        ) else store.say(
+            "Abre $appName para usar tus minutos o para ganar más con tus tareas.",
+            "Open $appName to use your minutes, or to earn more with your chores.",
+        )
     }
 
     private fun goHome() {

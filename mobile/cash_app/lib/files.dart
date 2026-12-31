@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api_client.dart';
+import 'language.dart';
 
 /// Guarda [text] en un archivo: la web lo descarga, y un teléfono pregunta a dónde enviarlo.
 /// [button] es de donde sale: un iPad muestra las opciones a su lado.
@@ -25,6 +26,6 @@ Future<void> saveTextFile(
               box == null ? null : box.localToGlobal(Offset.zero) & box.size));
     }
   } catch (_) {
-    throw const CashActionException('No se pudo guardar el archivo.');
+    throw CashActionException(tr('No se pudo guardar el archivo.'));
   }
 }

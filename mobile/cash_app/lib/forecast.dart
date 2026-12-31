@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'common_widgets.dart';
+import 'language.dart';
 import 'models.dart';
+import 'money.dart';
 import 'planning.dart';
 import 'providers.dart';
 import 'theme.dart';
@@ -129,12 +131,11 @@ final shortPaymentProvider = Provider<ForecastStep?>((ref) {
       : short;
 });
 
-final _currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 final _day = DateFormat('dd/MM');
 
 /// Cuánto falta, y para qué pago.
 String shortText(ForecastStep s) =>
-    'El ${_day.format(s.date)} faltarían ${_currency.format(-s.balance)} para pagar ${s.payment.title}.';
+    tr('El {} faltarían {} para pagar {}.', [_day.format(s.date), currency.format(-s.balance), trFilled(s.payment.title)]);
 
 class ForecastCard extends ConsumerStatefulWidget {
   const ForecastCard({super.key});
@@ -168,29 +169,27 @@ class _ForecastCardState extends ConsumerState<ForecastCard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Próximos $forecastDays días',
+                  Text(tr('Próximos {} días', [forecastDays]),
                       style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                          const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                   const SizedBox(height: 6),
                   if (plan.steps.isEmpty)
-                    const Text(
-                        'Anota tus pagos fijos y tu sueldo en Billeteras para ver aquí si te alcanza el dinero.')
+                    Text(
+                        tr('Anota tus pagos fijos y tu sueldo en Billeteras para ver aquí si te alcanza el dinero.'))
                   else ...[
                     Text(
                       short != null
                           ? shortText(short)
                           : lowest == null
-                              ? 'Te alcanza para todos tus pagos.'
-                              : 'Te alcanza para todos tus pagos. Cuando menos tendrás es el ${_day.format(lowest.date)}: ${_currency.format(lowest.balance)}.',
+                              ? tr('Te alcanza para todos tus pagos.')
+                              : tr('Te alcanza para todos tus pagos. Cuando menos tendrás es el {}: {}.', [_day.format(lowest.date), currency.format(lowest.balance)]),
                       style: TextStyle(
                           fontWeight: FontWeight.w600,
                           color: short != null ? context.scheme.error : null),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                        'Hoy tienes ${_currency.format(plan.start)}. No cuenta los gastos del día a día.'
-                        '${plan.late.isEmpty ? '' : ' Tampoco cuenta ${plan.late.map((p) => p.title).join(', ')}, que todavía no llega.'}'
-                        '${hasIncome ? '' : ' Agrega tu sueldo en Billeteras, con "+ Ingreso Fijo", para contarlo también.'}',
+                        tr('Hoy tienes {}. No cuenta los gastos del día a día.{}{}', [currency.format(plan.start), plan.late.isEmpty ? '' : tr(' Tampoco cuenta {}, que todavía no llega.', [plan.late.map((p) => trFilled(p.title)).join(', ')]), hasIncome ? '' : tr(' Agrega tu sueldo en Billeteras, con "+ Ingreso Fijo", para contarlo también.')]),
                         style: small),
                   ],
                 ],
@@ -204,15 +203,22 @@ class _ForecastCardState extends ConsumerState<ForecastCard> {
                     color: s.payment.isIncome
                         ? context.cashColors.income
                         : context.cashColors.expense),
-                title: Text(s.payment.title,
+                title: Text(trFilled(s.payment.title),
                     maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text(
-                    '${s.payment.date.isBefore(s.date) ? 'Atrasado' : _day.format(s.date)} • Quedan ${_currency.format(s.balance)}',
+                    tr('{} • Quedan {}', [
+                      !s.payment.date.isBefore(s.date)
+                          ? _day.format(s.date)
+                          : s.payment.installment != null
+                              ? tr('Se paga el día {}', [s.payment.date.day])
+                              : tr('Atrasado'),
+                      currency.format(s.balance)
+                    ]),
                     style: s.balance < 0
                         ? TextStyle(color: context.scheme.error)
                         : null),
                 trailing: Text(
-                    '${s.payment.isIncome ? '+' : '-'}${_currency.format(s.payment.amount)}',
+                    '${s.payment.isIncome ? '+' : '-'}${currency.format(s.payment.amount)}',
                     style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: s.payment.isIncome
@@ -224,8 +230,8 @@ class _ForecastCardState extends ConsumerState<ForecastCard> {
                 child: TextButton(
                   onPressed: () => setState(() => _all = !_all),
                   child: Text(_all
-                      ? 'Ver menos'
-                      : 'Ver los ${plan.steps.length}'),
+                      ? tr('Ver menos')
+                      : tr('Ver los {}', [plan.steps.length])),
                 ),
               ),
           ],

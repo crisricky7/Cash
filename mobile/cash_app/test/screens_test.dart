@@ -4,6 +4,7 @@ import 'package:cash_app/chores.dart';
 import 'package:cash_app/chores_view.dart';
 import 'package:cash_app/device_lock_view.dart';
 import 'package:cash_app/home_shell.dart';
+import 'package:cash_app/language.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/providers.dart';
 import 'package:cash_app/storage.dart';
@@ -79,7 +80,7 @@ void main() {
       ]),
       (2, 0, 'Refrigeradora', ['+ Nuevo Diferido']),
       (2, 1, 'Viaje', ['+ Nueva Meta', 'Abonar']),
-      (2, 2, 'Próximos 60 días', <String>[]),
+      (2, 2, 'Próximos', <String>[]),
       (2, 2, 'Regla 50% Necesidades', <String>[]),
       (3, 0, 'Para quedar a mano', ['Mi código de recuperación', 'Eliminar mi cuenta']),
       (4, 0, 'Tareas que dan tiempo de uso', ['Agregar hijo/a']),
@@ -93,43 +94,43 @@ void main() {
       await tester.pumpAndSettle();
       // The chores tab is not a list until there is a child.
       final list = find.byType(tab == 4 && part == 0 ? SingleChildScrollView : ListView).first;
-      if (!await screens.goDown(list, find.textContaining(text))) screens.report('it does not show "$text"');
+      if (!await screens.goDown(list, find.textContaining(shown(text)))) screens.report('it does not show "$text"');
       await screens.goDown(list);
       for (final form in forms) {
         screens.place = 'Tab $tab.$part, "$form"';
-        if (await screens.press(list, find.textContaining(form))) await screens.checkForm();
+        if (await screens.press(list, find.textContaining(shown(form)))) await screens.checkForm();
       }
     }
 
     container.read(navIndexProvider.notifier).state = 0;
     await tester.pumpAndSettle();
     screens.place = 'Movements';
-    await screens.press(find.byType(ListView).first, find.text('Buscar y ver todos'));
+    await screens.press(find.byType(ListView).first, find.text(shown('Buscar y ver todos')));
     await screens.goDown(find.byType(ListView).last);
     for (final filter in ['Fechas', 'Tipo', 'Categoría', 'Cuenta', 'Persona']) {
       screens.place = 'Filter "$filter"';
-      await screens.press(find.byType(ListView).last, find.widgetWithText(InputChip, filter));
+      await screens.press(find.byType(ListView).last, find.widgetWithText(InputChip, shown(filter)));
       await screens.checkForm();
     }
     screens.place = 'Movements with filters';
     await tester.enterText(find.byType(TextField).last, 'nothing like this');
     await tester.pump(const Duration(seconds: 1));
-    if (!await screens.goDown(find.byType(ListView).last, find.text('Quitar los filtros'))) screens.report('no way back');
+    if (!await screens.goDown(find.byType(ListView).last, find.text(shown('Quitar los filtros')))) screens.report('no way back');
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    for (final (tab, menu, options) in [
-      (1, 'Opciones de Mariana Demo', ['Corregir', 'Dar por saldado']),
-      (3, 'Opciones de Luis Demo', ['Quitar del hogar']),
-      (4, 'Opciones de Sofía', ['Dar o quitar minutos', 'Límites de uso', 'Resumen semanal', 'Ver historial']),
+    for (final (tab, name, options) in [
+      (1, 'Mariana Demo', ['Corregir', 'Dar por saldado']),
+      (3, 'Luis Demo', ['Quitar del hogar']),
+      (4, 'Sofía', ['Dar o quitar minutos', 'Límites de uso', 'Resumen semanal', 'Ver historial']),
     ]) {
       container.read(navIndexProvider.notifier).state = tab;
       await tester.pumpAndSettle();
       for (final option in options) {
         screens.place = 'Option "$option"';
-        if (!await screens.press(find.byType(ListView).first, find.byTooltip(menu))) continue;
+        if (!await screens.press(find.byType(ListView).first, find.byTooltip(tr('Opciones de {}', [name])))) continue;
         await screens.check();
-        await tester.tap(find.text(option));
+        await tester.tap(find.text(shown(option)));
         await tester.pumpAndSettle();
         if (option == 'Límites de uso') {
           // Each limit shows its fields once it is on.
@@ -138,10 +139,10 @@ void main() {
             ('Solo en un horario', 'Desde'),
             ('Otros límites el fin de semana', 'Sin límites'),
           ]) {
-            await tester.ensureVisible(find.text(limit));
-            await tester.tap(find.text(limit));
+            await tester.ensureVisible(find.text(shown(limit)));
+            await tester.tap(find.text(shown(limit)));
             await tester.pumpAndSettle();
-            if (find.textContaining(field).evaluate().isEmpty) screens.report('it does not show "$field"');
+            if (find.textContaining(shown(field)).evaluate().isEmpty) screens.report('it does not show "$field"');
           }
         }
         await screens.checkForm();
@@ -160,10 +161,10 @@ void main() {
       ('Crear Cuenta', 'Crear cuenta'),
     ]) {
       screens.place = '"$mode"';
-      await screens.press(page, find.text(mode));
+      await screens.press(page, find.text(shown(mode)));
       await screens.goDown(page);
       // Sent empty, it says what is missing.
-      await screens.press(page, find.widgetWithText(FilledButton, button));
+      await screens.press(page, find.widgetWithText(FilledButton, shown(button)));
       await screens.goDown(page);
     }
   });
@@ -200,17 +201,17 @@ void main() {
     }
 
     await visit('Chores');
-    await screens.press(find.byType(ListView).first, find.text('Ya la hice'));
+    await screens.press(find.byType(ListView).first, find.text(shown('Ya la hice')));
     await visit('A chore that waits');
-    await screens.press(find.byType(ListView).first, find.text('Usar mi tiempo'));
+    await screens.press(find.byType(ListView).first, find.text(shown('Usar mi tiempo')));
     await visit('Using the time');
-    await screens.press(find.byType(ListView).first, find.textContaining('Parar'));
+    await screens.press(find.byType(ListView).first, find.textContaining(shown('Parar')));
 
     Future<void> openMenu(String option) async {
-      await tester.tap(find.byTooltip('Para la persona adulta'));
+      await tester.tap(find.byTooltip(shown('Para la persona adulta')));
       await tester.pumpAndSettle();
       await screens.check();
-      await tester.tap(find.text(option));
+      await tester.tap(find.text(shown(option)));
       await tester.pumpAndSettle();
     }
 
@@ -222,7 +223,7 @@ void main() {
     await openMenu('Bloqueo del dispositivo');
     await screens.goDown(find.byType(ListView).last);
     screens.place = 'A new PIN';
-    await screens.press(find.byType(ListView).last, find.text('Aceptar y crear un PIN'));
+    await screens.press(find.byType(ListView).last, find.text(shown('Aceptar y crear un PIN')));
     await screens.checkForm();
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -232,11 +233,11 @@ void main() {
       lock = {'configured': true, 'permission': permission, 'allowed': ['Mapas']};
       await openMenu('Bloqueo del dispositivo');
       await tester.enterText(find.byType(TextField), '0000');
-      await tester.tap(find.text('Continuar'));
+      await tester.tap(find.text(shown('Continuar')));
       await tester.pumpAndSettle();
       await screens.check();
       await tester.enterText(find.byType(TextField), '2468');
-      await tester.tap(find.text('Continuar'));
+      await tester.tap(find.text(shown('Continuar')));
       await tester.pumpAndSettle();
       await screens.goDown(find.byType(ListView).last);
       await tester.pageBack();
@@ -252,17 +253,17 @@ void main() {
     late BuildContext context;
     await screens.show(Scaffold(body: Builder(builder: (page) {
       context = page;
-      return ListView(children: const [
-        NewVersionCard(),
-        AndroidAppCard(),
-        LockDownload('Instala en él la versión con bloqueo:'),
+      return ListView(children: [
+        const NewVersionCard(),
+        const AndroidAppCard(),
+        LockDownload(shown('Para bloquear las demás apps en un Android')),
       ]);
     })), container: container);
     screens.place = 'Notices';
     await screens.goDown(find.byType(ListView));
     for (final (name, open) in <(String, Future<void> Function())>[
-      ('A question', () => confirmAction(context, title: 'Quitar del hogar', message: 'Luis Demo dejará de ver los datos del hogar.', action: 'Quitar del hogar')),
-      ('A password', () => askPassword(context, title: 'Hacer titular a Luis Demo', message: 'Luis Demo podrá invitar y quitar personas, también a ti, y crear códigos para que alguien recupere su contraseña.', button: 'Hacer titular', action: (_) async {})),
+      ('A question', () => confirmAction(context, title: tr('Quitar del hogar'), message: shown('Dejará de ver este hogar.'), action: tr('Quitar del hogar'))),
+      ('A password', () => askPassword(context, title: tr('Hacer titular a {}', ['Luis Demo']), message: shown('Dejará de ver este hogar.'), button: tr('Hacer titular'), action: (_) async {})),
       ('A recovery code', () => showRecoveryCode(context, 'ABCD-EFGH-JKMN-PQRS')),
       ('A recovery code for someone', () => showRecoveryCode(context, 'ABCD-EFGH-JKMN-PQRS', forPerson: 'Luis Demo')),
       ('A PIN', () => askPin(context)),

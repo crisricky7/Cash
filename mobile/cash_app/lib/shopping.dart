@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api_client.dart';
 import 'household_actions.dart';
+import 'language.dart';
 import 'models.dart';
 import 'offline.dart';
 import 'providers.dart';
@@ -265,7 +266,7 @@ class SharedShoppingActions implements ShoppingActions {
 
   static String _idOf(Iterable<String> ids) =>
       ids.firstOrNull ??
-      (throw const CashActionException('Esa cuenta o categoría ya no existe.'));
+      (throw CashActionException(tr('Esa cuenta o categoría ya no existe.')));
 }
 
 // ============================================================================
@@ -320,7 +321,7 @@ class LocalShoppingActions implements ShoppingActions {
 
   RegisteredUser get _user =>
       _ref.read(authSessionProvider) ??
-      (throw const CashActionException('Vuelve a entrar para continuar.'));
+      (throw CashActionException(tr('Vuelve a entrar para continuar.')));
 
   Future<void> _change(
       void Function(List<Map<String, dynamic>> items) change) async {

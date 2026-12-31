@@ -14,7 +14,7 @@ Track personal and household expenses, budgets, card installments and savings go
 
 ## What is Casmy?
 
-Casmy helps a household run its money, built around Ecuadorian everyday finances: amounts in USD, SRI electronic invoices and local digital wallets. It has a Flutter app and a .NET 10 API backed by PostgreSQL. The interface is in Spanish.
+Casmy helps a household run its money, built around Ecuadorian everyday finances: amounts in USD, SRI electronic invoices and local digital wallets. It has a Flutter app and a .NET 10 API backed by PostgreSQL. The interface is in Spanish and English.
 
 The app works in two modes, chosen when it is built:
 
@@ -34,7 +34,7 @@ These features work in both modes:
 - Registration and login
 - Accounts and wallets, with balances and transfers
 - Income and expense categories with monthly budgets
-- Free-text entry: `Almuerzo 8.50 deuna` becomes an expense with a detected amount, account and category
+- Free-text entry: `Almuerzo 8.50 deuna` or `Lunch 8.50 deuna` becomes an expense with a detected amount, account and category
 - Every movement in one list, with search by text or amount, filters by dates, type, category, account and person, the totals of what it shows, and a CSV file of it
 - Invoice entry from a photo in the Android and iOS apps, from an SRI XML file, or by hand. The app finds the shop, the date, the total and the VAT, and the person checks them before saving. The phone itself reads the photo, and the app does not keep it.
 - Credit card installments, savings goals and recurring bills. Paying a bill or an installment records the expense and lowers the account balance.
@@ -44,7 +44,7 @@ These features work in both modes:
 - The next 60 days: each known payment and income, what is left after it, and a warning when the money does not reach
 - Phone notifications the day before a bill, installment or loan is due and on that day, in the Android and iOS apps. Each phone turns them on, and they carry no amounts.
 - Income that repeats every month, such as a salary. It does not count as available money until it is received.
-- Importing a bank statement from a CSV file or pasted rows. The columns are recognized by their titles, and movements already recorded are left unchecked. A row that looks like a recurring bill can mark it as paid.
+- Importing a bank statement from a CSV file or pasted rows. The columns are recognized by their titles, in Spanish or English, and movements already recorded are left unchecked. A row that looks like a recurring bill can mark it as paid.
 - Marking a bill as paid with a movement that is already recorded, without a second expense
 - A shopping list for the household. What was bought becomes one expense, and items can be checked without a connection.
 - Bills that repeat every 1, 2, 3, 6 or 12 months, with how much to set aside each month
@@ -57,6 +57,7 @@ These features work in both modes:
 - A lock that keeps other apps closed while no minutes are being used, on Android and, still untested on real devices, on iPhone and iPad
 - CSV export to the clipboard
 - Dark mode and a responsive layout for mobile and web
+- Spanish and English. The app starts in the language of the device, and it can be changed in Familia or before signing in.
 
 - A recovery code to set a new password. Casmy sends no emails, so the code is shown once, when the account is created.
 - Deleting your own account, with the password. Everything it recorded goes with it, except in a household with more people, where the movements stay.
@@ -103,17 +104,22 @@ In a shared household:
 | Screen time lock on Android | Only in `casmy-ninos.apk`. Tested on an emulator, not on a real phone. An adult turns on the accessibility permission on the child's device. It starts again from the last known end time without a connection, and asks the server whether an adult started or stopped the timer: every 20 seconds while minutes are being used or the lock is on the screen, and otherwise when the screen turns on or a blocked app is opened. Someone determined can get around it, for example with Android's safe mode. |
 | Screen time lock on iPhone and iPad | Built and its rules tested, but never seen blocking: that needs a real device with a child's Apple account in Family Sharing. Apple must also approve the [Family Controls](https://developer.apple.com/documentation/familycontrols) distribution permission for the app and for its `.monitor` extension. Turning a timer on or off from another device takes effect when the child opens the app. `ios_lock/install.rb` adds the lock to the generated project, only on a Mac. |
 | Accessibility | Tests check the names of the buttons, the contrast and letters at twice the size. Nobody has used it with a real screen reader yet. |
+| Languages | Each device has its own. What a person writes is not translated. The names that the app gives, such as the first categories, are stored in Spanish and shown in English, so in a shared household, searching for them needs the Spanish word. |
 | Tests | CI runs the API and app tests on each pull request. Each run has a coverage report in its summary. |
 
 ## Screenshots
 
 | Today | Wallets |
 |---|---|
-| ![Today: available money, balances and quick entry](docs/screenshots/today.png) | ![Wallets: accounts, bills and budgets](docs/screenshots/wallets.png) |
+| ![Today: available money, balances and quick entry](docs/screenshots/today.png) | ![Wallets: accounts, loans, recurring bills and budgets](docs/screenshots/wallets.png) |
 
 | Copilot | Family |
 |---|---|
-| ![Copilot: months compared](docs/screenshots/copilot.png) | ![Family: invitations and members](docs/screenshots/family.png) |
+| ![Copilot: the next 60 days of payments and the month](docs/screenshots/copilot.png) | ![Family: invitations and members](docs/screenshots/family.png) |
+
+| Chores | A child's device |
+|---|---|
+| ![Chores: what each child has to do and the minutes they have](docs/screenshots/chores.png) | ![A child's device: their minutes and their chores](docs/screenshots/child.png) |
 
 ## Architecture
 
@@ -313,6 +319,7 @@ Cash/
 │   │   ├── today_view.dart, wallets_view.dart, copilot_view.dart, family_view.dart  # One file per tab
 │   │   ├── movement_form.dart, invoice_view.dart, payments.dart  # Recording and paying
 │   │   ├── common_widgets.dart
+│   │   ├── language.dart, language_view.dart, english.dart  # The chosen language, and the English of each text
 │   │   ├── household_actions.dart  # What a person can do, local or shared
 │   │   ├── api_client.dart    # HTTP client and build configuration
 │   │   ├── offline.dart       # Last known data and movements waiting to be sent
@@ -362,7 +369,7 @@ Unchecked items are planned.
 - [x] Connect the Flutter app to the API
 - [x] Add EF Core migrations, and persist installments, goals and recurring bills
 - [x] Offline support: a local cache and movements that sync with the API
-- [ ] Internationalization in English and Spanish
+- [x] Internationalization in English and Spanish
 - [x] Accessibility: screen reader labels, contrast and text scaling
 - [x] Performance: paginated transaction lists and database-side aggregation
 

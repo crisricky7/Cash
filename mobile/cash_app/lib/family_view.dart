@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import 'account_dialogs.dart';
 import 'api_client.dart';
@@ -11,6 +10,8 @@ import 'backup.dart';
 import 'common_widgets.dart';
 import 'household_actions.dart';
 import 'household_cards.dart';
+import 'language.dart';
+import 'language_view.dart';
 import 'models.dart';
 import 'money.dart';
 import 'planning.dart';
@@ -39,8 +40,8 @@ class _FamilyViewState
     final email = _inviteEmailCtrl.text.trim().toLowerCase();
     if (name.isEmpty || (AppConfig.isShared && !email.contains('@'))) {
       _tell(AppConfig.isShared
-          ? 'Ingresa el nombre y un correo electrónico válido.'
-          : 'Ingresa el nombre.');
+          ? tr('Ingresa el nombre y un correo electrónico válido.')
+          : tr('Ingresa el nombre.'));
       return;
     }
     final actions = ref.read(householdActionsProvider);
@@ -60,7 +61,7 @@ class _FamilyViewState
 
   Future<void> _copyLink(String link, String name) async {
     await Clipboard.setData(ClipboardData(text: link));
-    if (mounted) _tell('Enlace copiado. Envíaselo a $name; vence en 7 días.');
+    if (mounted) _tell(tr('Enlace copiado. Envíaselo a {}; vence en 7 días.', [name]));
   }
 
   void _tell(String message) => ScaffoldMessenger.of(context)
@@ -73,7 +74,6 @@ class _FamilyViewState
     final pendingInvites = ref.watch(pendingInvitationsProvider);
     final isFamily = ref.watch(isFamilyModeProvider);
     final allTx = ref.watch(transactionsListProvider);
-    final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
     final spent =
         spentByMember(members, transactionsInMonth(allTx, DateTime.now()));
@@ -101,8 +101,8 @@ class _FamilyViewState
                     Expanded(
                       child: Text(
                         isFamily
-                            ? 'Modo Familiar Activo (${members.length} personas compartiendo)'
-                            : 'Modo Personal Activo (1 sola persona registrada)',
+                            ? tr('Modo Familiar Activo ({} personas compartiendo)', [members.length])
+                            : tr('Modo Personal Activo (1 sola persona registrada)'),
                         style: const TextStyle(
                             fontSize: 16, fontWeight: FontWeight.bold),
                       ),
@@ -112,8 +112,8 @@ class _FamilyViewState
                 const SizedBox(height: 6),
                 Text(
                   isFamily
-                      ? 'Los gastos de todas las personas se suman y se calcula cuánto corresponde a cada una.'
-                      : 'Cuando haya más de una persona, verás los gastos de cada una y el reparto.',
+                      ? tr('Los gastos de todas las personas se suman y se calcula cuánto corresponde a cada una.')
+                      : tr('Cuando haya más de una persona, verás los gastos de cada una y el reparto.'),
                   style: const TextStyle(fontSize: 12),
                 ),
               ],
@@ -135,15 +135,15 @@ class _FamilyViewState
                     Expanded(
                       child: Text(
                           AppConfig.isShared
-                              ? 'Invitar a tu hogar'
-                              : 'Agregar una persona',
+                              ? tr('Invitar a tu hogar')
+                              : tr('Agregar una persona'),
                           style: const TextStyle(
                               fontSize: 17, fontWeight: FontWeight.bold)),
                     ),
                     Chip(
                       visualDensity: VisualDensity.compact,
                       label: Text(
-                        '${members.length} de $maxHouseholdMembers',
+                        tr('{} de {}', [members.length, maxHouseholdMembers]),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 12),
                       ),
@@ -153,9 +153,9 @@ class _FamilyViewState
                 const SizedBox(height: 12),
                 TextField(
                   controller: _inviteNameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre del Familiar',
-                    prefixIcon: Icon(Icons.badge_outlined),
+                  decoration: InputDecoration(
+                    labelText: tr('Nombre del Familiar'),
+                    prefixIcon: const Icon(Icons.badge_outlined),
                     isDense: true,
                   ),
                 ),
@@ -164,9 +164,9 @@ class _FamilyViewState
                 TextField(
                   controller: _inviteEmailCtrl,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    labelText: 'Correo Electrónico del Familiar',
-                    prefixIcon: Icon(Icons.mail_outline),
+                  decoration: InputDecoration(
+                    labelText: tr('Correo Electrónico del Familiar'),
+                    prefixIcon: const Icon(Icons.mail_outline),
                     isDense: true,
                   ),
                 ),
@@ -174,13 +174,13 @@ class _FamilyViewState
                   Padding(
                     padding: EdgeInsets.only(top: 8),
                     child: Text(
-                        'Sirve para anotar quién hizo cada gasto en este dispositivo.',
+                        tr('Sirve para anotar quién hizo cada gasto en este dispositivo.'),
                         style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
                   ),
                 const SizedBox(height: 14),
                 SaveButton(
                   onPressed: _addPerson,
-                  label: AppConfig.isShared ? 'Crear invitación' : 'Agregar',
+                  label: AppConfig.isShared ? tr('Crear invitación') : tr('Agregar'),
                 ),
               ],
             ),
@@ -189,8 +189,8 @@ class _FamilyViewState
 
         if (pendingInvites.isNotEmpty) ...[
           const SizedBox(height: 16),
-          const Text('Invitaciones Pendientes de Aceptación',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          Text(tr('Invitaciones Pendientes de Aceptación'),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           ...pendingInvites.map((inv) => Card(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -208,7 +208,7 @@ class _FamilyViewState
                           Text('✉️ ${inv.invitedName} (${inv.invitedEmail})',
                               style:
                                   const TextStyle(fontWeight: FontWeight.bold)),
-                          Text('Todavía no se une',
+                          Text(tr('Todavía no se une'),
                               style:
                                   TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant)),
                         ],
@@ -221,14 +221,14 @@ class _FamilyViewState
                                 invitationLink(inv.token, inv.invitedEmail),
                                 inv.invitedName),
                             icon: const Icon(Icons.copy, size: 18),
-                            label: const Text('Copiar enlace'),
+                            label: Text(tr('Copiar enlace')),
                           ),
                           TextButton(
                             onPressed: () => runAction(
                                 context,
                                 () => ref.read(householdActionsProvider)
                                     .cancelInvitation(inv)),
-                            child: const Text('Cancelar'),
+                            child: Text(tr('Cancelar')),
                           ),
                         ],
                       ),
@@ -239,8 +239,8 @@ class _FamilyViewState
         ],
         const SizedBox(height: 18),
 
-        const Text('Integrantes Activos en la Cuenta',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+        Text(tr('Integrantes Activos en la Cuenta'),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         ...members.map((m) {
           final memberSpent = spent[m.id] ?? 0;
@@ -251,9 +251,9 @@ class _FamilyViewState
               title: Text(m.name,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text(
-                  '${m.email.isEmpty ? '' : '${m.email} • '}Gastos registrados: ${currency.format(memberSpent)}'),
+                  tr('{}Gastos registrados: {}', [m.email.isEmpty ? '' : '${m.email} • ', currency.format(memberSpent)])),
               trailing: m.isOwner
-                  ? const Chip(label: Text('Titular'))
+                  ? Chip(label: Text(tr('Titular')))
                   : MemberMenu(member: m),
             ),
           );
@@ -263,6 +263,7 @@ class _FamilyViewState
         if (AppConfig.isShared && !isFamily) const JoinHouseholdCard(),
         const BackupCard(),
         const MyAccountCard(),
+        const LanguageCard(),
         const AndroidAppCard(),
       ],
     );

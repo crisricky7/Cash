@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'api_client.dart';
 import 'backup.dart';
 import 'chores.dart';
+import 'language.dart';
 import 'models.dart';
 import 'money.dart';
 import 'movements.dart';
@@ -124,8 +125,8 @@ extension AllMovements on HouseholdActions {
     do {
       final page = await searchMovements(filter, after: next);
       if (page.isOffline) {
-        throw const CashActionException(
-            'Hace falta conexión para traer todos los movimientos.');
+        throw CashActionException(
+            tr('Hace falta conexión para traer todos los movimientos.'));
       }
       all.addAll(page.items);
       next = page.next;
@@ -147,13 +148,13 @@ Future<bool> runAction(
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('No se pudo completar'),
+          title: Text(tr('No se pudo completar')),
           scrollable: true,
           content: Text(e.message),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Entendido')),
+                child: Text(tr('Entendido'))),
           ],
         ),
       );
@@ -165,12 +166,15 @@ Future<bool> runAction(
 /// Botón que no admite un segundo toque mientras guarda, para no duplicar movimientos.
 class SaveButton extends StatefulWidget {
   final Future<void> Function() onPressed;
-  final String label, busyLabel;
+  final String label;
+
+  /// Lo que dice mientras trabaja, si no es que guarda.
+  final String? busyLabel;
   const SaveButton(
       {super.key,
       required this.onPressed,
       required this.label,
-      this.busyLabel = 'Guardando...'});
+      this.busyLabel});
   @override
   State<SaveButton> createState() => _SaveButtonState();
 }
@@ -193,7 +197,9 @@ class _SaveButtonState extends State<SaveButton> {
         style: FilledButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20)),
         onPressed: _busy ? null : _press,
-        child: Text(_busy ? widget.busyLabel : widget.label),
+        child: Text(_busy
+            ? widget.busyLabel ?? tr('Guardando...')
+            : widget.label),
       );
 }
 
@@ -206,7 +212,7 @@ class LocalHouseholdActions implements HouseholdActions {
 
   RegisteredUser get _user =>
       _ref.read(authSessionProvider) ??
-      (throw const CashActionException('Vuelve a entrar para continuar.'));
+      (throw CashActionException(tr('Vuelve a entrar para continuar.')));
 
   Future<void> _set<T>(StateProvider<List<T>> provider, List<T> value,
       Future<void> Function(String email, List<T> list) save) async {
@@ -272,17 +278,17 @@ class LocalHouseholdActions implements HouseholdActions {
   Future<void> updateMovement(TxItem original, TxItem changed) async {
     final current = _ref.read(transactionsListProvider);
     if (!current.any((t) => t.id == original.id)) {
-      throw const CashActionException('El movimiento ya no existe.');
+      throw CashActionException(tr('El movimiento ya no existe.'));
     }
     if (original.installmentId != null && changed.amount != original.amount) {
-      throw const CashActionException(
-          'Este movimiento paga una cuota, así que su monto no se puede cambiar.');
+      throw CashActionException(
+          tr('Este movimiento paga una cuota, así que su monto no se puede cambiar.'));
     }
     if (original.billId != null &&
         RecurringBillModel.monthKey(changed.date) !=
             RecurringBillModel.monthKey(original.date)) {
-      throw const CashActionException(
-          'Este movimiento paga un pago fijo, así que su fecha debe quedar en el mismo mes.');
+      throw CashActionException(
+          tr('Este movimiento paga un pago fijo, así que su fecha debe quedar en el mismo mes.'));
     }
     await _movements(
         current.map((t) => t.id == original.id ? changed : t).toList()
@@ -333,7 +339,7 @@ class LocalHouseholdActions implements HouseholdActions {
   Future<void> linkBill(RecurringBillModel bill, TxItem movement) async {
     final current = _ref.read(transactionsListProvider);
     if (!current.any((t) => t.id == movement.id && t.billId == null)) {
-      throw const CashActionException('Ese movimiento ya no se puede usar.');
+      throw CashActionException(tr('Ese movimiento ya no se puede usar.'));
     }
     final linked = movement.copyWith(billId: bill.id);
     await _movements(
@@ -354,7 +360,7 @@ class LocalHouseholdActions implements HouseholdActions {
       {DateTime? dueDate}) async {
     final current = _ref.read(accountsProvider);
     _requireFreeName(current.map((a) => (a.id, a.name)), name,
-        message: 'Ya existe una cuenta con ese nombre.');
+        message: tr('Ya existe una cuenta con ese nombre.'));
     await _accounts([
       ...current,
       AccountModel(
@@ -377,7 +383,7 @@ class LocalHouseholdActions implements HouseholdActions {
       AccountModel account, String name, String type, double? balance) async {
     final current = _ref.read(accountsProvider);
     _requireFreeName(current.map((a) => (a.id, a.name)), name,
-        exceptId: account.id, message: 'Ya existe una cuenta con ese nombre.');
+        exceptId: account.id, message: tr('Ya existe una cuenta con ese nombre.'));
     await _accounts(current
         .map((a) => a.id == account.id
             ? a.copyWith(name: name, type: type, balance: balance)
@@ -399,7 +405,7 @@ class LocalHouseholdActions implements HouseholdActions {
   Future<void> addCategory(CategoryModel category) async {
     final current = _ref.read(categoriesProvider);
     _requireFreeName(current.map((c) => (c.id, c.name)), category.name,
-        message: 'Ya existe una categoría con ese nombre.');
+        message: tr('Ya existe una categoría con ese nombre.'));
     await _categories([...current, category]);
   }
 
@@ -408,8 +414,8 @@ class LocalHouseholdActions implements HouseholdActions {
     if (_ref
         .read(recurringBillsProvider)
         .any((b) => b.category == category.name)) {
-      throw const CashActionException(
-          'La categoría tiene pagos o ingresos fijos, así que no se puede eliminar.');
+      throw CashActionException(
+          tr('La categoría tiene pagos o ingresos fijos, así que no se puede eliminar.'));
     }
     await _categories(_ref
         .read(categoriesProvider)
@@ -423,7 +429,7 @@ class LocalHouseholdActions implements HouseholdActions {
     final current = _ref.read(categoriesProvider);
     _requireFreeName(current.map((c) => (c.id, c.name)), changed.name,
         exceptId: category.id,
-        message: 'Ya existe una categoría con ese nombre.');
+        message: tr('Ya existe una categoría con ese nombre.'));
     await _categories(
         current.map((c) => c.id == category.id ? changed : c).toList());
     if (category.name == changed.name) return;
@@ -479,8 +485,8 @@ class LocalHouseholdActions implements HouseholdActions {
   @override
   Future<void> addInstallment(CreditInstallmentModel item) async {
     if (item.totalAmount < item.totalMonths * 0.01) {
-      throw const CashActionException(
-          'Cada cuota debe ser de al menos un centavo.');
+      throw CashActionException(
+          tr('Cada cuota debe ser de al menos un centavo.'));
     }
     await _installments([..._ref.read(installmentsProvider), item]);
   }
@@ -542,8 +548,8 @@ class LocalHouseholdActions implements HouseholdActions {
           .toList());
 
   @override
-  Future<String> invite(String name, String email) => throw const CashActionException(
-      'Para invitar a alguien hace falta conectar la app a un servidor.');
+  Future<String> invite(String name, String email) => throw CashActionException(
+      tr('Para invitar a alguien hace falta conectar la app a un servidor.'));
 
   @override
   Future<void> cancelInvitation(EmailInvitation invitation) async {}
@@ -552,10 +558,10 @@ class LocalHouseholdActions implements HouseholdActions {
   Future<void> addLocalMember(String name) async {
     final current = _ref.read(householdMembersProvider);
     _requireFreeName(current.map((m) => (m.id, m.name)), name,
-        message: 'Ya hay una persona con ese nombre.');
+        message: tr('Ya hay una persona con ese nombre.'));
     if (current.length >= maxHouseholdMembers) {
-      throw const CashActionException(
-          'Un hogar admite hasta $maxHouseholdMembers personas.');
+      throw CashActionException(
+          tr('Un hogar admite hasta {} personas.', [maxHouseholdMembers]));
     }
     await _members(
         [...current, HouseholdMember(id: newLocalId(), name: name, email: '')]);
@@ -572,7 +578,7 @@ class LocalHouseholdActions implements HouseholdActions {
     final user = CashStorageEngine.getRegisteredUsers()
         .firstWhere((u) => u.id == _user.id);
     if (!await PasswordHasher.verify(password, user.passwordHash)) {
-      throw const CashActionException('La contraseña no es correcta.');
+      throw CashActionException(tr('La contraseña no es correcta.'));
     }
     return user;
   }
@@ -615,8 +621,8 @@ class LocalHouseholdActions implements HouseholdActions {
     }
   }
 
-  static const _onlyShared = CashActionException(
-      'Para esto hace falta conectar la app a un servidor.');
+  static CashActionException get _onlyShared => CashActionException(
+      tr('Para esto hace falta conectar la app a un servidor.'));
 
   @override
   Future<void> leaveHousehold() => throw _onlyShared;
@@ -680,7 +686,7 @@ class SharedHouseholdActions implements HouseholdActions {
 
   String get _userId =>
       _ref.read(authSessionProvider)?.id ??
-      (throw const CashActionException('Vuelve a entrar para continuar.'));
+      (throw CashActionException(tr('Vuelve a entrar para continuar.')));
 
   /// Envía lo pendiente y trae lo que cambiaron las demás personas.
   @override
@@ -758,8 +764,8 @@ class SharedHouseholdActions implements HouseholdActions {
   String _offlineMessage() {
     final checkedAt = _checkedAt;
     return checkedAt == null
-        ? 'No hay conexión con el servidor.'
-        : 'Sin conexión. Ves los datos del ${DateFormat('dd/MM, HH:mm').format(checkedAt)}.';
+        ? tr('No hay conexión con el servidor.')
+        : tr('Sin conexión. Ves los datos del {}.', [DateFormat('dd/MM, HH:mm').format(checkedAt)]);
   }
 
   /// Muestra lo último que se sabe del servidor más lo que falta por enviar.
@@ -1053,7 +1059,7 @@ class SharedHouseholdActions implements HouseholdActions {
           .where((a) => a.name == name)
           .firstOrNull
           ?.id ??
-      (throw const CashActionException('Esa cuenta ya no existe.'));
+      (throw CashActionException(tr('Esa cuenta ya no existe.')));
 
   String _categoryId(String name) =>
       _ref
@@ -1061,7 +1067,7 @@ class SharedHouseholdActions implements HouseholdActions {
           .where((c) => c.name == name)
           .firstOrNull
           ?.id ??
-      (throw const CashActionException('Esa categoría ya no existe.'));
+      (throw CashActionException(tr('Esa categoría ya no existe.')));
 
   @override
   Future<List<TxItem>> movementsBetween(DateTime from, DateTime to) async {
@@ -1141,8 +1147,7 @@ class SharedHouseholdActions implements HouseholdActions {
         .where((p) => !p.isSent && ids.contains(p.id))
         .length;
     if (waiting > 0) {
-      return 'Faltan $waiting movimientos por enviar. Los verás marcados en Hoy.'
-          '${balance == null ? '' : ' El saldo no se cambió. Cuando se envíen, corrígelo en Billeteras.'}';
+      return tr('Faltan {} movimientos por enviar. Los verás marcados en Hoy.{}', [waiting, balance == null ? '' : tr(' El saldo no se cambió. Cuando se envíen, corrígelo en Billeteras.')]);
     }
     if (balance == null) return null;
     // El saldo del banco ya puede incluir un movimiento anterior que sigue sin enviar.
@@ -1150,7 +1155,7 @@ class SharedHouseholdActions implements HouseholdActions {
         !p.isSent &&
         (p.movement.accountName == account ||
             p.movement.destinationAccountName == account))) {
-      return 'El saldo no se cambió, porque esta cuenta tiene movimientos sin enviar. Cuando se envíen, corrígelo en Billeteras.';
+      return tr('El saldo no se cambió, porque esta cuenta tiene movimientos sin enviar. Cuando se envíen, corrígelo en Billeteras.');
     }
     final target =
         _ref.read(accountsProvider).firstWhere((a) => a.name == account);
@@ -1158,7 +1163,7 @@ class SharedHouseholdActions implements HouseholdActions {
       await updateAccount(target, target.name, target.type, balance);
       return null;
     } on CashActionException {
-      return 'Los movimientos se guardaron, pero el saldo no se cambió. Corrígelo en Billeteras.';
+      return tr('Los movimientos se guardaron, pero el saldo no se cambió. Corrígelo en Billeteras.');
     }
   }
 
@@ -1212,8 +1217,8 @@ class SharedHouseholdActions implements HouseholdActions {
     if (item != null && !item.isSent) {
       // Si el servidor lo rechazó, no lo tiene. Si no respondió, puede que sí.
       if (item.id == _sendingId || (item.wasTried && item.error == null)) {
-        throw const CashActionException(
-            'Podrás cambiarlo cuando llegue al servidor. Si no quieres esperar, elimínalo y anótalo otra vez.');
+        throw CashActionException(
+            tr('Podrás cambiarlo cuando llegue al servidor. Si no quieres esperar, elimínalo y anótalo otra vez.'));
       }
       return _enqueue(changed, previous: item);
     }
@@ -1320,8 +1325,8 @@ class SharedHouseholdActions implements HouseholdActions {
   @override
   Future<void> linkBill(RecurringBillModel bill, TxItem movement) {
     if (movement.isPending) {
-      throw const CashActionException(
-          'Ese movimiento todavía no llega al servidor. Vuelve a intentarlo cuando se envíe.');
+      throw CashActionException(
+          tr('Ese movimiento todavía no llega al servidor. Vuelve a intentarlo cuando se envíe.'));
     }
     return _change(() => _api.post(
         '/api/bills/${bill.id}/payments', {'transactionId': movement.id}));
@@ -1403,7 +1408,7 @@ class SharedHouseholdActions implements HouseholdActions {
 
   @override
   Future<void> addLocalMember(String name) =>
-      throw const CashActionException('Invita a la persona a tu hogar.');
+      throw CashActionException(tr('Invita a la persona a tu hogar.'));
 
   @override
   Future<void> removeMember(HouseholdMember member) =>
@@ -1437,8 +1442,8 @@ class SharedHouseholdActions implements HouseholdActions {
 
   void _requireNothingPending() {
     if (PendingQueue.load(_userId).any((p) => !p.isSent)) {
-      throw const CashActionException(
-          'Tienes movimientos por enviar a este hogar. Espera a que se envíen o elimínalos.');
+      throw CashActionException(
+          tr('Tienes movimientos por enviar a este hogar. Espera a que se envíen o elimínalos.'));
     }
   }
 
@@ -1458,7 +1463,7 @@ class SharedHouseholdActions implements HouseholdActions {
   @override
   Future<void> importFromDevice(RegisteredUser user, String password) async {
     if (!await PasswordHasher.verify(password, user.passwordHash)) {
-      throw const CashActionException('La contraseña no es correcta.');
+      throw CashActionException(tr('La contraseña no es correcta.'));
     }
     await _change(() => _api.post('/api/import', deviceData(user.email)));
   }

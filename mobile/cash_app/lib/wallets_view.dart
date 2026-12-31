@@ -2,11 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import 'bank_import.dart';
 import 'common_widgets.dart';
 import 'household_actions.dart';
+import 'language.dart';
 import 'loans.dart';
 import 'models.dart';
 import 'money.dart';
@@ -58,7 +58,6 @@ class WalletsAndCatalogsView extends ConsumerWidget {
     final monthTx = transactionsInMonth(allTx, now);
     final expenseCats = categories.where((c) => c.type == 2).toList();
     final incomeCats = categories.where((c) => c.type == 1).toList();
-    final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
@@ -70,8 +69,8 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text('1. Cuentas y Billeteras Digitales',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            Text(tr('1. Cuentas y Billeteras Digitales'),
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
             Wrap(
               spacing: 8,
               children: [
@@ -79,13 +78,13 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                   onPressed: () => _openAccountForm(context,
                       defaultType: 'Billetera Digital'),
                   icon: const Icon(Icons.qr_code_2, size: 18),
-                  label: const Text('+ Billetera Digital'),
+                  label: Text(tr('+ Billetera Digital')),
                 ),
                 FilledButton.icon(
                   onPressed: () =>
                       _openAccountForm(context, defaultType: 'Banco'),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('+ Cuenta'),
+                  icon: const Icon(Icons.account_balance_outlined, size: 18),
+                  label: Text(tr('+ Cuenta')),
                 ),
               ],
             ),
@@ -105,21 +104,21 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                 foregroundColor: isDigital ? context.scheme.onPrimary : null,
                 child: Icon(getAccountTypeIcon(a.type), size: 20),
               ),
-              title: Text(a.name,
+              title: Text(trFilled(a.name),
                   style: const TextStyle(fontWeight: FontWeight.bold)),
               subtitle:
-                  Text('Tipo: ${a.type} • Saldo: ${currency.format(a.balance)}'),
+                  Text(tr('Tipo: {} • Saldo: {}', [trFilled(a.type), currency.format(a.balance)])),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    tooltip: 'Editar cuenta',
+                    tooltip: tr('Editar cuenta'),
                     icon: Icon(Icons.edit_outlined, color: context.scheme.primary),
                     onPressed: () => _openAccountForm(context,
                         defaultType: a.type, existing: a),
                   ),
                   IconButton(
-                    tooltip: 'Eliminar cuenta',
+                    tooltip: tr('Eliminar cuenta'),
                     icon: Icon(Icons.delete_outline, color: context.scheme.error),
                     onPressed: accounts.length <= 1 || user == null
                         ? null
@@ -136,7 +135,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
             onPressed: () => showAdaptiveSheetOrDialog(
                 context: context, child: const BankImportForm()),
             icon: const Icon(Icons.upload_file, size: 18),
-            label: const Text('Traer movimientos del banco'),
+            label: Text(tr('Traer movimientos del banco')),
           ),
         ),
         const SizedBox(height: 22),
@@ -150,8 +149,8 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text('3. Pagos e Ingresos Fijos',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            Text(tr('3. Pagos e Ingresos Fijos'),
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -159,14 +158,14 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                 FilledButton.tonalIcon(
                   onPressed: () => _openAddRecurringBillModal(context),
                   icon: const Icon(Icons.add_alarm, size: 18),
-                  label: const Text('+ Nuevo Pago Fijo'),
+                  label: Text(tr('+ Nuevo Pago Fijo')),
                 ),
                 FilledButton.tonalIcon(
                   onPressed: () => showAdaptiveSheetOrDialog(
                       context: context,
                       child: const _AddRecurringBillForm(isIncome: true)),
                   icon: const Icon(Icons.event_repeat, size: 18),
-                  label: const Text('+ Ingreso Fijo'),
+                  label: Text(tr('+ Ingreso Fijo')),
                 ),
               ],
             ),
@@ -179,7 +178,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
             child: Padding(
               padding: EdgeInsets.all(16),
               child: Text(
-                'No tienes pagos fijos configurados. Agrega internet, luz, arriendo o colegiaturas con "+ Nuevo Pago Fijo", y tu sueldo con "+ Ingreso Fijo".',
+                tr('No tienes pagos fijos configurados. Agrega internet, luz, arriendo o colegiaturas con "+ Nuevo Pago Fijo", y tu sueldo con "+ Ingreso Fijo".'),
                 style: TextStyle(fontSize: 12, color: context.scheme.onSurfaceVariant),
               ),
             ),
@@ -191,16 +190,16 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                     color: b.isPaidIn(now) ? context.cashColors.done : b.isDueIn(now) ? context.cashColors.waiting : null),
                 title: Text(b.title,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(_billDetails(b, now, currency)),
+                subtitle: Text(_billDetails(b, now)),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (b.isPaidIn(now))
-                      Chip(label: Text(b.isIncome ? 'Recibido' : 'Pagado'))
+                      Chip(label: Text(b.isIncome ? tr('Recibido') : tr('Pagado')))
                     else if (b.isDueIn(now))
                       FilledButton.tonal(
                         onPressed: () => openBillPayment(context, ref, b),
-                        child: Text(b.isIncome ? 'Recibir' : 'Pagar'),
+                        child: Text(b.isIncome ? tr('Recibir') : tr('Pagar')),
                       ),
                     EditMenu(
                       onEdit: () => showAdaptiveSheetOrDialog(
@@ -221,12 +220,12 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text('4. Tipos de Gastos y Presupuestos Mensuales',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            Text(tr('4. Tipos de Gastos y Presupuestos Mensuales'),
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
             FilledButton.tonalIcon(
               onPressed: () => _openAddCategoryModal(context, defaultType: 2),
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('+ Rubro de Gasto'),
+              icon: const Icon(Icons.category_outlined, size: 18),
+              label: Text(tr('+ Rubro de Gasto')),
             ),
           ],
         ),
@@ -250,12 +249,12 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 8,
                 children: [
-                  Text(c.name,
+                  Text(trFilled(c.name),
                       style: const TextStyle(fontWeight: FontWeight.bold)),
                   Text(
                       c.monthlyBudget > 0
                           ? '${currency.format(spent)} / ${currency.format(c.monthlyBudget)}'
-                          : '${currency.format(spent)}, sin tope',
+                          : tr('{}, sin tope', [currency.format(spent)]),
                       style: const TextStyle(fontSize: 12)),
                 ],
               ),
@@ -270,7 +269,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                     color: progress > 0.85 ? context.scheme.error : null,
                   ),
                   const SizedBox(height: 4),
-                  Text(c.bucket503020, style: const TextStyle(fontSize: 11)),
+                  Text(trFilled(c.bucket503020), style: const TextStyle(fontSize: 11)),
                 ],
               ),
               trailing: EditMenu(
@@ -292,12 +291,12 @@ class WalletsAndCatalogsView extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text('5. Tipos de Ingresos',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            Text(tr('5. Tipos de Ingresos'),
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
             FilledButton.tonalIcon(
               onPressed: () => _openAddCategoryModal(context, defaultType: 1),
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('+ Rubro de Ingreso'),
+              icon: const Icon(Icons.category_outlined, size: 18),
+              label: Text(tr('+ Rubro de Ingreso')),
             ),
           ],
         ),
@@ -310,7 +309,7 @@ class WalletsAndCatalogsView extends ConsumerWidget {
                   child: Icon(Icons.trending_up,
                       color: context.cashColors.income, size: 18),
                 ),
-                title: Text(c.name,
+                title: Text(trFilled(c.name),
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                 trailing: EditMenu(
                 onEdit: () => showAdaptiveSheetOrDialog(
@@ -347,7 +346,8 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
   void initState() {
     super.initState();
     _selectedType = widget.existing?.type ?? widget.defaultType;
-    _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
+    _nameCtrl =
+        TextEditingController(text: trFilled(widget.existing?.name ?? ''));
     _balanceCtrl = TextEditingController(
         text: widget.existing != null
             ? widget.existing!.balance.toStringAsFixed(2)
@@ -366,15 +366,15 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
       children: [
         Text(
           widget.existing != null
-              ? 'Editar Cuenta / Billetera'
-              : 'Nueva Cuenta o Billetera Digital',
+              ? tr('Editar Cuenta / Billetera')
+              : tr('Nueva Cuenta o Billetera Digital'),
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
         DropdownButtonFormField<String>(
           value: _selectedType,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Opción de Saldo / Tipo'),
+          decoration: InputDecoration(labelText: tr('Opción de Saldo / Tipo')),
           items: [
             'Billetera Digital',
             'Banco',
@@ -382,7 +382,7 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
             'Tarjeta de Crédito',
             'Ahorro',
             'Cooperativa'
-          ].map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
+          ].map((t) => DropdownMenuItem(value: t, child: Text(trFilled(t)))).toList(),
           onChanged: (v) => setState(() => _selectedType = v!),
         ),
         const SizedBox(height: 14),
@@ -390,11 +390,11 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
           controller: _nameCtrl,
           decoration: InputDecoration(
             labelText: isDigital
-                ? 'Nombre de la Billetera Digital'
-                : 'Nombre de la Cuenta',
+                ? tr('Nombre de la Billetera Digital')
+                : tr('Nombre de la Cuenta'),
             hintText: isDigital
-                ? 'Ej. Payphone, Deuna, Peigo...'
-                : 'Ej. Banco Pichincha, Produbanco...',
+                ? tr('Ej. Payphone, Deuna, Peigo...')
+                : tr('Ej. Banco Pichincha, Produbanco...'),
           ),
         ),
         const SizedBox(height: 14),
@@ -403,20 +403,21 @@ class _AccountCrudFormState extends ConsumerState<_AccountCrudForm> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
             errorText: _balanceError,
-            labelText: 'Saldo Disponible Actual (USD)',
+            labelText: tr('Saldo Disponible Actual (USD)'),
             prefixIcon: const Icon(Icons.attach_money),
           ),
         ),
         const SizedBox(height: 22),
         FormButtons(
           save: SaveButton(
-            label: 'Guardar',
+            label: tr('Guardar'),
             onPressed: () async {
-              final name = _nameCtrl.text.trim();
+              final name =
+                  corrected(widget.existing?.name, _nameCtrl.text.trim());
               final balance = parseAmount(_balanceCtrl.text);
               if (name.isEmpty || user == null) return;
               if (balance == null) {
-                setState(() => _balanceError = 'Escribe un saldo válido.');
+                setState(() => _balanceError = tr('Escribe un saldo válido.'));
                 return;
               }
               final existing = widget.existing;
@@ -487,26 +488,26 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
         Text(
             _existing == null
                 ? (_isIncome
-                    ? 'Nuevo ingreso fijo'
-                    : 'Nuevo pago fijo')
-                : (_isIncome ? 'Editar ingreso fijo' : 'Editar pago fijo'),
+                    ? tr('Nuevo ingreso fijo')
+                    : tr('Nuevo pago fijo'))
+                : (_isIncome ? tr('Editar ingreso fijo') : tr('Editar pago fijo')),
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 14),
         TextField(
           controller: _titleCtrl,
           decoration: InputDecoration(
             labelText: _isIncome
-                ? 'Concepto (Ej. Sueldo o pensión)'
-                : 'Concepto (Ej. Internet, Arriendo, Seguro)',
+                ? tr('Concepto (Ej. Sueldo o pensión)')
+                : tr('Concepto (Ej. Internet, Arriendo, Seguro)'),
           ),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _amountCtrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Monto de cada pago (USD)',
-            prefixIcon: Icon(Icons.attach_money),
+          decoration: InputDecoration(
+            labelText: tr('Monto de cada pago (USD)'),
+            prefixIcon: const Icon(Icons.attach_money),
           ),
         ),
         const SizedBox(height: 12),
@@ -515,8 +516,8 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
             labelText: _isIncome
-                ? 'Día del mes en que llega (1 al 31)'
-                : 'Día de vencimiento del mes (1 al 31)',
+                ? tr('Día del mes en que llega (1 al 31)')
+                : tr('Día de vencimiento del mes (1 al 31)'),
             prefixIcon: const Icon(Icons.calendar_today),
           ),
         ),
@@ -524,7 +525,7 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
         DropdownButtonFormField<int>(
           initialValue: _everyMonths,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Se repite'),
+          decoration: InputDecoration(labelText: tr('Se repite')),
           items: [
             for (final n in RecurringBillModel.frequencies)
               DropdownMenuItem(value: n, child: Text(_frequencyName(n)))
@@ -538,11 +539,11 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
             isExpanded: true,
             decoration: InputDecoration(
                 labelText: _everyMonths == 12
-                    ? 'Mes'
-                    : 'Uno de los meses en que toca'),
+                    ? tr('Mes')
+                    : tr('Uno de los meses en que toca')),
             items: [
               for (var m = 1; m <= 12; m++)
-                DropdownMenuItem(value: m, child: Text(monthNames[m - 1]))
+                DropdownMenuItem(value: m, child: Text(trFilled(monthNames[m - 1])))
             ],
             onChanged: (v) => setState(() => _dueMonth = v!),
           ),
@@ -551,11 +552,11 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
         DropdownButtonFormField<String>(
           initialValue: _category,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Categoría'),
+          decoration: InputDecoration(labelText: tr('Categoría')),
           items: categories
               .map((c) => DropdownMenuItem(
                     value: c.name,
-                    child: Text(c.name, overflow: TextOverflow.ellipsis),
+                    child: Text(trFilled(c.name), overflow: TextOverflow.ellipsis),
                   ))
               .toList(),
           onChanged: (v) => setState(() => _category = v),
@@ -563,7 +564,7 @@ class _AddRecurringBillFormState extends ConsumerState<_AddRecurringBillForm> {
         const SizedBox(height: 22),
         FormButtons(
           save: SaveButton(
-            label: _isIncome ? 'Guardar ingreso fijo' : 'Guardar Pago Fijo',
+            label: _isIncome ? tr('Guardar ingreso fijo') : tr('Guardar Pago Fijo'),
             onPressed: () async {
               final amt = parseAmount(_amountCtrl.text) ?? 0.0;
               final day = (int.tryParse(_dueDayCtrl.text) ?? 10).clamp(1, 31);
@@ -620,7 +621,8 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
   ];
 
   late final _existing = widget.existing;
-  late final _nameCtrl = TextEditingController(text: _existing?.name);
+  late final _nameCtrl =
+      TextEditingController(text: trFilled(_existing?.name ?? ''));
   late final _budgetCtrl = TextEditingController(
       text: _existing?.monthlyBudget.toStringAsFixed(2) ??
           (widget.defaultType == 2 ? '200' : '0'));
@@ -638,17 +640,17 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(_existing == null ? 'Nuevo rubro' : 'Editar rubro',
+        Text(_existing == null ? tr('Nuevo rubro') : tr('Editar rubro'),
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 16),
         // Los movimientos ya anotados dependen del tipo, así que no cambia después.
         if (_existing == null) SegmentedButton<int>(
           direction: segmentDirection(context),
-          segments: const [
+          segments: [
             ButtonSegment(
-                value: 2, label: Text('Gasto'), icon: Icon(Icons.trending_down)),
+                value: 2, label: Text(tr('Gasto')), icon: const Icon(Icons.trending_down)),
             ButtonSegment(
-                value: 1, label: Text('Ingreso'), icon: Icon(Icons.trending_up)),
+                value: 1, label: Text(tr('Ingreso')), icon: const Icon(Icons.trending_up)),
           ],
           selected: {_selectedType},
           onSelectionChanged: (s) => setState(() => _selectedType = s.first),
@@ -658,8 +660,8 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
           controller: _nameCtrl,
           decoration: InputDecoration(
             labelText: _selectedType == 2
-                ? 'Nombre del Rubro de Gasto'
-                : 'Nombre del Rubro de Ingreso',
+                ? tr('Nombre del Rubro de Gasto')
+                : tr('Nombre del Rubro de Ingreso'),
           ),
         ),
         if (_selectedType == 2) ...[
@@ -668,8 +670,8 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
             controller: _budgetCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
-              labelText: 'Presupuesto Mensual Tope (USD)',
-              helperText: 'Escribe 0 para no poner tope.',
+              labelText: tr('Presupuesto Mensual Tope (USD)'),
+              helperText: tr('Escribe 0 para no poner tope.'),
               errorText: _budgetError,
               prefixIcon: const Icon(Icons.attach_money),
             ),
@@ -679,22 +681,22 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
             value: _selectedBucket,
             isExpanded: true,
             decoration:
-                const InputDecoration(labelText: 'Clasificación Regla 50/30/20'),
-            items: _buckets.map((b) => DropdownMenuItem(value: b, child: Text(b))).toList(),
+                InputDecoration(labelText: tr('Clasificación Regla 50/30/20')),
+            items: _buckets.map((b) => DropdownMenuItem(value: b, child: Text(trFilled(b)))).toList(),
             onChanged: (v) => setState(() => _selectedBucket = v!),
           ),
         ],
         const SizedBox(height: 22),
         FormButtons(
           save: SaveButton(
-            label: 'Guardar Rubro',
+            label: tr('Guardar Rubro'),
             onPressed: () async {
-              final name = _nameCtrl.text.trim();
+              final name = corrected(_existing?.name, _nameCtrl.text.trim());
               if (name.isEmpty || user == null) return;
               final budget =
                   _selectedType == 2 ? parseAmount(_budgetCtrl.text) : 0.0;
               if (budget == null || budget < 0) {
-                setState(() => _budgetError = 'Escribe un monto válido.');
+                setState(() => _budgetError = tr('Escribe un monto válido.'));
                 return;
               }
               final category = CategoryModel(
@@ -721,21 +723,21 @@ class _AddCategoryFormState extends ConsumerState<_AddCategoryForm> {
 }
 
 String _frequencyName(int everyMonths) => switch (everyMonths) {
-      1 => 'Cada mes',
-      12 => 'Una vez al año',
-      _ => 'Cada $everyMonths meses',
+      1 => tr('Cada mes'),
+      12 => tr('Una vez al año'),
+      _ => tr('Cada {} meses', [everyMonths]),
     };
 
-String _billDetails(RecurringBillModel b, DateTime now, NumberFormat currency) {
+String _billDetails(RecurringBillModel b, DateTime now) {
   final amount = currency.format(b.amount);
-  final verb = b.isIncome ? 'Llega' : 'Vence';
-  if (b.everyMonths == 1) return '$verb el día ${b.dueDay} • $amount';
+  final verb = b.isIncome ? tr('Llega') : tr('Vence');
+  if (b.everyMonths == 1) return tr('{} el día {} • {}', [verb, b.dueDay, amount]);
   final next = nextDueDate(b, now);
   return [
-    '$verb el ${next.day} de ${monthName(next)}',
+    tr('{} el {} de {}', [verb, next.day, monthName(next)]),
     amount,
     _frequencyName(b.everyMonths).toLowerCase(),
     if (!b.isIncome)
-      'aparta ${currency.format(b.amount / b.everyMonths)} al mes',
+      tr('aparta {} al mes', [currency.format(b.amount / b.everyMonths)]),
   ].join(' • ');
 }

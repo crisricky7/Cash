@@ -11,6 +11,7 @@ import 'auth_screen.dart';
 import 'chores.dart';
 import 'chores_view.dart';
 import 'home_shell.dart';
+import 'language.dart';
 import 'providers.dart';
 import 'reminders.dart';
 import 'storage.dart';
@@ -19,6 +20,8 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   globalPrefs = await SharedPreferences.getInstance();
+  await chooseFirstLanguage(
+      WidgetsBinding.instance.platformDispatcher.locale);
   await CashStorageEngine.migratePlainTextPasswords();
   runApp(const ProviderScope(child: CashApp()));
 }
@@ -35,13 +38,16 @@ class CashApp extends ConsumerWidget {
     final session = ref.watch(authSessionProvider);
     final childDevice = ref.watch(childDeviceProvider);
     final isDark = ref.watch(isDarkModeProvider);
+    final language = ref.watch(languageProvider);
     final theme = childDevice != null ? kidsTheme : adultTheme;
 
     return MaterialApp(
-      title: '$appName · Control de Gastos Personal y Familiar',
+      // Al cambiar de idioma, todas las pantallas se dibujan de nuevo.
+      key: ValueKey(language),
+      title: tr('{} · Control de Gastos Personal y Familiar', [appName]),
       debugShowCheckedModeBanner: false,
-      locale: const Locale('es'),
-      supportedLocales: const [Locale('es')],
+      locale: language.locale,
+      supportedLocales: [for (final l in Language.values) l.locale],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
       theme: theme(Brightness.light),

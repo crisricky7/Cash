@@ -11,6 +11,7 @@ import 'app_name.dart';
 import 'chores.dart';
 import 'files.dart';
 import 'household_actions.dart';
+import 'language.dart';
 import 'models.dart';
 import 'providers.dart';
 import 'shopping.dart';
@@ -61,8 +62,8 @@ class Backup {
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;
       if (json['app'] == _app && json['version'] > _ofHousehold) {
-        throw const CashActionException(
-            'La copia es de una versión más nueva de $appName. Actualiza la app y vuelve a intentarlo.');
+        throw CashActionException(
+            tr('La copia es de una versión más nueva de {}. Actualiza la app y vuelve a intentarlo.', [appName]));
       }
       if (json['app'] == _app) {
         return Backup._(
@@ -74,8 +75,8 @@ class Backup {
     } catch (_) {
       // No es JSON, o le faltan partes.
     }
-    throw const CashActionException(
-        'Ese archivo no es una copia de seguridad de $appName.');
+    throw CashActionException(
+        tr('Ese archivo no es una copia de seguridad de {}.', [appName]));
   }
 
   String get text => jsonEncode({
@@ -106,8 +107,8 @@ class Backup {
   /// Reemplaza todo lo que [user] tiene en este dispositivo. Si algo falla, deja lo que había.
   Future<void> restore(RegisteredUser user) async {
     if (isShared) {
-      throw const CashActionException(
-          'Esa copia es de un hogar compartido, y esta versión de $appName guarda los datos solo en este dispositivo.');
+      throw CashActionException(
+          tr('Esa copia es de un hogar compartido, y esta versión de {} guarda los datos solo en este dispositivo.', [appName]));
     }
     final before = {
       for (final part in _parts)
@@ -157,8 +158,8 @@ class Backup {
           await globalPrefs.setString(_key(user.email, key), value);
         }
       }
-      throw const CashActionException(
-          'No se pudo restaurar la copia. Tus datos siguen como estaban.');
+      throw CashActionException(
+          tr('No se pudo restaurar la copia. Tus datos siguen como estaban.'));
     }
   }
 
@@ -191,13 +192,13 @@ class BackupCard extends ConsumerWidget {
       });
 
   Future<void> _restore(BuildContext context, WidgetRef ref) async {
-    final file = await openFile(acceptedTypeGroups: const [
+    final file = await openFile(acceptedTypeGroups: [
       XTypeGroup(
-        label: 'Copia de $appName',
-        extensions: ['json'],
+        label: tr('Copia de {}', [appName]),
+        extensions: const ['json'],
         // Algunos teléfonos no reconocen el tipo de un archivo descargado.
-        mimeTypes: ['application/json', 'text/plain', 'application/octet-stream'],
-        uniformTypeIdentifiers: ['public.json', 'public.plain-text'],
+        mimeTypes: const ['application/json', 'text/plain', 'application/octet-stream'],
+        uniformTypeIdentifiers: const ['public.json', 'public.plain-text'],
       )
     ]);
     if (file == null || !context.mounted) return;
@@ -221,26 +222,26 @@ class BackupCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Copia de seguridad',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Text(tr('Copia de seguridad'),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
             Text(AppConfig.isShared
-                ? 'Los datos del hogar están en el servidor. Guarda una copia de vez en cuando, por si se pierden. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.'
-                : 'Tus datos están solo en este dispositivo. Guarda una copia para no perderlos, o para pasarlos a otro. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.'),
+                ? tr('Los datos del hogar están en el servidor. Guarda una copia de vez en cuando, por si se pierden. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.')
+                : tr('Tus datos están solo en este dispositivo. Guarda una copia para no perderlos, o para pasarlos a otro. Cualquiera que abra el archivo puede leerlos, así que guárdalo en un lugar privado.')),
             const SizedBox(height: 12),
             Builder(
               builder: (button) => SaveButton(
                   onPressed: () => _save(button, ref),
-                  label: 'Guardar una copia'),
+                  label: tr('Guardar una copia')),
             ),
             const SizedBox(height: 6),
             canRestore
                 ? TextButton(
                     onPressed: () => _restore(context, ref),
-                    child: const Text('Restaurar una copia'))
-                : const Text(
-                    'Una copia se restaura en un hogar vacío, y lo hace quien es titular.',
-                    style: TextStyle(fontSize: 12)),
+                    child: Text(tr('Restaurar una copia')))
+                : Text(
+                    tr('Una copia se restaura en un hogar vacío, y lo hace quien es titular.'),
+                    style: const TextStyle(fontSize: 12)),
           ],
         ),
       ),
@@ -254,26 +255,26 @@ Future<void> restoreBackup(
   final user = ref.read(authSessionProvider);
   if (user == null) return;
   final count = backup.movements == 1
-      ? '1 movimiento'
-      : '${backup.movements} movimientos';
+      ? tr('1 movimiento')
+      : tr('{} movimientos', [backup.movements]);
   final String effect;
   if (AppConfig.isShared) {
     effect =
-        ' Pasa todo a tu hogar, menos las demás personas y los dispositivos vinculados.';
+        tr(' Pasa todo a tu hogar, menos las demás personas y los dispositivos vinculados.');
   } else {
     effect = CashStorageEngine.hasData(user.email)
-        ? ' Reemplaza todo lo que tienes ahora en este dispositivo.'
+        ? tr(' Reemplaza todo lo que tienes ahora en este dispositivo.')
         : '';
   }
   final sure = await confirmAction(context,
-      title: 'Restaurar la copia',
+      title: tr('Restaurar la copia'),
       message:
-          'La copia es del ${_day.format(backup.savedAt)} y tiene $count.$effect',
-      action: 'Restaurar');
+          tr('La copia es del {} y tiene {}.{}', [_day.format(backup.savedAt), count, effect]),
+      action: tr('Restaurar'));
   if (!sure || !context.mounted) return;
   final restored = await runAction(
       context, () => ref.read(householdActionsProvider).restore(backup));
   if (!restored || !context.mounted) return;
   ScaffoldMessenger.of(context)
-      .showSnackBar(const SnackBar(content: Text('Copia restaurada.')));
+      .showSnackBar(SnackBar(content: Text(tr('Copia restaurada.'))));
 }
