@@ -123,3 +123,9 @@ class MovementPage {
         totals: MovementTotals.of(found), isOffline: isOffline);
   }
 }
+
+/// Cambia cuando cambia algo de lo que se ve de [items], y no cada vez que el servidor los envía otra vez.
+String movementsSignature(List<TxItem> items) => [
+      for (final t in items)
+        '${t.id}|${t.amount}|${t.date}|${t.description}|${t.categoryName}|${t.accountName}|${t.destinationAccountName}|${t.isPending}|${t.sendError}'
+    ].join('\n');

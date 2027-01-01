@@ -1437,6 +1437,12 @@ class SharedHouseholdActions implements HouseholdActions {
         () => _api.post('/api/account/delete', {'password': password}));
     await PendingQueue.clear(userId);
     await PendingChecks.clear(userId);
+    // Una cuenta de este dispositivo con el mismo correo conserva lo que eligió.
+    final email = _ref.read(authSessionProvider)?.email;
+    if (email != null &&
+        !CashStorageEngine.getRegisteredUsers().any((u) => u.email == email)) {
+      await SriSettings.forget(email);
+    }
     await _expireSession();
   }
 
@@ -1476,6 +1482,7 @@ class SharedHouseholdActions implements HouseholdActions {
       throw CashActionException(tr('La contraseña no es correcta.'));
     }
     await _change(() => _api.post('/api/import', deviceData(user.email)));
+    _ref.read(sriSettingsProvider.notifier).add(SriSettings.saved(user.email));
   }
 
   @override
@@ -1483,8 +1490,11 @@ class SharedHouseholdActions implements HouseholdActions {
     // Antes se envía lo pendiente. Si algo no se pudo enviar, la copia estaría incompleta.
     await refresh();
     _requireNothingPending();
-    final dynamic household = await _ask(() => _api.get('/api/export'));
-    return Backup.shared(household, _ref.read(clockProvider)());
+    final household =
+        await _ask(() => _api.get('/api/export')) as Map<String, dynamic>;
+    return Backup.shared(
+        {...household, 'sri': _ref.read(sriSettingsProvider).toJson()},
+        _ref.read(clockProvider)());
   }
 
   @override
@@ -1493,6 +1503,7 @@ class SharedHouseholdActions implements HouseholdActions {
     if (user == null) return;
     final data = await copy.forServer(user);
     await _change(() => _api.post('/api/import', data));
+    _ref.read(sriSettingsProvider.notifier).add(copy.sri);
   }
 
   @override

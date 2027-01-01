@@ -18,9 +18,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _food = 'Supermercado y Alimentación', _bills = 'Servicios Básicos (Luz/Agua/Internet)';
 const _schoolAndHealth = 'Educación y Salud', _leisure = 'Restaurantes, Salidas y Ocio';
 
-TxItem _spent(String text, double amount, {String category = _food, DateTime? date, String member = 'Ana Demo'}) => TxItem(
-    id: '$text $amount $date', description: text, amount: amount, type: 2, categoryName: category,
-    accountName: 'Efectivo Disponible', memberName: member, date: date ?? DateTime(2026, 12, 24));
+TxItem _spent(String text, double amount,
+        {String category = _food, DateTime? date, String member = 'Ana Demo', String? memberId}) =>
+    TxItem(
+        id: '$text $amount $date', description: text, amount: amount, type: 2, categoryName: category,
+        accountName: 'Efectivo Disponible', memberName: member, memberId: memberId, date: date ?? DateTime(2026, 12, 24));
 
 void main() {
   final user = RegisteredUser(id: '1', fullName: 'Ana Demo', email: 'ana@example.com', passwordHash: '', role: 'Usuario');
@@ -118,13 +120,16 @@ void main() {
       ], [SriType.health, SriType.none, SriType.unclear, SriType.food, SriType.health]);
     }
 
-    check(SriSettings.load(user.email));
+    check(SriSettings.of(SriSettings.saved(user.email)));
     final copy = Backup.parse(Backup.of(user.email, DateTime(2027)).text);
     final other = await device([]);
     expect(other.read(sriSettingsProvider).dependents, 0);
     await other.read(householdActionsProvider).restore(copy);
     check(other.read(sriSettingsProvider));
 
+    // Something from a later version does not spoil the rest.
+    final later = SriSettings.of([...copy.sri, {'text': 'consulta', 'type': 'new'}, {'dependents': 'new'}, 3]);
+    expect(later.toJson(), copy.sri);
     // A copy of an earlier version has nothing about this.
     final old = jsonDecode(copy.text) as Map<String, dynamic>;
     (old['data'] as Map).remove('sri');
@@ -210,5 +215,35 @@ void main() {
     expect(find.text(r'Llevas $1,000.00 de un tope de $11,505.20'), findsOneWidget);
     expect(find.textContaining('Es el tope de 2026.'), findsOneWidget);
     expect(find.textContaining('sin gastos anotados'), findsNothing);
+  });
+
+  testWidgets('two people with the same name are apart, and what changes while the page is open counts', (tester) async {
+    final container = (await tester.runAsync(() => device([
+          _spent('Arroz', 10, memberId: user.id),
+          _spent('Arroz', 20, memberId: '2'),
+          // Ana copied this from a device, and it is Luis who paid.
+          _spent('Arroz', 40, memberId: user.id, member: 'Luis Demo'),
+        ])))!;
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const MaterialApp(home: SriExpensesView())));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(r'Llevas $70.00'), findsOneWidget);
+    await tester.tap(find.text('Todo el hogar'));
+    await tester.pumpAndSettle();
+    expect((find.text('Ana Demo').evaluate().length, find.text('Luis Demo').evaluate().length), (2, 1));
+    await tester.tap(find.text('Ana Demo').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining(r'Llevas $20.00'), findsOneWidget);
+
+    final actions = container.read(householdActionsProvider);
+    await tester.runAsync(() => actions.addMovement(_spent('Pan', 5, memberId: '2')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(r'Llevas $25.00'), findsOneWidget);
+    await tester.runAsync(() async {
+      for (final t in container.read(transactionsListProvider).where((t) => t.memberId == '2')) {
+        await actions.deleteMovement(t);
+      }
+    });
+    await tester.pumpAndSettle();
+    expect((find.textContaining(r'Llevas $50.00').evaluate().length, find.text('Todo el hogar').evaluate().length), (1, 1));
   });
 }

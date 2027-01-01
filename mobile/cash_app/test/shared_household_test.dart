@@ -13,6 +13,7 @@ import 'package:cash_app/offline.dart';
 import 'package:cash_app/planning.dart';
 import 'package:cash_app/providers.dart';
 import 'package:cash_app/shopping.dart';
+import 'package:cash_app/sri_expenses.dart';
 import 'package:cash_app/storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -729,12 +730,15 @@ void main() {
     await actions.addGoal(SavingsGoalModel(
         id: 'g1', title: 'Viaje', targetAmount: 500, currentAmount: 50, deadline: '15/07/2027'));
 
+    onDevice.read(sriSettingsProvider.notifier).change(const SriSettings().copyWith(dependents: 2));
+
     final person = await _Person.enter(await anonymous.register('Eva Demo',
         'eva${DateTime.now().microsecondsSinceEpoch}@example.com', 'demo-password'));
     await expectLater(person.actions.importFromDevice(local, 'wrong'),
         throwsA(isA<CashActionException>()));
     await person.actions.importFromDevice(local, 'device-pass');
 
+    expect(person.read(sriSettingsProvider).dependents, 2);
     expect(person.balance('Banco'), 146.67);
     expect(person.read(transactionsListProvider).map((t) => t.memberName).toSet(),
         {'Eva Local'});
@@ -749,6 +753,7 @@ void main() {
     final other = await _Person.enter(await anonymous.register('Eva Demo',
         'file${DateTime.now().microsecondsSinceEpoch}@example.com', 'demo-password'));
     await other.actions.restore(Backup.parse(Backup.of(local.email, DateTime.now()).text));
+    expect(other.read(sriSettingsProvider).dependents, 2);
     expect(other.balance('Banco'), 146.67);
     expect(other.read(transactionsListProvider).map((t) => t.memberName).toSet(),
         {'Eva Demo'});
@@ -774,10 +779,11 @@ void main() {
         ana.read(householdMembersProvider).firstWhere((m) => !m.isOwner), 'demo-password');
     await expectLater(ana.actions.deleteOwnAccount('wrong'), refused);
     final id = ana.read(authSessionProvider)!.id;
+    ana.read(sriSettingsProvider.notifier).change(const SriSettings().copyWith(dependents: 2));
     await ana.actions.deleteOwnAccount('demo-password');
 
     expect(ana.read(authSessionProvider), isNull);
-    expect(globalPrefs.getKeys().where((key) => key.contains(id)), isEmpty);
+    expect(globalPrefs.getKeys().where((key) => key.contains(id) || key.contains('gone$run')), isEmpty);
     await expectLater(anonymous.login('gone$run@example.com', 'demo-password'), refused);
     await luis.refresh();
     expect(luis.balance('Banco'), 190);
@@ -810,6 +816,7 @@ void main() {
     await expectLater(ana.actions.backup(), throwsA(isA<CashActionException>()));
     await ana.actions.deleteMovement(
         ana.read(transactionsListProvider).firstWhere((t) => t.isPending));
+    ana.read(sriSettingsProvider.notifier).change(const SriSettings().copyWith(dependents: 2, texts: {'luz': SriType.none}));
     final text = (await ana.actions.backup()).text;
 
     final luis = await _Person.enter(await anonymous.register(
@@ -817,6 +824,7 @@ void main() {
     expect(luis.read(isHouseholdEmptyProvider), isTrue);
     await luis.actions.restore(Backup.parse(text));
 
+    expect(luis.read(sriSettingsProvider).toJson(), ana.read(sriSettingsProvider).toJson());
     expect(luis.read(isHouseholdEmptyProvider), isFalse);
     expect(luis.balance('Banco'), 167.5);
     expect(luis.read(transactionsListProvider).map((t) => (t.amount, t.memberName)),

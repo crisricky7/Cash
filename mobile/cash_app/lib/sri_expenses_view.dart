@@ -13,6 +13,8 @@ import 'household_actions.dart';
 import 'language.dart';
 import 'models.dart';
 import 'money.dart';
+import 'movements.dart';
+import 'planning.dart';
 import 'providers.dart';
 import 'spreadsheet.dart';
 import 'sri_expenses.dart';
@@ -73,6 +75,12 @@ class _SriExpensesViewState extends ConsumerState<SriExpensesView> {
   @override
   Widget build(BuildContext context) {
     final today = ref.watch(todayProvider);
+    // Anotó o corrigió algo otra persona.
+    ref.listen(transactionsListProvider, (before, after) {
+      if (movementsSignature(before ?? const []) != movementsSignature(after)) {
+        ref.invalidate(sriExpensesProvider);
+      }
+    });
     return Scaffold(
       appBar: AppBar(title: Text(tr('Gastos para el SRI'))),
       body: SafeArea(
@@ -130,12 +138,18 @@ class _SriExpensesViewState extends ConsumerState<SriExpensesView> {
   }
 
   List<Widget> _content(List<TxItem> all, DateTime today) {
-    final people = {for (final t in all) t.memberName}.toList()..sort();
+    // Dos personas pueden llamarse igual. Quien ya no está en el hogar conserva su nombre en lo que anotó.
+    final members = ref.watch(householdMembersProvider);
+    String personOf(TxItem t) =>
+        authorOf(t, members) ?? '${t.memberId} ${t.memberName}';
+    final people = {for (final t in all) personOf(t): t.memberName};
+    // Alguien pudo corregir su último gasto con esta pantalla abierta.
+    final person = people.containsKey(_person) ? _person : null;
     final summary = SriSummary(
         _year,
         [
           for (final t in all)
-            if (_person == null || t.memberName == _person) t
+            if (person == null || personOf(t) == person) t
         ],
         ref.watch(sriSettingsProvider));
     final empty = emptyMonths(all, _year, today);
@@ -143,8 +157,8 @@ class _SriExpensesViewState extends ConsumerState<SriExpensesView> {
       if (people.length > 1) ...[
         DropdownButtonFormField<String?>(
           // Este campo solo mira su valor al crearse, y otro año vuelve a empezar con todo el hogar.
-          key: ValueKey(_year),
-          initialValue: _person,
+          key: ValueKey((_year, person == _person)),
+          initialValue: person,
           isExpanded: true,
           decoration: InputDecoration(
               labelText: tr('Persona'),
@@ -152,12 +166,13 @@ class _SriExpensesViewState extends ConsumerState<SriExpensesView> {
               helperMaxLines: 3),
           items: [
             DropdownMenuItem(value: null, child: Text(tr('Todo el hogar'))),
-            for (final name in people)
+            for (final MapEntry(:key, :value) in people.entries.toList()
+              ..sort((a, b) => a.value.compareTo(b.value)))
               DropdownMenuItem(
-                  value: name,
-                  child: Text(name, overflow: TextOverflow.ellipsis)),
+                  value: key,
+                  child: Text(value, overflow: TextOverflow.ellipsis)),
           ],
-          onChanged: (name) => setState(() => _person = name),
+          onChanged: (person) => setState(() => _person = person),
         ),
         const SizedBox(height: 14),
       ],

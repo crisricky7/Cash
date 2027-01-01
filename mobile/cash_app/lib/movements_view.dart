@@ -250,7 +250,9 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
   Widget build(BuildContext context) {
     // Anotó algo otra persona, o cambió un movimiento de esta lista.
     ref.listen(transactionsListProvider, (before, after) {
-      if (_signature(before ?? const []) != _signature(after)) _reload();
+      if (movementsSignature(before ?? const []) != movementsSignature(after)) {
+        _reload();
+      }
     });
     final accounts = ref.watch(accountsProvider);
     final categories = ref.watch(categoriesProvider);
@@ -291,11 +293,6 @@ class _MovementsViewState extends ConsumerState<MovementsView> {
       ),
     );
   }
-
-  static String _signature(List<TxItem> items) => [
-        for (final t in items)
-          '${t.id}|${t.amount}|${t.date}|${t.description}|${t.categoryName}|${t.accountName}|${t.destinationAccountName}|${t.isPending}|${t.sendError}'
-      ].join('\n');
 
   Widget _header(BuildContext context, List<AccountModel> accounts,
       List<CategoryModel> categories, List<HouseholdMember> members) {

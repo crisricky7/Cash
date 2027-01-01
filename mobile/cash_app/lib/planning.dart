@@ -261,21 +261,23 @@ List<BudgetAlert> budgetAlerts(
     ..sort((a, b) => used(b).compareTo(used(a)));
 }
 
+/// Quién de [members] hizo [t], por su id. Null si no se sabe, o si ya no está en el hogar.
+String? authorOf(TxItem t, List<HouseholdMember> members) {
+  final author = members.where((m) => m.id == t.memberId).firstOrNull;
+  if (author != null && author.name == t.memberName) return author.id;
+  // Lo copiado de un dispositivo lleva el id de quien lo copió y el nombre de quien gastó.
+  final named = members.where((m) => m.name == t.memberName).toList();
+  final byName = t.memberId == null || author != null;
+  return byName && named.length == 1 ? named.single.id : null;
+}
+
 /// Los gastos de cada persona del hogar, por su id. Los de quien ya no está no cuentan.
 Map<String, double> spentByMember(
     List<HouseholdMember> members, List<TxItem> movements) {
   final spent = {for (final m in members) m.id: 0.0};
   for (final t in movements) {
     if (t.type != 2) continue;
-    final author = members.where((m) => m.id == t.memberId).firstOrNull;
-    final named = members.where((m) => m.name == t.memberName).toList();
-    // Lo copiado de un dispositivo lleva el id de quien lo copió y el nombre de quien gastó.
-    final byName = t.memberId == null || author != null;
-    final id = author != null && author.name == t.memberName
-        ? author.id
-        : byName && named.length == 1
-            ? named.single.id
-            : null;
+    final id = authorOf(t, members);
     if (spent.containsKey(id)) spent[id!] = _cents(spent[id]! + t.amount);
   }
   return spent;

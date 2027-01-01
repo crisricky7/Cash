@@ -142,32 +142,40 @@ class SriSettings {
   static String _key(String email) =>
       'cash_u_${email.toLowerCase().trim()}_sri';
 
-  factory SriSettings.load(String email) {
-    var settings = const SriSettings();
-    for (final saved in jsonDecode(globalPrefs.getString(_key(email)) ?? '[]')) {
-      final type = SriType.values.asNameMap()[saved['type']];
-      settings = settings.copyWith(
-          dependents: (saved['dependents'] as int?)?.clamp(0, 5),
-          hasDisability: saved['disability'],
-          texts: {if (type != null && saved['text'] != null) saved['text']: type},
-          categories: {
-            if (type != null && saved['category'] != null)
-              saved['category']: type
-          });
-    }
-    return settings;
+  /// Lo que guardó una cuenta en este dispositivo, como lo lee [SriSettings.of].
+  static List<dynamic> saved(String email) =>
+      jsonDecode(globalPrefs.getString(_key(email)) ?? '[]');
+
+  static Future<void> forget(String email) => globalPrefs.remove(_key(email));
+
+  /// Suma [saved] a [start]. Lo que no entiende, quizás de otra versión, no lo toma en cuenta.
+  factory SriSettings.of(List<dynamic> saved,
+      [SriSettings start = const SriSettings()]) {
+    final types = SriType.values.asNameMap();
+    return saved.fold(
+        start,
+        (settings, one) => switch (one) {
+              {'dependents': final int count, 'disability': final bool has} =>
+                settings.copyWith(
+                    dependents: count.clamp(0, 5), hasDisability: has),
+              {'text': final String text, 'type': final type}
+                  when types.containsKey(type) =>
+                settings.copyWith(texts: {text: types[type]!}),
+              {'category': final String name, 'type': final type}
+                  when types.containsKey(type) =>
+                settings.copyWith(categories: {name: types[type]!}),
+              _ => settings,
+            });
   }
 
   /// Como lista, que es como van las partes de una copia de seguridad.
-  Future<void> save(String email) => globalPrefs.setString(
-      _key(email),
-      jsonEncode([
+  List<dynamic> toJson() => [
         {'dependents': dependents, 'disability': hasDisability},
         for (final MapEntry(:key, :value) in _texts.entries)
           {'text': key, 'type': value.name},
         for (final MapEntry(:key, :value) in _categories.entries)
           {'category': key, 'type': value.name},
-      ]));
+      ];
 
   /// [texts] y [categories] se suman a los que ya había.
   SriSettings copyWith(
@@ -229,15 +237,21 @@ class SriSettingsNotifier extends Notifier<SriSettings> {
   @override
   SriSettings build() {
     final email = ref.watch(authSessionProvider)?.email;
-    return email == null ? const SriSettings() : SriSettings.load(email);
+    return email == null
+        ? const SriSettings()
+        : SriSettings.of(SriSettings.saved(email));
   }
 
   void change(SriSettings settings) {
     final email = ref.read(authSessionProvider)?.email;
     if (email == null) return;
-    settings.save(email);
+    globalPrefs.setString(
+        SriSettings._key(email), jsonEncode(settings.toJson()));
     state = settings;
   }
+
+  /// Suma lo que trae una copia, o lo que guardó otra cuenta en este dispositivo.
+  void add(List<dynamic> saved) => change(SriSettings.of(saved, state));
 }
 
 /// Todos los gastos de un año.
