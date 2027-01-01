@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'app_name.dart';
+import 'chores.dart';
+import 'common_widgets.dart';
 import 'language.dart';
 import 'models.dart';
 import 'planning.dart';
@@ -82,6 +84,40 @@ List<Reminder> plannedReminders(
       .toList()
     ..sort((a, b) => a.at.compareTo(b.at));
   return reminders.take(_maxReminders).toList();
+}
+
+const _choreDays = 14; // Con los de pagos, no pasa de los 64 de iPhone
+
+/// Uno por día con las tareas que faltan, desde el minuto [at] contado desde la medianoche.
+List<Reminder> choreReminders(
+    List<ChildProfile> children, DateTime now, int at) {
+  final waiting = children.fold(0, (s, c) => s + c.requests.length);
+  final reminders = <Reminder>[];
+  for (var i = 0; i < _choreDays; i++) {
+    final day = DateTime(now.year, now.month, now.day + i, at ~/ 60, at % 60);
+    final parts = [
+      for (final child in children)
+        if (child.chores
+                .where((c) => c.isLeftOn(
+                    child.limits.atHome(day), child.limits.atHome(now)))
+                .toList()
+            case final left when left.isNotEmpty)
+          '${child.name}: ${left.map((c) => c.title).join(', ')}',
+      if (waiting > 0) tr('Por aprobar: {}', [waiting]),
+    ];
+    if (parts.isEmpty) continue;
+    final dayNumber = DateTime.utc(day.year, day.month, day.day)
+            .millisecondsSinceEpoch ~/
+        Duration.millisecondsPerDay;
+    reminders.add((
+      // Negativo, para no repetir el de un pago. Con otra hora es otro aviso.
+      id: -(dayNumber * 24 * 60 + at),
+      at: day,
+      title: tr('Tareas de hoy'),
+      body: parts.join(' • '),
+    ));
+  }
+  return reminders;
 }
 
 /// Lo que el teléfono hace con los avisos.
@@ -165,9 +201,15 @@ class PhoneReminders implements ReminderDevice {
             // Android puede tardar hasta una hora, y así no pide otro permiso.
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             notificationDetails: NotificationDetails(
-              android: AndroidNotificationDetails('payments', tr('Pagos por vencer'),
-                  channelDescription:
-                      tr('Avisa el día antes y el día en que vence un pago o una cuota')),
+              android: r.id < 0
+                  ? AndroidNotificationDetails('chores', tr('Tareas de hijos e hijas'),
+                      channelDescription:
+                          tr('Avisa una vez al día de las tareas que faltan'),
+                      styleInformation: BigTextStyleInformation(r.body))
+                  : AndroidNotificationDetails('payments', tr('Pagos por vencer'),
+                      channelDescription:
+                          tr('Avisa el día antes y el día en que vence un pago o una cuota'),
+                      styleInformation: BigTextStyleInformation(r.body)),
               iOS: const DarwinNotificationDetails(),
             ),
           );
@@ -184,50 +226,78 @@ const _onKey = 'cash_reminders_v1';
 final remindersOnProvider =
     StateProvider<bool>((ref) => globalPrefs.getBool(_onKey) ?? false);
 
-/// Mantiene los avisos al día con lo que falta pagar. Se observa mientras la app está abierta.
-final reminderSyncProvider = Provider<void>((ref) {
-  if (!ref.watch(remindersOnProvider)) return;
-  final device = ref.watch(reminderDeviceProvider);
+const _choresKey = 'cash_chore_reminder_v1';
+
+/// Desde qué minuto del día avisa de las tareas, o null si no avisa. También es de este teléfono.
+final choreReminderProvider =
+    StateProvider<int?>((ref) => globalPrefs.getInt(_choresKey));
+
+/// Todos los avisos que tocan según lo que falta pagar y hacer, o null si los datos del hogar todavía no llegan.
+final _planProvider = Provider<List<Reminder>?>((ref) {
+  final hasPayments = ref.watch(remindersOnProvider);
+  final choresAt = ref.watch(choreReminderProvider);
   // Los avisos ya programados pasan al idioma nuevo.
   ref.watch(languageProvider);
+  if (ref.watch(authSessionProvider) == null ||
+      ref.watch(accountsProvider).isEmpty) return null;
+  ref.watch(todayProvider);
+  final now = ref.read(clockProvider)();
+  List<Reminder> ofChores(List<ChildProfile> children) =>
+      choresAt == null ? const [] : choreReminders(children, now, choresAt);
+  // Los perfiles se leen otra vez cada minuto, y casi siempre los avisos quedan iguales.
+  ref.watch(childrenProvider.select((c) => ofChores(c).join()));
+  return [
+    if (hasPayments)
+      ...plannedReminders(
+          ref.watch(recurringBillsProvider),
+          ref.watch(installmentsProvider),
+          ref.watch(transactionsListProvider),
+          now,
+          loans: ref.watch(debtsProvider)),
+    ...ofChores(ref.read(childrenProvider)),
+  ];
+});
+
+/// Mantiene los avisos del teléfono al día. Se observa mientras la app está abierta.
+final reminderSyncProvider = Provider<void>((ref) {
+  if (!ref.watch(remindersOnProvider) &&
+      ref.watch(choreReminderProvider) == null) return;
+  final device = ref.watch(reminderDeviceProvider);
   ref.listen(authSessionProvider, (before, _) {
     // Al salir o cambiar de hogar, los avisos anteriores ya no corresponden.
     // Los del hogar nuevo se programan cuando llegan sus datos.
     if (before != null) unawaited(device.replaceAll(const []));
   });
-  if (ref.watch(authSessionProvider) == null ||
-      // Los datos del hogar todavía no llegan.
-      ref.watch(accountsProvider).isEmpty) return;
-  ref.watch(todayProvider);
-  final reminders = plannedReminders(
-      ref.watch(recurringBillsProvider),
-      ref.watch(installmentsProvider),
-      ref.watch(transactionsListProvider),
-      ref.read(clockProvider)(),
-      loans: ref.watch(debtsProvider));
+  final reminders = ref.watch(_planProvider);
+  if (reminders == null) return;
   // Una actualización cambia varias listas seguidas.
   final timer = Timer(const Duration(seconds: 1),
       () => unawaited(device.replaceAll(reminders)));
   ref.onDispose(timer.cancel);
 });
 
+/// Pide el permiso del teléfono. Si no lo tiene, dice cómo darlo.
+Future<bool> _isAllowed(BuildContext context, ReminderDevice device) async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (await device.askPermission()) return true;
+  messenger.showSnackBar(SnackBar(
+      content: Text(
+          tr('Permite las notificaciones de {} en los ajustes del teléfono y vuelve a intentarlo.', [appName]))));
+  return false;
+}
+
 class RemindersSwitch extends ConsumerWidget {
   const RemindersSwitch({super.key});
 
   Future<void> _change(BuildContext context, WidgetRef ref, bool isOn) async {
     final device = ref.read(reminderDeviceProvider);
-    final messenger = ScaffoldMessenger.of(context);
     final state = ref.read(remindersOnProvider.notifier);
-    if (isOn && !await device.askPermission()) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(
-              tr('Permite las notificaciones de {} en los ajustes del teléfono y vuelve a intentarlo.', [appName]))));
-      return;
-    }
+    if (isOn && !await _isAllowed(context, device)) return;
     // Primero se apaga, para que nada los programe otra vez mientras se quitan.
     state.state = isOn;
+    final others = ref.read(_planProvider) ?? const [];
     await globalPrefs.setBool(_onKey, isOn);
-    if (!isOn) await device.replaceAll(const []);
+    if (!isOn) await device.replaceAll(others);
   }
 
   @override
@@ -246,6 +316,70 @@ class RemindersSwitch extends ConsumerWidget {
             tr('Entre las 9 y las 10 de la mañana, el día antes y el día en que vence un pago, una cuota, una tarjeta o un préstamo.')),
         value: ref.watch(remindersOnProvider),
         onChanged: (v) => _change(context, ref, v),
+      ),
+    );
+  }
+}
+
+class ChoreReminderSwitch extends ConsumerWidget {
+  const ChoreReminderSwitch({super.key});
+
+  static const _firstTime = 16 * 60; // Después de clases
+
+  Future<void> _change(BuildContext context, WidgetRef ref, bool isOn) async {
+    final device = ref.read(reminderDeviceProvider);
+    final state = ref.read(choreReminderProvider.notifier);
+    if (!isOn) {
+      state.state = null;
+      // No se quitan todos, porque uno de pagos puede estar por mostrarse.
+      final others = ref.read(_planProvider) ?? const [];
+      await globalPrefs.remove(_choresKey);
+      return device.replaceAll(others);
+    }
+    if (!await _isAllowed(context, device)) return;
+    state.state = _firstTime;
+    await globalPrefs.setInt(_choresKey, _firstTime);
+  }
+
+  Future<void> _changeTime(BuildContext context, WidgetRef ref, int at) async {
+    final state = ref.read(choreReminderProvider.notifier);
+    final picked = await pickHour(context, at);
+    if (picked == at) return;
+    state.state = picked;
+    await globalPrefs.setInt(_choresKey, picked);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(reminderDeviceProvider).isSupported) {
+      return const SizedBox.shrink();
+    }
+    final at = ref.watch(choreReminderProvider);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            secondary: const Icon(Icons.notifications_outlined),
+            title: Text(tr('Aviso diario en este teléfono'),
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text(at == null
+                ? tr('Una vez al día, con las tareas que faltan.')
+                : tr('Cada día desde las {}, con las tareas que faltan. Puede tardar un poco en llegar.', [hourLabel(at)])),
+            value: at != null,
+            onChanged: (v) => _change(context, ref, v),
+          ),
+          if (at != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: TextButton.icon(
+                onPressed: () => _changeTime(context, ref, at),
+                icon: const Icon(Icons.schedule),
+                label: Text(tr('Cambiar la hora')),
+              ),
+            ),
+        ],
       ),
     );
   }

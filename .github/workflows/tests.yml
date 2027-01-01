@@ -75,6 +75,8 @@ jobs:
       - working-directory: mobile/cash_app
         env:
           CASH_TEST_API: http://localhost:8080
+          # The time of the household. Without it, the month is another one for five hours.
+          TZ: America/Guayaquil
         run: |
           flutter pub get
           flutter test test/shared_household_test.dart
@@ -167,4 +169,15 @@ jobs:
           device=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r in json.load(sys.stdin)['devices'].values() for d in r if d['name'].startswith('iPhone')))")
           xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -destination "id=$device" -only-testing:RunnerTests/LockTests
           xcrun simctl bootstatus "$device" -b
-          flutter test integration_test/receipt_test.dart -d "$device"
+          # Sometimes the simulator never says that the app started, and flutter waits for it until the job ends.
+          # Then this stops it after ten minutes (142 is the alarm) and tries once more. A test that fails is not repeated.
+          receipt() { perl -e 'alarm 600; exec @ARGV' flutter test integration_test/receipt_test.dart -d "$device"; }
+          result=0
+          receipt || result=$?
+          if [ "$result" = 142 ]; then
+            xcrun simctl shutdown "$device"
+            xcrun simctl bootstatus "$device" -b
+            result=0
+            receipt || result=$?
+          fi
+          exit "$result"

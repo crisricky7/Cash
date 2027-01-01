@@ -42,7 +42,7 @@ These features work in both modes:
 - Money lent to or borrowed from other people, with partial payments and an optional payment date. It is part of the net worth, but not an expense, an income or money to spend.
 - Reminders inside the app for bills, installments, cards and loans due within a week, and for budgets almost used or exceeded
 - The next 60 days: each known payment and income, what is left after it, and a warning when the money does not reach
-- Phone notifications the day before a bill, installment, card or loan is due and on that day, in the Android and iOS apps, between 9 and 10 in the morning. Each phone turns them on, and they carry no amounts.
+- Phone notifications the day before a bill, installment, card or loan is due and on that day, in the Android and iOS apps, between 9 and 10 in the morning. Each phone turns them on, and they carry no amounts. Another one, once a day from the hour the person chooses, lists the chores that are left.
 - Income that repeats every month, such as a salary. It does not count as available money until it is received.
 - Importing a bank statement from an Excel file (`.xlsx` or `.xls`), a CSV or text file, or pasted rows. The columns are recognized by their titles, in Spanish or English, and movements already recorded are left unchecked. When the file does not say what is an expense and what is income, the person can swap them, and any row can be a transfer with another account of the household. A row that looks like a recurring bill can mark it as paid.
 - Credit cards. The balance of a card is what is owed, so it is taken off the money to spend and the credit limit is never counted as money. A card can have a payment date each month, with reminders, and paying it is a transfer, because its purchases are already expenses.
@@ -53,7 +53,7 @@ These features work in both modes:
 - Correcting movements, categories, bills and goals after saving them
 - Small-expense ("gastos hormiga") detection
 - Household members, an equal expense split and who should pay whom
-- Chores for children, once, on the days of the week an adult chooses, or weekly. An adult approves them, they earn minutes of screen time, and a timer spends them. An adult can set a limit of minutes per day and the hours when they can be used, with other limits for the weekend; the minutes left stay for another day. A weekly summary shows the chores done and the minutes earned and used.
+- Chores for children, once, on the days of the week an adult chooses, or weekly. A list of ideas, with minutes for each one, adds several at a time. An adult approves them, they earn minutes of screen time, and a timer spends them. An adult can set a limit of minutes per day and the hours when they can be used, with other limits for the weekend; the minutes left stay for another day. A weekly summary shows the chores done and the minutes earned and used.
 - A child's screen with only their chores and minutes. In a shared household it opens on the child's own device, linked with a code; in local mode an adult hands over the device and needs the password to come back.
 - A lock that keeps other apps closed while no minutes are being used, on Android and, still untested on real devices, on iPhone and iPad
 - An Excel file (`.xlsx`) of the transactions of a month. Its dates and amounts work in any language of Excel.
@@ -327,7 +327,7 @@ Cash/
 │   │   ├── api_client.dart    # HTTP client and build configuration
 │   │   ├── offline.dart       # Last known data and movements waiting to be sent
 │   │   ├── account_dialogs.dart  # Recovery codes, members and data import
-│   │   ├── reminders.dart     # Phone notifications for due payments
+│   │   ├── reminders.dart     # Phone notifications for due payments and chores
 │   │   ├── forecast.dart      # The next 60 days of payments and the money left
 │   │   ├── loans.dart         # Money lent and borrowed
 │   │   ├── backup.dart        # Backup files, of a device or a shared household

@@ -37,7 +37,7 @@ Future<void> _addChores(ChoreActions actions, ProviderContainer container) async
   await actions.adjustMinutes(sofia, 95, '');
   await actions.adjustMinutes(sofia, -20, '');
   await actions.adjustMinutes(sofia, -65, 'Tiempo de uso');
-  await actions.addChore([sofia.id], 'Ordenar el cuarto', 30, ChoreRepeat.daily);
+  await actions.addChore([sofia.id], 'Pasear al perro', 30, ChoreRepeat.daily);
 }
 
 void main() {
@@ -91,7 +91,7 @@ void main() {
       (3, 0, 'Para quedar a mano', ['Mi código de recuperación', 'Eliminar mi cuenta']),
       (4, 0, 'Tareas que dan tiempo de uso', ['Agregar hijo/a']),
       // The same tab once there is a child.
-      (4, 1, 'Ordenar el cuarto', ['Nueva tarea', 'Agregar hijo/a']),
+      (4, 1, 'Pasear al perro', ['Nueva tarea', 'Ideas de tareas', 'Agregar hijo/a']),
     ]) {
       screens.place = 'Tab $tab.$part';
       container.read(navIndexProvider.notifier).state = tab;

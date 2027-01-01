@@ -1,3 +1,4 @@
+import 'package:cash_app/chores.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/providers.dart';
 import 'package:cash_app/reminders.dart';
@@ -66,6 +67,117 @@ void main() {
     final all = plannedReminders([for (var d = 1; d <= 28; d++) _bill('Pago $d', d)], const [], const [], now);
     expect(all, hasLength(50));
     expect(all.map((r) => r.id).toSet(), hasLength(50));
+  });
+
+  test('each day announces the chores that are left', () {
+    // Friday.
+    List<(String, String)> chores(List<ChildProfile> children, {int at = 16 * 60}) =>
+        [for (final r in choreReminders(children, now, at)) ('${r.at}'.substring(5, 16), r.body)];
+    expect(chores(const [ChildProfile(id: 'e', name: 'Emma')]), isEmpty);
+
+    final plan = chores(const [
+      ChildProfile(id: 'e', name: 'Emma', chores: [
+        Chore('1', 'Leer', 10, ChoreRepeat.daily, status: ChoreStatus.approved),
+        Chore('2', 'Deberes', 10, ChoreRepeat.daily, days: 31, status: ChoreStatus.rejected),
+        Chore('3', 'Barrer', 10, ChoreRepeat.weekly, status: ChoreStatus.approved),
+        Chore('4', 'Pintar', 10, ChoreRepeat.once, status: ChoreStatus.approved),
+      ]),
+      ChildProfile(id: 'l', name: 'Leo', chores: [Chore('5', 'Regar', 10, ChoreRepeat.weekly)]),
+    ], at: 7 * 60 + 30);
+    expect(plan.take(4), [
+      ('02-20 07:30', 'Emma: Deberes • Leo: Regar'),
+      ('02-21 07:30', 'Emma: Leer • Leo: Regar'),
+      ('02-22 07:30', 'Emma: Leer • Leo: Regar'),
+      ('02-23 07:30', 'Emma: Leer, Deberes, Barrer • Leo: Regar'),
+    ]);
+    expect(plan, hasLength(14));
+    expect(chores([ChildProfile(id: 'e', name: 'Emma', requests: [ChoreRequest('r', 'Leer', 10, now)])]).first.$2, 'Por aprobar: 1');
+  });
+
+  test('the chores follow the day of the household, and the hour is the one of the phone', () {
+    // Saturday at 00:30 on the phone, still Friday at home.
+    final night = DateTime(2026, 2, 21, 0, 30);
+    final plan = choreReminders([
+      ChildProfile(
+          id: 'e',
+          name: 'Emma',
+          limits: UseLimits(utcOffsetMinutes: night.timeZoneOffset.inMinutes - 180),
+          chores: const [Chore('1', 'Deberes', 10, ChoreRepeat.daily, days: 31)]),
+    ], night, 60);
+    expect(plan.take(2).map((r) => r.at), [DateTime(2026, 2, 21, 1), DateTime(2026, 2, 24, 1)]);
+  });
+
+  test('a reminder of chores never replaces one of a payment or one at another time', () {
+    const emma = [ChildProfile(id: 'e', name: 'Emma', chores: [Chore('1', 'Leer', 10, ChoreRepeat.daily)])];
+    final ids = [
+      for (final at in [0, 1, 23 * 60 + 59]) ...choreReminders(emma, DateTime(2037, 12, 31), at).map((r) => r.id),
+    ];
+    expect(ids.toSet(), hasLength(42));
+    expect(ids.every((id) => id < 0 && id >= -0x80000000), isTrue);
+  });
+
+  testWidgets('the daily reminder of the chores is apart from the one of the payments', (tester) async {
+    final user = RegisteredUser(id: '1', fullName: 'Ana Demo', email: 'ana@example.com', passwordHash: '', role: 'Usuario');
+    SharedPreferences.setMockInitialValues({});
+    globalPrefs = await SharedPreferences.getInstance();
+    await CashStorageEngine.initializeCleanWorkspaceForNewUser(user);
+    await CashStorageEngine.saveBills(user.email, [_bill('Luz', 28)]);
+    final device = _FakeDevice()..allows = false;
+    final container = ProviderContainer(overrides: [
+      reminderDeviceProvider.overrideWithValue(device),
+      clockProvider.overrideWithValue(() => now),
+    ]);
+    container.read(authSessionProvider.notifier).state = user;
+    final actions = container.read(choreActionsProvider);
+    await actions.addChild('Emma');
+    await actions.addChore([container.read(childrenProvider).single.id], 'Leer', 10, ChoreRepeat.daily);
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+            home: Scaffold(body: Consumer(builder: (_, ref, __) {
+          ref.watch(reminderSyncProvider);
+          return const Column(children: [ChoreReminderSwitch(), RemindersSwitch()]);
+        })))));
+    Future<List<String>> after(Finder tapped) async {
+      await tester.tap(tapped);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      return device.calls.last.map((r) => r.title).toSet().toList();
+    }
+
+    await tester.tap(find.byType(Switch).first);
+    await tester.pump();
+    expect(find.textContaining('Permite las notificaciones'), findsOneWidget);
+    expect(device.calls, isEmpty);
+
+    device.allows = true;
+    expect(await after(find.byType(Switch).first), ['Tareas de hoy']);
+    expect(device.calls.last, hasLength(14));
+    expect(device.calls.last.first.at, DateTime(2026, 2, 20, 16));
+    expect(find.textContaining('desde las 16:00'), findsOneWidget);
+    expect(globalPrefs.getInt('cash_chore_reminder_v1'), 960);
+
+    // Reading the same chores again leaves the phone alone.
+    final before = device.calls.length;
+    await actions.refresh();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(device.calls.length, before);
+
+    await actions.completeChore(container.read(childrenProvider).single.chores.single);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(device.calls.length, before + 1);
+    expect(device.calls.last.first.at, DateTime(2026, 2, 21, 16));
+
+    expect(await after(find.byType(Switch).last), containsAll(['Tareas de hoy', 'Hoy vence un pago']));
+    device.calls.clear();
+    expect(await after(find.byType(Switch).first), isNot(contains('Tareas de hoy')));
+    // The phone may not have shown one of the payments yet, so they are never removed.
+    expect(device.calls.every((c) => c.any((r) => r.body == 'Luz')), isTrue);
+    expect(globalPrefs.containsKey('cash_chore_reminder_v1'), isFalse);
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
   });
 
   testWidgets('the switch schedules reminders and signing out removes them', (tester) async {
