@@ -75,6 +75,8 @@ jobs:
       - working-directory: mobile/cash_app
         env:
           CASH_TEST_API: http://localhost:8080
+          # The time of the household. Without it, the month is another one for five hours.
+          TZ: America/Guayaquil
         run: |
           flutter pub get
           flutter test test/shared_household_test.dart
