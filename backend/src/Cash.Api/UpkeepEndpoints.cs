@@ -31,14 +31,16 @@ public static class UpkeepEndpoints
             return Results.Created($"/api/upkeep/{item.Id}", new { item.Id });
         });
 
-        upkeep.MapPut("/{id:guid}", async (Guid id, UpkeepRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        upkeep.MapPut("/{id:guid}", (Guid id, UpkeepRequest req, IUnitOfWork uow, CancellationToken ct) => uow.InTransactionAsync(async () =>
         {
-            var item = await uow.Upkeep.GetByIdAsync(id, ct);
+            var item = await uow.Upkeep.LockAsync(id, ct);
             if (item is null) return Results.NotFound();
+            // A form opened before someone marked it as done has the old date, and must not bring it back.
+            if (item.LastDoneOn != req.LastDoneOn) throw new ConflictException("Otra persona ya lo cambió. Revísalo y vuelve a intentarlo.");
             Fill(item, req);
             await uow.SaveChangesAsync(ct);
             return Results.NoContent();
-        });
+        }, ct));
 
         upkeep.MapPost("/{id:guid}/complete", async (Guid id, CompleteUpkeepRequest req, ISender sender, CancellationToken ct) =>
         {
@@ -62,7 +64,7 @@ public static class UpkeepEndpoints
     }
 }
 
-public record UpkeepRequest(string? Title, UpkeepKind Kind, DateOnly? DueDate, int EveryMonths = 0, int NoticeDays = 0, string? Note = null, Guid? Id = null);
+public record UpkeepRequest(string? Title, UpkeepKind Kind, DateOnly? DueDate, int EveryMonths = 0, int NoticeDays = 0, string? Note = null, Guid? Id = null, DateOnly? LastDoneOn = null);
 public record CompleteUpkeepRequest(Guid MovementId, DateOnly? DueDate, DateOnly? LastDoneOn, DateOnly DoneOn, DateOnly? NextDueDate, decimal? Amount = null, Guid? AccountId = null, Guid? CategoryId = null);
 public record UpkeepResponse(Guid Id, string Title, UpkeepKind Kind, DateOnly? DueDate, int EveryMonths, int NoticeDays, string Note, DateOnly? LastDoneOn)
 {

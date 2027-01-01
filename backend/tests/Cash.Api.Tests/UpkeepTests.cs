@@ -66,9 +66,14 @@ public class UpkeepTests(CashApiFixture api)
         var done = new { dueDate = "2026-05-08", doneOn = "2026-05-10" };
         Assert.Equal(HttpStatusCode.NoContent, (await CompleteAsync(home, id, done)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await CompleteAsync(home, id, done)).StatusCode);
-        Assert.Equal(JsonValueKind.Null, Assert.Single(await ListAsync(home)).GetProperty("dueDate").ValueKind);
+        var item = Assert.Single(await ListAsync(home));
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("dueDate").ValueKind);
         // Its name can still be corrected without giving it a date.
-        Assert.Equal(HttpStatusCode.NoContent, (await home.PutAsJsonAsync($"/api/upkeep/{id}", new { title = "Roof", kind = 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await home.PutAsJsonAsync($"/api/upkeep/{id}", new { title = "Roof", kind = 1, lastDoneOn = "2026-05-10" })).StatusCode);
+        // A form opened before it was done does not bring the old date back.
+        Assert.Equal(HttpStatusCode.Conflict, (await home.PutAsJsonAsync($"/api/upkeep/{id}", new { title = "Attic", kind = 1, dueDate = "2026-05-08" })).StatusCode);
+        item = Assert.Single(await ListAsync(home));
+        Assert.Equal(("Roof", JsonValueKind.Null), (Text(item, "title"), item.GetProperty("dueDate").ValueKind));
     }
 
     [Fact]
