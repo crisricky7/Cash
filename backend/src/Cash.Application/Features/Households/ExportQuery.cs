@@ -35,7 +35,9 @@ public class ExportQueryHandler(IUnitOfWork unitOfWork) : IRequestHandler<Export
             await ChildrenAsync(ct),
             [.. (await unitOfWork.Shopping.GetAllAsync(ct)).OrderBy(i => i.CreatedAt).Select(i => new ImportedShoppingItem(
                 i.Name, i.Quantity, i.Price, i.IsChecked, i.CreatedAt, i.BoughtAt, i.AddedBy))],
-            [.. (await unitOfWork.Pantry.GetAllAsync(ct)).OrderBy(i => i.Name).Select(i => new ImportedPantryItem(i.Name, i.Level, i.ExpiresOn))]);
+            [.. (await unitOfWork.Pantry.GetAllAsync(ct)).OrderBy(i => i.Name).Select(i => new ImportedPantryItem(i.Name, i.Level, i.ExpiresOn))],
+            [.. (await unitOfWork.Upkeep.GetAllAsync(ct)).OrderBy(i => i.CreatedAt).Select(i => new ImportedUpkeep(
+                i.Title, i.Kind, i.DueDate, i.EveryMonths, i.NoticeDays, i.Note, i.LastDoneOn))]);
     }, ct);
 
     private async Task<IReadOnlyList<ImportedChild>> ChildrenAsync(CancellationToken ct)

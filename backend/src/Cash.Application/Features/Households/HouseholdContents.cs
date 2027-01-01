@@ -13,6 +13,7 @@ public static class HouseholdContents
         || await uow.Children.AnyAsync(_ => true, ct)
         || await uow.Shopping.AnyAsync(_ => true, ct)
         || await uow.Pantry.AnyAsync(_ => true, ct)
+        || await uow.Upkeep.AnyAsync(_ => true, ct)
         || await uow.Accounts.AnyAsync(a => a.Balance != 0, ct);
 
     /// <summary>Tells if the accounts or categories differ from the ones a new household starts with.</summary>

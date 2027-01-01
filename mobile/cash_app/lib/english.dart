@@ -875,10 +875,88 @@ const english = <String, String>{
   'Permite las notificaciones de {} en los ajustes del teléfono y vuelve a intentarlo.':
       'Allow the notifications of {} in the settings of the phone and try again.',
   'Avisos en este teléfono': 'Reminders on this phone',
-  'Entre las 9 y las 10 de la mañana, el día antes y el día en que vence un pago, una cuota, una tarjeta o un préstamo.':
-      'Between 9 and 10 in the morning, the day before and the day a bill, an installment, a card or a loan is due.',
+  'Entre las 9 y las 10 de la mañana, el día antes y el día en que vence un pago, una cuota, una tarjeta o un préstamo. También lo que toca hacer o vence en casa, con la anticipación que elijas en cada cosa.':
+      'Between 9 and 10 in the morning, the day before and the day a bill, an installment, a card or a loan is due. Also what is due or expires at home, as early as you choose for each thing.',
   'Esa cuenta o categoría ya no existe.':
       'That account or category no longer exists.',
+  'Mantenimiento y vencimientos': 'Maintenance and expiry dates',
+  'Anota lo que se repite o vence en casa':
+      'Record what repeats or expires at home',
+  '{} por atender': '{} to take care of',
+  'Hecho': 'Done',
+  'Venció el {}': 'Expired on {}',
+  'Vence el {}': 'Expires on {}',
+  'Tocaba el {}': 'It was due on {}',
+  'Toca hoy': 'Due today',
+  'Toca mañana': 'Due tomorrow',
+  'Toca en {} días': 'Due in {} days',
+  'Toca el {}': 'Due on {}',
+  'No se repite': 'Does not repeat',
+  'Cada año': 'Every year',
+  'Cada {} años': 'Every {} years',
+  'Sin un plazo fijo': 'No fixed period',
+  'Solo ese día': 'Only on the day',
+  '1 día antes': '1 day before',
+  '{} días antes': '{} days before',
+  '¿Eliminar {}? Los gastos que anotaste se quedan.':
+      'Delete {}? The expenses you recorded stay.',
+  'Anota lo que hay que hacer cada cierto tiempo en casa, y los documentos, seguros o garantías que vencen.':
+      'Record what has to be done at home from time to time, and the documents, insurance or warranties that expire.',
+  'Por atender': 'To take care of',
+  'Más adelante': 'Later',
+  'Ya hecho': 'Already done',
+  'Ideas de mantenimiento': 'Maintenance ideas',
+  'Ideas de vencimientos': 'Expiry date ideas',
+  'Última vez: {}': 'Last time: {}',
+  'Renovar': 'Renew',
+  'Ya se hizo': 'It is done',
+  '{}: elegir fecha': '{}: choose a date',
+  'Escribe un nombre y elige la fecha.': 'Enter a name and choose the date.',
+  'Agregar mantenimiento o vencimiento': 'Add maintenance or an expiry date',
+  'Hay que hacerlo': 'To do',
+  'Tiene vencimiento': 'Expires',
+  'Ej. Pasaporte de Ana': "E.g. Ana's passport",
+  'Ej. Cambiar el filtro de agua': 'E.g. Change the water filter',
+  'Vence el día': 'Expires on',
+  'Próxima vez': 'Next time',
+  'Se renueva': 'Renewed',
+  'Avisar': 'Notify',
+  'Nota (opcional)': 'Note (optional)',
+  'Ej. quién lo hace o dónde está la factura':
+      'E.g. who does it or where the invoice is',
+  'Escribe un costo válido, o déjalo vacío.':
+      'Enter a valid cost, or leave it empty.',
+  'Para anotar el costo hacen falta una cuenta y una categoría.':
+      'To record the cost you need an account and a category.',
+  'Elige la nueva fecha.': 'Choose the new date.',
+  'La próxima fecha debe ser posterior a la fecha en que se hizo.':
+      'The next date must be after the date it was done.',
+  '¿Cuándo se renovó?': 'When was it renewed?',
+  '¿Cuándo se hizo?': 'When was it done?',
+  'Ahora vence el': 'It now expires on',
+  'Costo en USD (opcional)': 'Cost in USD (optional)',
+  'Se anota como gasto.': 'It is recorded as an expense.',
+  'Hoy: {}': 'Today: {}',
+  'Pronto: {}': 'Soon: {}',
+  'Avisa de lo que toca hacer en casa y de lo que vence':
+      'Tells you what is due at home and what expires',
+  'Lavar la cisterna o el tanque de agua': 'Clean the water tank',
+  'Cambiar el filtro de agua': 'Change the water filter',
+  'Revisar el calefón y la instalación de gas':
+      'Check the water heater and the gas installation',
+  'Recargar el extintor': 'Refill the fire extinguisher',
+  'Fumigar la casa': 'Fumigate the house',
+  'Limpiar los canales del techo': 'Clean the roof gutters',
+  'Dar mantenimiento al auto': 'Service the car',
+  'Vacunar a la mascota': 'Vaccinate the pet',
+  'Cédula': 'National ID card',
+  'Pasaporte': 'Passport',
+  'Licencia de conducir': "Driver's license",
+  'Matrícula del vehículo': 'Vehicle registration',
+  'Seguro del vehículo': 'Car insurance',
+  'Seguro médico': 'Health insurance',
+  'Contrato de arriendo': 'Rental contract',
+  'Garantía de un electrodoméstico': 'Appliance warranty',
   'Lista de compras': 'Shopping list',
   'Anota lo que falta en casa': 'Write down what you need at home',
   '{} por comprar': '{} to buy',
@@ -1271,6 +1349,22 @@ const englishFilled = <String, String>{
       'The limit for today is {} minutes and it has been used.',
   'La contraseña debe tener al menos {} caracteres.':
       'The password must have at least {} characters.',
+  'La fecha en que se hizo no puede ser futura.':
+      'The date it was done cannot be in the future.',
+  'Ese mantenimiento o vencimiento ya no existe.':
+      'That maintenance or expiry date no longer exists.',
+  'Otra persona ya lo cambió. Revísalo y vuelve a intentarlo.':
+      'Someone else already changed it. Check it and try again.',
+  'Se pueden anotar hasta {} mantenimientos y vencimientos.':
+      'You can record up to {} maintenance and expiry dates.',
+  'El nombre o la nota es muy larga.': 'The name or the note is too long.',
+  'El tipo debe ser mantenimiento o vencimiento.':
+      'The type must be maintenance or expiry.',
+  'Cada cuántos meses se repite no es válido.':
+      'The number of months between repeats is not valid.',
+  'Los días de anticipación no son válidos.':
+      'The days of notice are not valid.',
+  'Falta la fecha.': 'The date is missing.',
   'La lista admite hasta {} productos.': 'The list can have up to {} products.',
   'La despensa admite hasta {} productos.': 'The pantry can have up to {} products.',
   'Los minutos de {} no son válidos.': 'The minutes of {} are not valid.',

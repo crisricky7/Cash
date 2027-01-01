@@ -7,6 +7,8 @@ Notable changes to this project, built from the git history. Each release of the
 ### Added
 
 - A pantry, `/api/pantry`: what there is at home, what is running low or ran out, and what expires. What runs out goes to the shopping list, and recording the purchase fills it up again. It is in the copies of a device and of a shared household. Adds the `Pantry` migration.
+- "Mantenimiento y vencimientos", from Hoy: what has to be done at home every so many months, and the documents, insurance and warranties that expire, with ideas to start from. `/api/upkeep` shares them in a household. Marking one as done or renewed sets its next date and can record its cost as an expense, only once even if two people do it. Adds the `HomeUpkeep` migration.
+- The phone notifications of payments also announce the maintenance and expiry dates, as many days before as each one says.
 - The personal expenses of a year for the SRI, in Copiloto: how much was spent in each of the six types that lower the income tax, the limit for the person's dependants, the estimated reduction and what is missing. `lib/sri_expenses.dart` gives each expense its type and remembers the corrections on the device and in its backup. The Excel file has a sheet with the totals and another one with every expense, so `writeSpreadsheet` takes several sheets.
 - "Gas" goes to the category of utilities.
 - "Ideas de tareas" adds several chores at a time from a list, with minutes and days already filled in. It only offers a child the ones they do not have.

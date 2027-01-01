@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'app_name.dart';
@@ -14,6 +15,7 @@ import 'models.dart';
 import 'planning.dart';
 import 'providers.dart';
 import 'storage.dart';
+import 'upkeep.dart';
 
 // ============================================================================
 // AVISOS EN EL TELÉFONO, AUNQUE LA APP ESTÉ CERRADA
@@ -85,6 +87,45 @@ List<Reminder> plannedReminders(
     ..sort((a, b) => a.at.compareTo(b.at));
   return reminders.take(_maxReminders).toList();
 }
+
+/// Uno por día con lo que toca o vence ese día, y lo que pidió avisar con anticipación.
+List<Reminder> upkeepReminders(List<UpkeepItem> items, DateTime now) {
+  final today = <DateTime, List<String>>{}, soon = <DateTime, List<String>>{};
+  for (final item in items) {
+    final due = item.dueDate;
+    if (due == null) continue;
+    today.putIfAbsent(due, () => []).add(item.title);
+    if (item.noticeDays > 0) {
+      soon
+          .putIfAbsent(
+              DateTime(due.year, due.month, due.day - item.noticeDays), () => [])
+          .add('${item.title} (${DateFormat('dd/MM').format(due)})');
+    }
+  }
+  return [
+    for (final day in {...today.keys, ...soon.keys})
+      if (!day.isBefore(DateTime(now.year, now.month, now.day)))
+        (
+          id: _upkeepIds + day.year * 10000 + day.month * 100 + day.day,
+          at: DateTime(day.year, day.month, day.day, _hour),
+          title: tr('Mantenimiento y vencimientos'),
+          body: [
+            if (today[day] case final names?) tr('Hoy: {}', [names.join(', ')]),
+            if (soon[day] case final names?)
+              tr('Pronto: {}', [names.join(', ')]),
+          ].join(' • '),
+        )
+  ]..sort((a, b) => a.at.compareTo(b.at));
+}
+
+/// Los de pagos y los del hogar, sin pasar de lo que guarda un iPhone. Quedan los más próximos.
+List<Reminder> nearestReminders(List<Reminder> payments, List<Reminder> upkeep) =>
+    ([...payments, ...upkeep]..sort((a, b) => a.at.compareTo(b.at)))
+        .take(_maxReminders)
+        .toList();
+
+/// Los números desde aquí son de mantenimientos y vencimientos. Los de pagos no llegan a 200 millones.
+const _upkeepIds = 1000000000;
 
 const _choreDays = 14; // Con los de pagos, no pasa de los 64 de iPhone
 
@@ -206,7 +247,12 @@ class PhoneReminders implements ReminderDevice {
                       channelDescription:
                           tr('Avisa una vez al día de las tareas que faltan'),
                       styleInformation: BigTextStyleInformation(r.body))
-                  : AndroidNotificationDetails('payments', tr('Pagos por vencer'),
+                  : r.id >= _upkeepIds
+                      ? AndroidNotificationDetails('upkeep', tr('Mantenimiento y vencimientos'),
+                          channelDescription:
+                              tr('Avisa de lo que toca hacer en casa y de lo que vence'),
+                          styleInformation: BigTextStyleInformation(r.body))
+                      : AndroidNotificationDetails('payments', tr('Pagos por vencer'),
                       channelDescription:
                           tr('Avisa el día antes y el día en que vence un pago o una cuota'),
                       styleInformation: BigTextStyleInformation(r.body)),
@@ -248,12 +294,14 @@ final _planProvider = Provider<List<Reminder>?>((ref) {
   ref.watch(childrenProvider.select((c) => ofChores(c).join()));
   return [
     if (hasPayments)
-      ...plannedReminders(
-          ref.watch(recurringBillsProvider),
-          ref.watch(installmentsProvider),
-          ref.watch(transactionsListProvider),
-          now,
-          loans: ref.watch(debtsProvider)),
+      ...nearestReminders(
+          plannedReminders(
+              ref.watch(recurringBillsProvider),
+              ref.watch(installmentsProvider),
+              ref.watch(transactionsListProvider),
+              now,
+              loans: ref.watch(debtsProvider)),
+          upkeepReminders(ref.watch(upkeepProvider), now)),
     ...ofChores(ref.read(childrenProvider)),
   ];
 });
@@ -313,7 +361,7 @@ class RemindersSwitch extends ConsumerWidget {
         title: Text(tr('Avisos en este teléfono'),
             style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(
-            tr('Entre las 9 y las 10 de la mañana, el día antes y el día en que vence un pago, una cuota, una tarjeta o un préstamo.')),
+            tr('Entre las 9 y las 10 de la mañana, el día antes y el día en que vence un pago, una cuota, una tarjeta o un préstamo. También lo que toca hacer o vence en casa, con la anticipación que elijas en cada cosa.')),
         value: ref.watch(remindersOnProvider),
         onChanged: (v) => _change(context, ref, v),
       ),

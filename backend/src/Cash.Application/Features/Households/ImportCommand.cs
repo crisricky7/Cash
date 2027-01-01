@@ -20,6 +20,7 @@ public record ImportedChild(string? Name, DateTimeOffset? TimerStartedAt, IReadO
     Chores.DayLimits? Weekend = null);
 public record ImportedShoppingItem(string? Name, string? Quantity, decimal? Price, bool IsChecked, DateTimeOffset CreatedAt, DateTimeOffset? BoughtAt, string? AddedBy = null);
 public record ImportedPantryItem(string? Name, PantryLevel Level = PantryLevel.Enough, DateOnly? ExpiresOn = null);
+public record ImportedUpkeep(string? Title, UpkeepKind Kind, DateOnly? DueDate, int EveryMonths = 0, int NoticeDays = 0, string? Note = null, DateOnly? LastDoneOn = null);
 public record ImportedGoal(string? Title, decimal TargetAmount, decimal CurrentAmount, DateTimeOffset TargetDate);
 
 /// <summary>
@@ -30,7 +31,8 @@ public record ImportCommand(
     IReadOnlyList<ImportedAccount> Accounts, IReadOnlyList<ImportedCategory> Categories, IReadOnlyList<ImportedMovement> Movements,
     IReadOnlyList<ImportedBill> Bills, IReadOnlyList<ImportedInstallment> Installments, IReadOnlyList<ImportedGoal> Goals,
     IReadOnlyList<ImportedChild>? Children = null, IReadOnlyList<ImportedShoppingItem>? Shopping = null,
-    IReadOnlyList<ImportedPantryItem>? Pantry = null) : IRequest;
+    IReadOnlyList<ImportedPantryItem>? Pantry = null,
+    IReadOnlyList<ImportedUpkeep>? Upkeep = null) : IRequest;
 
 public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUser, HouseholdCalendar calendar) : IRequestHandler<ImportCommand>
 {
@@ -109,6 +111,13 @@ public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUs
             }, ct);
         foreach (var i in request.Pantry ?? [])
             await unitOfWork.Pantry.AddAsync(new PantryItem { Name = Text(i.Name, "Producto"), Level = Enum.IsDefined(i.Level) ? i.Level : PantryLevel.Enough, ExpiresOn = i.ExpiresOn }, ct);
+        foreach (var i in request.Upkeep ?? [])
+            await unitOfWork.Upkeep.AddAsync(new UpkeepItem
+            {
+                Title = Text(i.Title, "Mantenimiento"), Kind = i.Kind == UpkeepKind.Expiry ? UpkeepKind.Expiry : UpkeepKind.Maintenance, DueDate = i.DueDate,
+                EveryMonths = Math.Clamp(i.EveryMonths, 0, UpkeepItem.MaxMonths), NoticeDays = Math.Clamp(i.NoticeDays, 0, UpkeepItem.MaxNoticeDays),
+                Note = i.Note?.Trim() ?? "", LastDoneOn = i.LastDoneOn, CreatedAt = createdAt = createdAt.AddMilliseconds(1)
+            }, ct);
         await unitOfWork.SaveChangesAsync(ct);
         return true;
     }, ct);

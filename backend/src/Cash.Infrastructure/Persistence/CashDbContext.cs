@@ -23,6 +23,7 @@ public class CashDbContext(DbContextOptions<CashDbContext> options, ICurrentUser
     public DbSet<ScreenTimeEntry> ScreenTime => Set<ScreenTimeEntry>();
     public DbSet<ShoppingItem> ShoppingItems => Set<ShoppingItem>();
     public DbSet<PantryItem> PantryItems => Set<PantryItem>();
+    public DbSet<UpkeepItem> UpkeepItems => Set<UpkeepItem>();
 
     private Guid? CurrentHouseholdId => currentUser.HouseholdId;
 
@@ -125,6 +126,7 @@ public class CashDbContext(DbContextOptions<CashDbContext> options, ICurrentUser
             e.Property(x => x.Price).HasColumnType("numeric(18,2)");
         });
         modelBuilder.Entity<PantryItem>(OwnedByHousehold);
+        modelBuilder.Entity<UpkeepItem>(OwnedByHousehold);
     }
 
     private void OwnedByHousehold<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> entity) where T : class, IHouseholdOwned

@@ -53,6 +53,7 @@ erDiagram
     Household ||--o{ SavingsGoal : has
     Household ||--o{ ShoppingItem : has
     Household ||--o{ PantryItem : has
+    Household ||--o{ UpkeepItem : has
     Household ||--o{ Child : has
     Account ||--o{ Transaction : "source of"
     Account |o--o{ Transaction : "destination of"
@@ -70,6 +71,7 @@ erDiagram
 - A **transaction** is an income, an expense or a transfer. Only a transfer has a destination account, and only the others have a category.
 - A **loan** is an account of type `Préstamo` with the other person's name. Its balance is positive when they owe the household. Lending and paying back are transfers, so they are neither expenses nor income.
 - A **bill payment** links a month of a bill to the transaction that paid it. Deleting the transaction makes the bill pending again.
+- An **upkeep item** is a maintenance or something that expires. It keeps only its next date and the last time it was done. Its cost is a normal transaction, without a link.
 - An account or a category with transactions cannot be deleted, so the history is never lost.
 
 ## The app
@@ -88,4 +90,5 @@ The app has two modes, chosen when it is built. Without `CASH_API_URL`, the data
 - **The types of the SRI** are not stored in the movements. `sri_expenses.dart` works them out each time from what the person chose, the words of the text and the category, in that order. `KnownWords` has the words that say both the category and the type. The choices stay on the device and in the person's backup, and never go to the server, because each person files their own annex.
 - **What is owed** is an account with a negative balance: a loan with the name of the person, or a credit card. Paying it is a transfer, so nothing is counted twice as an expense.
 - **Release builds** leave out the code that seems unused, so what only exists by its name needs a keep rule, as in `packages/text_reader/android/consumer-rules.pro`. `tool/test_release.sh` runs one on the emulator.
+- **Phone notifications** share the 64 that an iPhone keeps: 14 for the chores and the nearest 50 of payments and upkeep together. The range of its number tells the kind of each one.
 - **Rules about money**, such as due dates, budgets and who owes whom, are functions without state in `money.dart` and `planning.dart`.

@@ -83,6 +83,12 @@ public static class ApiDocs
         ["PUT /api/pantry/{id}/level"] = "Say how much is left of a product",
         ["DELETE /api/pantry/{id}"] = "Remove a product from the pantry",
 
+        ["GET /api/upkeep"] = "List the maintenance and what expires",
+        ["POST /api/upkeep"] = "Add a maintenance or an expiry date",
+        ["PUT /api/upkeep/{id}"] = "Change a maintenance or an expiry date",
+        ["POST /api/upkeep/{id}/complete"] = "Mark it as done or renewed, set its next date and record its cost",
+        ["DELETE /api/upkeep/{id}"] = "Delete a maintenance or an expiry date. Its transactions stay",
+
         ["GET /api/children"] = "List the children with their chores, requests and minutes",
         ["POST /api/children"] = "Add a child",
         ["PUT /api/children/{id}"] = "Change a child",

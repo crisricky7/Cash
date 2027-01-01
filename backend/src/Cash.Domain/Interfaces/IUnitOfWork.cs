@@ -103,6 +103,12 @@ public interface IPantryRepository : IRepository<PantryItem>
     Task RestockAsync(IReadOnlyCollection<Guid> shoppingItemIds, CancellationToken cancellationToken = default);
 }
 
+public interface IUpkeepRepository : IRepository<UpkeepItem>
+{
+    /// <summary>Loads an item and blocks other changes to it until the transaction ends.</summary>
+    Task<UpkeepItem?> LockAsync(Guid id, CancellationToken cancellationToken = default);
+}
+
 public interface IInvitationRepository : IRepository<HouseholdInvitation>
 {
     /// <summary>Finds an invitation from any household, for someone who has no account yet.</summary>
@@ -138,6 +144,7 @@ public interface IUnitOfWork : IDisposable
     IRepository<ScreenTimeEntry> ScreenTime { get; }
     IShoppingRepository Shopping { get; }
     IPantryRepository Pantry { get; }
+    IUpkeepRepository Upkeep { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken = default);
 

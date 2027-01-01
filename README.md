@@ -42,13 +42,14 @@ These features work in both modes:
 - Money lent to or borrowed from other people, with partial payments and an optional payment date. It is part of the net worth, but not an expense, an income or money to spend.
 - Reminders inside the app for bills, installments, cards and loans due within a week, and for budgets almost used or exceeded
 - The next 60 days: each known payment and income, what is left after it, and a warning when the money does not reach
-- Phone notifications the day before a bill, installment, card or loan is due and on that day, in the Android and iOS apps, between 9 and 10 in the morning. Each phone turns them on, and they carry no amounts. Another one, once a day from the hour the person chooses, lists the chores that are left.
+- Phone notifications the day before a bill, installment, card or loan is due and on that day, in the Android and iOS apps, between 9 and 10 in the morning. Each phone turns them on, and they carry no amounts. The maintenance and expiry dates of the home are announced too. Another one, once a day from the hour the person chooses, lists the chores that are left.
 - Income that repeats every month, such as a salary. It does not count as available money until it is received.
 - Importing a bank statement from an Excel file (`.xlsx` or `.xls`), a CSV or text file, or pasted rows. The columns are recognized by their titles, in Spanish or English, and movements already recorded are left unchecked. When the file does not say what is an expense and what is income, the person can swap them, and any row can be a transfer with another account of the household. A row that looks like a recurring bill can mark it as paid.
 - Credit cards. The balance of a card is what is owed, so it is taken off the money to spend and the credit limit is never counted as money. A card can have a payment date each month, with reminders, and paying it is a transfer, because its purchases are already expenses.
 - Marking a bill as paid with a movement that is already recorded, without a second expense
 - A shopping list for the household. What was bought becomes one expense, and items can be checked without a connection.
 - A pantry with what there is at home. Each product is enough, running low or out, and can have an expiry date. What is running low or out goes to the shopping list, and recording the purchase fills it up again. Hoy counts what is missing and what expires within a week.
+- Maintenance of the home that repeats, such as cleaning the water tank, and what expires: documents, insurance and warranties. Each one says how many days before it wants to be announced. Marking it as done or renewed moves it to its next date, and its cost can be recorded as an expense.
 - Bills that repeat every 1, 2, 3, 6 or 12 months, with how much to set aside each month
 - A backup file with everything recorded. The one of a device can be restored there, on another device or in an empty shared household, and the one of a shared household in another empty one. While the data is only on the device, Hoy asks for a new backup about once a month, and a new account can start from one.
 - Correcting movements, categories, bills and goals after saving them
@@ -84,6 +85,7 @@ In a shared household:
 | Planning | `/api/bills`, `/api/installments`, `/api/goals` | Recurring bills, card installments and savings goals. `POST .../pay` records the expense, and `POST /api/bills/{id}/payments` links a recorded one. A bill in an income category is a recurring income. |
 | Shopping | `/api/shopping`, `POST /api/shopping/checkout` | The shared list. Checkout records one expense, removes what was bought and fills it up in the pantry. |
 | Pantry | `/api/pantry`, `PUT /api/pantry/{id}/level` | What there is at home, how much is left and when it expires |
+| Upkeep | `/api/upkeep`, `POST /api/upkeep/{id}/complete` | Maintenance and expiry dates. Completing one sets its next date and can record its cost. |
 | Household | `GET /api/family`, `POST` and `DELETE` under `/api/family/invitations` | Members and invitations. Only the owner can invite. |
 | Membership | `PUT /api/family/owner`, `DELETE /api/family/members/{id}`, `POST /api/family/members/{id}/recovery-code`, `POST /api/family/join` | Change the owner, remove a person or leave, help someone recover their password, and join with an existing account |
 | Chores | `/api/children`, `/api/chores`, `/api/chore-requests` | Children, their chores, approvals, minutes, limits, timer and linked devices |
@@ -332,7 +334,7 @@ Cash/
 │   │   ├── api_client.dart    # HTTP client and build configuration
 │   │   ├── offline.dart       # Last known data and movements waiting to be sent
 │   │   ├── account_dialogs.dart  # Recovery codes, members and data import
-│   │   ├── reminders.dart     # Phone notifications for due payments and chores
+│   │   ├── reminders.dart     # Phone notifications for due payments, the home and chores
 │   │   ├── forecast.dart      # The next 60 days of payments and the money left
 │   │   ├── loans.dart         # Money lent and borrowed
 │   │   ├── backup.dart        # Backup files, of a device or a shared household
@@ -342,6 +344,7 @@ Cash/
 │   │   ├── month_report.dart, household_cards.dart  # Months, reminders and split
 │   │   ├── sri_expenses.dart, sri_expenses_view.dart  # Personal expenses for the SRI
 │   │   ├── shopping.dart, shopping_view.dart  # Shopping list
+│   │   ├── upkeep.dart, upkeep_view.dart  # Maintenance and expiry dates
 │   │   ├── models.dart, providers.dart, storage.dart
 │   ├── test/                  # Flutter tests
 │   ├── integration_test/      # A full session, adding a child, the notifications and the photo reader, on a device. All but the first also in a release build
