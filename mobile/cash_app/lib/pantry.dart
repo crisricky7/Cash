@@ -62,8 +62,8 @@ class PantryItem {
 }
 
 /// Si dos productos se llaman igual, sin mirar mayúsculas ni tildes.
-bool isSameProduct(String a, String b) => _nameKey(a) == _nameKey(b);
-String _nameKey(String name) => normalizeText(name.trim());
+bool isSameProduct(String a, String b) => productKey(a) == productKey(b);
+String productKey(String name) => normalizeText(name.trim());
 
 /// Por nombre, pero primero lo que caduca antes, si es pronto.
 List<PantryItem> sortedPantry(Iterable<PantryItem> items, DateTime today) {
@@ -72,7 +72,7 @@ List<PantryItem> sortedPantry(Iterable<PantryItem> items, DateTime today) {
   return items.toList()
     ..sort((a, b) {
       final order = urgency(a).compareTo(urgency(b));
-      return order != 0 ? order : _nameKey(a.name).compareTo(_nameKey(b.name));
+      return order != 0 ? order : productKey(a.name).compareTo(productKey(b.name));
     });
 }
 

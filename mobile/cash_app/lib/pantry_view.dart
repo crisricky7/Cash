@@ -109,34 +109,39 @@ class _PantryPageState extends ConsumerState<PantryPage> {
     _focus.requestFocus();
   }
 
-  Future<void> _buy(Iterable<PantryItem> items) {
-    final list = ref.read(shoppingProvider);
-    return ref
-        .read(shoppingActionsProvider)
-        .add([for (final i in items) list.again(i.name)]);
+  /// Lo que otra persona ya puso en la lista no se repite. Con [app], porque esta página puede cerrarse mientras tanto.
+  Future<bool> _buy(ProviderContainer app, Iterable<PantryItem> items) async {
+    final list = app.read(shoppingProvider);
+    final missing = [
+      for (final i in items)
+        if (list.find(i.name) == null) list.again(i.name)
+    ];
+    if (missing.isEmpty) return false;
+    await app.read(shoppingActionsProvider).add(missing);
+    return true;
   }
 
   Future<void> _setLevel(PantryItem item, PantryLevel level) async {
     if (level == item.level) return;
-    final before = ref.read(shoppingProvider).find(item.name);
-    final adds = level != PantryLevel.enough && before == null;
+    final app = ProviderScope.containerOf(context, listen: false);
+    final navigator = Navigator.of(context).context;
+    var added = false;
     final done = await _run(() async {
-      await ref.read(pantryActionsProvider).setLevel(item, level);
-      if (adds) await _buy([item]);
+      // En un hogar compartido, esto también trae la lista como está ahora.
+      await app.read(pantryActionsProvider).setLevel(item, level);
+      if (level != PantryLevel.enough) added = await _buy(app, [item]);
     });
     if (!done) return;
-    // Se agregó sola, o sigue ahí aunque ya haya: la persona decide.
-    if (adds) {
+    final onList = app.read(shoppingProvider).find(item.name);
+    if (added) {
       _notify(tr('{} está en la lista de compras.', [item.name]));
-    } else if (level == PantryLevel.enough && before != null) {
-      // El aviso puede seguir ahí cuando esta página ya se cerró.
-      final app = Navigator.of(context).context;
-      final shopping = ref.read(shoppingActionsProvider);
+    } else if (level == PantryLevel.enough && onList != null) {
+      // Puede hacer falta más, así que la persona decide. El aviso puede seguir ahí cuando esta página ya se cerró.
       _notify(tr('{} sigue en la lista de compras.', [item.name]),
           action: SnackBarAction(
               label: tr('Quitar'),
-              onPressed: () =>
-                  runAction(app, () => shopping.delete(before))));
+              onPressed: () => runAction(navigator,
+                  () => app.read(shoppingActionsProvider).delete(onList))));
     }
   }
 
@@ -235,7 +240,11 @@ class _PantryPageState extends ConsumerState<PantryPage> {
               if (toBuy.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _run(() => _buy(toBuy)),
+                  onPressed: _busy
+                      ? null
+                      : () => _run(() => _buy(
+                          ProviderScope.containerOf(context, listen: false),
+                          toBuy)),
                   icon: const Icon(Icons.add_shopping_cart),
                   label: Text(tr('Pasar a la lista de compras ({})', [toBuy.length])),
                 ),

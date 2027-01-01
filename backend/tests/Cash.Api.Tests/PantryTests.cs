@@ -52,6 +52,10 @@ public class PantryTests(CashApiFixture api)
 
         Assert.Equal(HttpStatusCode.NoContent, (await home.DeleteAsync($"/api/pantry/{sugar}")).StatusCode);
         Assert.Equal([("arroz", 0, "2027-01-09")], await ListAsync(home));
+
+        // Also when several people add it at once.
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => AddAsync(home, "Sal")));
+        Assert.Equal(2, (await ListAsync(home)).Count);
     }
 
     private static async Task<Guid> AddAsync(HttpClient client, string name, string? expiresOn = null)

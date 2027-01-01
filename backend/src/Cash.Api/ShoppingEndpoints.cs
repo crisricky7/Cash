@@ -3,6 +3,7 @@ using Cash.Application.Features.Transactions;
 using Cash.Domain;
 using Cash.Domain.Entities;
 using Cash.Domain.Interfaces;
+using Cash.Infrastructure.Persistence;
 using MediatR;
 
 namespace Cash.Api;
@@ -25,7 +26,7 @@ public static class ShoppingEndpoints
             {
                 items = items.Where(i => i.BoughtAt is null).OrderBy(i => i.CreatedAt)
                     .Select(i => new { i.Id, i.Name, i.Quantity, i.Price, i.AddedBy, i.IsChecked }),
-                frequent = items.Where(i => i.BoughtAt is not null).GroupBy(i => i.Name.ToLowerInvariant())
+                frequent = items.Where(i => i.BoughtAt is not null).GroupBy(i => PlainText.Of(i.Name))
                     .Select(g => (Times: g.Count(), Last: g.MaxBy(i => i.BoughtAt)!))
                     .OrderByDescending(g => g.Times).ThenByDescending(g => g.Last.BoughtAt).Take(MaxSuggestions)
                     .Select(g => new { g.Last.Name, g.Last.Quantity, g.Last.Price })

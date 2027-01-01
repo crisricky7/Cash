@@ -16,7 +16,7 @@ public static class PantryEndpoints
         pantry.MapGet("", async (IUnitOfWork uow, CancellationToken ct) =>
             (await uow.Pantry.GetAllAsync(ct)).OrderBy(i => i.Name).Select(i => new { i.Id, i.Name, i.Level, i.ExpiresOn }));
 
-        pantry.MapPost("", async (PantryItemRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        pantry.MapPost("", (PantryItemRequest req, IUnitOfWork uow, ICurrentUser user, CancellationToken ct) => OneAtATimeAsync(uow, user, async () =>
         {
             var item = new PantryItem { Id = req.Id ?? Guid.NewGuid(), Name = RequireName(req.Name), ExpiresOn = req.ExpiresOn };
             // The app may send it again after losing the connection, or someone else may have added it.
@@ -27,9 +27,9 @@ public static class PantryEndpoints
             await uow.Pantry.AddAsync(item, ct);
             await uow.SaveChangesAsync(ct);
             return Results.Created($"/api/pantry/{item.Id}", new { item.Id });
-        });
+        }, ct));
 
-        pantry.MapPut("/{id:guid}", async (Guid id, PantryItemRequest req, IUnitOfWork uow, CancellationToken ct) =>
+        pantry.MapPut("/{id:guid}", (Guid id, PantryItemRequest req, IUnitOfWork uow, ICurrentUser user, CancellationToken ct) => OneAtATimeAsync(uow, user, async () =>
         {
             var name = RequireName(req.Name);
             if (await uow.Pantry.GetByIdAsync(id, ct) is not { } item) return Results.NotFound();
@@ -38,7 +38,7 @@ public static class PantryEndpoints
             (item.Name, item.ExpiresOn) = (name, req.ExpiresOn);
             await uow.SaveChangesAsync(ct);
             return Results.NoContent();
-        });
+        }, ct));
 
         pantry.MapPut("/{id:guid}/level", async (Guid id, PantryLevelRequest req, IUnitOfWork uow, CancellationToken ct) =>
         {
@@ -51,6 +51,13 @@ public static class PantryEndpoints
 
         pantry.MapDelete("/{id:guid}", (Guid id, IUnitOfWork uow, CancellationToken ct) => PlanningEndpoints.DeleteAsync(uow.Pantry, id, uow, ct));
     }
+
+    /// <summary>Two people of a household who write the same name at once must not leave it twice.</summary>
+    private static Task<IResult> OneAtATimeAsync(IUnitOfWork uow, ICurrentUser user, Func<Task<IResult>> change, CancellationToken ct) => uow.InTransactionAsync(async () =>
+    {
+        await uow.Households.LockAsync(user.HouseholdId ?? Guid.Empty, ct);
+        return await change();
+    }, ct);
 
     private static string RequireName(string? text)
     {
