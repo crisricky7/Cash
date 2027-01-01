@@ -121,6 +121,54 @@ void main() {
     expect((child().chores.single.days, child().chores.single.repeatLabel), (everyDay, 'Cada semana'));
   });
 
+  testWidgets('an adult chooses chores from a list, and only the ones a child does not have', (tester) async {
+    tester.view.physicalSize = const Size(500, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await store.addChore([child().id], 'poner la mesa', 5, ChoreRepeat.daily);
+    final container = ProviderContainer();
+    container.read(authSessionProvider.notifier).state =
+        RegisteredUser(id: '1', fullName: 'Alex', email: _email, role: 'Titular', passwordHash: '');
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: container, child: const MaterialApp(home: Scaffold(body: ChoresView()))));
+    await tester.pumpAndSettle();
+    expect(find.text('Elegir de una lista'), findsNothing);
+
+    await tester.runAsync(() => container.read(choreActionsProvider).addChild('Leo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elegir de una lista'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agregar tareas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Elige al menos una tarea.'), findsOneWidget);
+
+    Finder idea(String title) => find.widgetWithText(CheckboxListTile, title);
+    await tester.tap(idea('Poner la mesa'));
+    await tester.tap(idea('Hacer los deberes'));
+    await tester.pump();
+    // Emma has the first one already, so only Leo gets it.
+    await tester.tap(find.widgetWithText(FilterChip, 'Emma'));
+    await tester.pump();
+    await tester.tap(find.text('Agregar tareas'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoreIdeasForm), findsNothing);
+    List<(String, int, String)> choresOf(String name) => [
+          for (final c in container.read(childrenProvider).firstWhere((c) => c.name == name).chores)
+            (c.title, c.minutes, c.repeatLabel)
+        ];
+    expect(choresOf('Emma'), [('poner la mesa', 5, 'Cada día'), ('Hacer los deberes', 20, 'Lunes a viernes')]);
+    expect(choresOf('Leo'), [('Poner la mesa', 5, 'Cada día'), ('Hacer los deberes', 20, 'Lunes a viernes')]);
+
+    await tester.tap(find.text('Ideas de tareas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'Emma'));
+    await tester.pump();
+    expect(idea('Poner la mesa'), findsNothing);
+    expect(idea('Leer un rato'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+  });
+
   test('the weekend can have other limits', () async {
     final id = child().id;
     await store.adjust(id, 100, '');

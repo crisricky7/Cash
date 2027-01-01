@@ -16,6 +16,7 @@ import 'household_actions.dart';
 import 'common_widgets.dart';
 import 'language.dart';
 import 'providers.dart';
+import 'reminders.dart';
 import 'storage.dart';
 import 'theme.dart';
 import 'updates.dart';
@@ -111,6 +112,12 @@ class _ChoresViewState extends ConsumerState<ChoresView> {
               label: Text(tr('Nueva tarea')),
             ),
             OutlinedButton.icon(
+              onPressed: () => showAdaptiveSheetOrDialog(
+                  context: context, child: const ChoreIdeasForm()),
+              icon: const Icon(Icons.lightbulb_outline),
+              label: Text(tr('Ideas de tareas')),
+            ),
+            OutlinedButton.icon(
               onPressed: () => _editChild(context, ref),
               icon: const Icon(Icons.person_add_alt_1),
               label: Text(tr('Agregar hijo/a')),
@@ -161,6 +168,7 @@ class _ChoresViewState extends ConsumerState<ChoresView> {
           _ChildCard(key: ValueKey(child.id), child: child),
           const SizedBox(height: 12),
         ],
+        const ChoreReminderSwitch(),
       ],
     );
   }
@@ -456,12 +464,19 @@ class _ChildCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 8),
-            if (child.chores.isEmpty)
+            if (child.chores.isEmpty) ...[
               Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.only(top: 8),
                 child: Text(tr('Todavía no tiene tareas.'),
                     style: TextStyle(color: context.scheme.onSurfaceVariant)),
               ),
+              TextButton.icon(
+                onPressed: () => showAdaptiveSheetOrDialog(
+                    context: context, child: ChoreIdeasForm(child: child)),
+                icon: const Icon(Icons.lightbulb_outline),
+                label: Text(tr('Elegir de una lista')),
+              ),
+            ],
             for (final chore in child.chores)
               ItemTile(
                 key: ValueKey(chore.id),
@@ -696,6 +711,121 @@ class _ChoreFormState extends ConsumerState<ChoreForm> {
   }
 }
 
+/// Agrega varias tareas de una vez, de una lista de ejemplos.
+class ChoreIdeasForm extends ConsumerStatefulWidget {
+  final ChildProfile? child;
+  const ChoreIdeasForm({super.key, this.child});
+  @override
+  ConsumerState<ChoreIdeasForm> createState() => _ChoreIdeasFormState();
+}
+
+class _ChoreIdeasFormState extends ConsumerState<ChoreIdeasForm> {
+  final _ideas = choreIdeas();
+  final _chosen = <Chore>{};
+  late final Set<String> _childIds = {
+    if (widget.child case final child?)
+      child.id
+    else if (ref.read(childrenProvider) case [final only])
+      only.id
+  };
+  String? _error;
+
+  /// A quién le falta esta tarea, entre los hijos o hijas elegidos.
+  List<String> _missing(Chore idea) => [
+        for (final child in ref.read(childrenProvider))
+          if (_childIds.contains(child.id) && !child.hasChore(idea.title))
+            child.id
+      ];
+
+  /// Las que ya tienen todos no se ofrecen.
+  List<Chore> get _offered => [
+        for (final idea in _ideas)
+          if (_childIds.isEmpty || _missing(idea).isNotEmpty) idea
+      ];
+
+  Future<void> _save() async {
+    final chosen = _offered.where(_chosen.contains).toList();
+    setState(() => _error = _childIds.isEmpty
+        ? tr('Elige quién hará las tareas.')
+        : chosen.isEmpty
+            ? tr('Elige al menos una tarea.')
+            : null);
+    if (_error != null) return;
+    final actions = ref.read(choreActionsProvider);
+    final saved = await runAction(context, () async {
+      for (final idea in chosen) {
+        await actions.addChore(
+            _missing(idea), idea.title, idea.minutes, idea.repeat,
+            days: idea.days);
+        // Si otra falla, esta no se agrega dos veces.
+        _chosen.remove(idea);
+      }
+    });
+    if (!mounted) return;
+    if (saved) {
+      Navigator.pop(context);
+    } else {
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final children = ref.watch(childrenProvider);
+    final offered = _offered;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(tr('Ideas de tareas'),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        Text(offered.isEmpty
+            ? tr('Ya están todas en la lista de tareas.')
+            : tr('Marca las que quieras. Después puedes cambiar sus minutos y sus días.')),
+        if (children.length > 1) ...[
+          const SizedBox(height: 12),
+          Text(tr('¿Quién las hace?')),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final child in children)
+                FilterChip(
+                  label: Text(child.name),
+                  selected: _childIds.contains(child.id),
+                  onSelected: (on) => setState(() =>
+                      on ? _childIds.add(child.id) : _childIds.remove(child.id)),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 8),
+        for (final idea in offered)
+          CheckboxListTile(
+            key: ValueKey(idea.title),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(idea.title),
+            subtitle:
+                Text('${minutesLabel(idea.minutes)} • ${idea.repeatLabel}'),
+            value: _chosen.contains(idea),
+            onChanged: (on) => setState(
+                () => on! ? _chosen.add(idea) : _chosen.remove(idea)),
+          ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(_error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        const SizedBox(height: 16),
+        if (offered.isNotEmpty)
+          SaveButton(onPressed: _save, label: tr('Agregar tareas')),
+      ],
+    );
+  }
+}
+
 class _MinutesForm extends ConsumerStatefulWidget {
   final ChildProfile child;
   const _MinutesForm({required this.child});
@@ -819,17 +949,6 @@ class _LimitsFormState extends ConsumerState<_LimitsForm> {
     super.dispose();
   }
 
-  Future<int> _pickHour(int minute) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: minute ~/ 60 % 24, minute: minute % 60),
-      builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-          child: child!),
-    );
-    return picked == null ? minute : picked.hour * 60 + picked.minute;
-  }
-
   Future<void> _save() async {
     // Los dos, para mostrar todos los errores a la vez.
     final areValid = [_days.check(), !_hasWeekend || _weekend.check()];
@@ -869,14 +988,14 @@ class _LimitsFormState extends ConsumerState<_LimitsForm> {
             children: [
               OutlinedButton(
                 onPressed: () async {
-                  final hour = await _pickHour(draft.from);
+                  final hour = await pickHour(context, draft.from);
                   if (mounted) setState(() => draft.from = hour);
                 },
                 child: Text(tr('Desde {}', [hourLabel(draft.from)])),
               ),
               OutlinedButton(
                 onPressed: () async {
-                  final hour = await _pickHour(draft.to);
+                  final hour = await pickHour(context, draft.to);
                   if (mounted) setState(() => draft.to = hour);
                 },
                 child: Text(tr('Hasta {}', [hourLabel(draft.to)])),
@@ -1082,6 +1201,10 @@ class _ChildHomeState extends ConsumerState<ChildHome>
     try {
       await action();
     } finally {
+      // El aviso diario de este teléfono no debe recordar una tarea que se acaba de hacer.
+      if (mounted && widget.device.email != null) {
+        ref.invalidate(childrenProvider);
+      }
       await _load();
     }
   }

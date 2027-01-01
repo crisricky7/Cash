@@ -6,6 +6,8 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Added
 
+- "Ideas de tareas" adds several chores at a time from a list, with minutes and days already filled in. It only offers a child the ones they do not have.
+- A daily phone notification with each child's chores that are left and how many wait for approval, from the hour the person chooses. It is planned for the next 14 days, so it stops two weeks after the app was last opened.
 - A bank statement can be an Excel file, `.xlsx` or `.xls`, or a web page with that name. `lib/spreadsheet.dart` reads them. The manuals of Banco Pichincha, Banco del Pacífico and Produbanco offer Excel, and none of them CSV.
 - A statement that does not say what is an expense and what is income can be imported: everything starts as an expense, and the person can swap all of them or one. In a card, purchases with positive amounts are expenses.
 - A row of a statement can be a transfer between two accounts of the household, instead of an expense or an income. The app remembers it for the next time, and proposes it for the payment of a card, both in the statement of the card and in the one of the bank.

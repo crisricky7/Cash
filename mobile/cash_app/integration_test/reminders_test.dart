@@ -17,6 +17,13 @@ void main() {
 
     await device.replaceAll([inDays(1), inDays(2), inDays(3)]);
     expect(await device.scheduled, 3);
+    // One of the chores has a negative number.
+    await device.replaceAll([
+      inDays(1),
+      (id: -35000000, at: DateTime.now().add(const Duration(days: 14)), title: 'Tareas de hoy', body: 'Emma: Leer'),
+    ]);
+    expect(await device.scheduled, 2);
+    await device.replaceAll([inDays(1), inDays(2), inDays(3)]);
     // The third one stays, and one whose time has passed is not scheduled.
     await device.replaceAll([inDays(-1), inDays(3), inDays(5)]);
     expect(await device.scheduled, 2);

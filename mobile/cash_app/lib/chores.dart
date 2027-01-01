@@ -53,6 +53,14 @@ class Chore {
   bool get canBeDone =>
       isDueToday && (status == null || status == ChoreStatus.rejected);
 
+  /// Si el día [date] todavía hay que hacerla, según lo que se sabe en [today].
+  bool isLeftOn(DateTime date, DateTime today) =>
+      _includes(days, date) &&
+      (status == null ||
+          status == ChoreStatus.rejected ||
+          LocalChores.periodOf(repeat, date) !=
+              LocalChores.periodOf(repeat, today));
+
   /// Lo que ve el hijo o hija: lo que toca hoy, y lo que ya hizo aunque los días hayan cambiado.
   bool get isForToday =>
       isDueToday ||
@@ -69,6 +77,25 @@ class Chore {
         _ => trFilled(repeat.label),
       };
 }
+
+/// Tareas de ejemplo, para no empezar de cero. Los minutos y los días se pueden cambiar después.
+List<Chore> choreIdeas() => [
+      Chore('', tr('Tender la cama'), 5, ChoreRepeat.daily),
+      Chore('', tr('Guardar los juguetes'), 10, ChoreRepeat.daily),
+      Chore('', tr('Poner la mesa'), 5, ChoreRepeat.daily),
+      Chore('', tr('Lavar los platos'), 15, ChoreRepeat.daily),
+      Chore('', tr('Leer un rato'), 15, ChoreRepeat.daily),
+      Chore('', tr('Dar de comer a la mascota'), 5, ChoreRepeat.daily),
+      Chore('', tr('Hacer los deberes'), 20, ChoreRepeat.daily, days: 31),
+      Chore('', tr('Preparar la mochila'), 5, ChoreRepeat.daily, days: 31),
+      Chore('', tr('Ordenar el cuarto'), 20, ChoreRepeat.weekly),
+      Chore('', tr('Barrer la casa'), 15, ChoreRepeat.weekly),
+      Chore('', tr('Sacar la basura'), 10, ChoreRepeat.weekly),
+      Chore('', tr('Regar las plantas'), 10, ChoreRepeat.weekly),
+      Chore('', tr('Doblar y guardar la ropa'), 15, ChoreRepeat.weekly),
+      Chore('', tr('Ayudar a cocinar'), 20, ChoreRepeat.weekly),
+      Chore('', tr('Limpiar el baño'), 30, ChoreRepeat.weekly),
+    ];
 
 class ChoreRequest {
   final String id;
@@ -284,6 +311,9 @@ class ChildProfile {
         history: history,
       );
 
+  bool hasChore(String title) =>
+      chores.any((c) => c.title.toLowerCase() == title.toLowerCase());
+
   bool isUsingTime(DateTime now) => timerEndsAt?.isAfter(now) ?? false;
 
   Duration available(DateTime now) => timerEndsAt == null
@@ -351,6 +381,8 @@ String countdownLabel(Duration left) {
 final childrenProvider = StateProvider<List<ChildProfile>>((ref) {
   final user = ref.watch(authSessionProvider);
   if (user == null || AppConfig.isShared) return [];
+  // Cada día las tareas vuelven a empezar.
+  ref.watch(todayProvider);
   return LocalChores(user.email).profiles();
 });
 
