@@ -75,6 +75,30 @@ List<TxItem> renameCategoryInTransactions(
             : t)
         .toList();
 
+/// Palabras frecuentes, y los comercios que un banco del Ecuador escribe solo con su nombre. Sin tildes y en singular.
+abstract final class KnownWords {
+  static const delivery = ['eats', 'pedidosya', 'rappi', 'kfc', 'mcdonald', 'restaurante', 'restaurant'];
+  static const transport = [
+    'taxi', 'uber', 'bus', 'gasolina', 'gasoline', 'parking', //
+    'didi', 'indrive', 'cabify', 'primax', 'petroecuador', 'terpel', 'mobil',
+    'gasolinera', 'combustible', 'peaje', 'parqueadero'
+  ];
+  static const utilities = [
+    'luz', 'agua', 'gas', 'electricity', //
+    'electrica', 'cnel', 'eeq', 'centrosur', 'epmaps', 'interagua', 'etapa'
+  ];
+  static const internet = ['internet', 'cnt', 'netlife', 'xtrim', 'puntonet'];
+  static const phone = ['plan', 'phone', 'claro', 'movistar', 'tuenti'];
+  static const health = [
+    'farmacia', 'medico', 'medicina', 'pharmacy', 'doctor', 'medicine', //
+    'fybeca', 'sanasana', 'medicity', 'clinica', 'hospital', 'dentista'
+  ];
+  static const school = ['colegio', 'escuela', 'universidad', 'school', 'tuition'];
+  static const meals = ['cafe', 'almuerzo', 'cena', 'pizza', 'coffee', 'breakfast', 'lunch', 'dinner'];
+  static const cinema = ['cine', 'movie', 'cinemark', 'supercines', 'multicines'];
+  static const streaming = ['netflix', 'spotify', 'disney', 'hbo'];
+}
+
 // ============================================================================
 // MOTOR INTELIGENTE DE LENGUAJE NATURAL (REGISTRO EN 3 SEGUNDOS)
 // ============================================================================
@@ -91,41 +115,26 @@ class SmartInputParser {
         numbers.last;
   }
 
-  // Palabras frecuentes y una parte del nombre de la categoría que les corresponde. También los comercios que un
-  // banco del Ecuador escribe solo con su nombre. Los supermercados no hacen falta: es lo que queda sin otra pista.
+  // Cada lista de palabras con una parte del nombre de la categoría que les corresponde. Los supermercados no hacen
+  // falta: es lo que queda sin otra pista.
   static const _knownWords = [
     (['honorario', 'cobro', 'abono'], 'honorario'),
     // Antes que "uber", por Uber Eats.
-    (['eats', 'pedidosya', 'rappi', 'kfc', 'mcdonald', 'restaurante', 'restaurant'], 'restaurante'),
-    ([
-      'taxi', 'uber', 'bus', 'gasolina', 'gasoline', 'parking', //
-      'didi', 'indrive', 'cabify', 'primax', 'petroecuador', 'terpel', 'mobil',
-      'gasolinera', 'combustible', 'peaje', 'parqueadero'
-    ], 'transporte'),
-    ([
-      'luz', 'agua', 'internet', 'plan', 'electricity', 'phone', //
-      'electrica', 'cnel', 'eeq', 'centrosur', 'epmaps', 'interagua', 'etapa',
-      'cnt', 'claro', 'movistar', 'tuenti', 'netlife', 'xtrim', 'puntonet'
-    ], 'servicio'),
-    ([
-      'farmacia', 'medico', 'medicina', 'pharmacy', 'doctor', 'medicine', //
-      'fybeca', 'sanasana', 'medicity', 'clinica', 'hospital', 'dentista'
-    ], 'salud'),
-    (['colegio', 'escuela', 'universidad', 'school', 'tuition'], 'educa'),
-    ([
-      'cafe', 'cine', 'almuerzo', 'cena', 'salida', 'pizza', //
-      'coffee', 'movie', 'breakfast', 'lunch', 'dinner'
-    ], 'restaurante'),
-    ([
-      'cine', 'salida', 'movie', //
-      'netflix', 'spotify', 'disney', 'hbo', 'cinemark', 'supercines', 'multicines'
-    ], 'ocio'),
+    (KnownWords.delivery, 'restaurante'),
+    (KnownWords.transport, 'transporte'),
+    ([...KnownWords.utilities, ...KnownWords.internet, ...KnownWords.phone], 'servicio'),
+    (KnownWords.health, 'salud'),
+    (KnownWords.school, 'educa'),
+    (KnownWords.meals, 'restaurante'),
+    ([...KnownWords.cinema, ...KnownWords.streaming, 'salida'], 'ocio'),
+    ([...KnownWords.cinema, 'salida'], 'restaurante'),
   ];
 
-  static Set<String> _words(String text) =>
+  static Set<String> wordsOf(String text) =>
       normalizeText(text).split(RegExp(r'[^a-z0-9ñ]+')).toSet();
 
-  static bool _mentions(Set<String> words, List<String> options) =>
+  /// Si [words] tiene una de las [options], también en plural.
+  static bool mentions(Set<String> words, List<String> options) =>
       options.any((o) => words.contains(o) || words.contains('${o}s'));
 
   /// Si los dos textos comparten una palabra que dice algo, como "luz" en "PAGO LUZ" y "Luz de la casa".
@@ -135,8 +144,8 @@ class SmartInputParser {
       'una', 'uno', 'pos', 'casa', 'hogar', 'cuota', 'servicio', //
       'payment', 'bill', 'the', 'for', 'and', 'home', 'house', 'month', 'service'
     };
-    final words = _words(a);
-    return _words(b).any((w) =>
+    final words = wordsOf(a);
+    return wordsOf(b).any((w) =>
         w.length > 2 &&
         !common.contains(w) &&
         double.tryParse(w) == null &&
@@ -146,7 +155,7 @@ class SmartInputParser {
   /// La categoría del [type] que mejor va con el texto. Null si no hay ninguna de ese tipo.
   static CategoryModel? suggestCategory(
       String text, List<CategoryModel> categories, int type) {
-    final words = _words(text);
+    final words = wordsOf(text);
     final options = categories.where((c) => c.type == type).toList();
     CategoryModel? categoryNamed(String part) =>
         options.where((c) => normalizeText(c.name).contains(part)).firstOrNull;
@@ -154,12 +163,12 @@ class SmartInputParser {
     // Primero, una categoría cuyo nombre comparte una palabra con el texto. Sirve también
     // para las que crea la persona. Después, palabras conocidas.
     CategoryModel? found = options
-        .where((c) => _words('${c.name} ${trFilled(c.name)}')
+        .where((c) => wordsOf('${c.name} ${trFilled(c.name)}')
             .any((w) => w.length > 3 && words.contains(w)))
         .firstOrNull;
     if (found == null) {
       for (final (keywords, part) in _knownWords) {
-        if (_mentions(words, keywords)) found = categoryNamed(part);
+        if (mentions(words, keywords)) found = categoryNamed(part);
         if (found != null) break;
       }
     }
@@ -190,8 +199,9 @@ class SmartInputParser {
         .trim();
 
     final lower = normalizeText(text);
-    final words = _words(text);
-    bool mentions(List<String> options) => _mentions(words, options);
+    final words = wordsOf(text);
+    bool mentions(List<String> options) =>
+        SmartInputParser.mentions(words, options);
 
     final isIncome = mentions([
       'sueldo', 'ingreso', 'abono', 'cobro', 'salario', 'honorario', //

@@ -15,6 +15,7 @@ import 'offline.dart';
 import 'planning.dart';
 import 'providers.dart';
 import 'shopping.dart';
+import 'sri_expenses.dart';
 import 'storage.dart';
 
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient(
@@ -607,7 +608,7 @@ class LocalHouseholdActions implements HouseholdActions {
   @override
   Future<void> restore(Backup copy) async {
     await copy.restore(_user);
-    for (final provider in [
+    for (final provider in <ProviderOrFamily>[
       accountsProvider,
       categoriesProvider,
       transactionsListProvider,
@@ -617,6 +618,7 @@ class LocalHouseholdActions implements HouseholdActions {
       householdMembersProvider,
       childrenProvider,
       shoppingProvider,
+      sriSettingsProvider,
     ]) {
       _ref.invalidate(provider);
     }

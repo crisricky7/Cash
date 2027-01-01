@@ -113,6 +113,7 @@ void main() {
       {...data}..remove('accounts'),
       {...data, 'tx': [3]},
       {...data, 'shopping': [{'name': 5}]},
+      {...data, 'sri': [{'dependents': 'two'}]},
     ]) {
       final backup = Backup.parse(jsonEncode({...good, 'data': broken}));
       await expectLater(backup.restore(ana), throwsA(isA<CashActionException>()));

@@ -18,6 +18,7 @@ import 'language.dart';
 import 'models.dart';
 import 'providers.dart';
 import 'shopping.dart';
+import 'sri_expenses.dart';
 import 'storage.dart';
 
 // ============================================================================
@@ -32,7 +33,7 @@ class Backup {
   static const _ofDevice = 1, _ofHousehold = 2;
   static const _parts = [
     'accounts', 'categories', 'tx', 'installments', 'goals', 'bills', //
-    'members', 'children', 'shopping'
+    'members', 'children', 'shopping', 'sri'
   ];
 
   final DateTime savedAt;
@@ -186,6 +187,7 @@ class Backup {
     CashStorageEngine.getMembers(email);
     LocalChores(email).profiles();
     LocalShopping(email).list();
+    SriSettings.load(email);
   }
 }
 

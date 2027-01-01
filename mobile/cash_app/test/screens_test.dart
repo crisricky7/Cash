@@ -7,6 +7,7 @@ import 'package:cash_app/home_shell.dart';
 import 'package:cash_app/language.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/providers.dart';
+import 'package:cash_app/sri_expenses.dart';
 import 'package:cash_app/storage.dart';
 import 'package:cash_app/theme.dart';
 import 'package:cash_app/updates.dart';
@@ -60,6 +61,10 @@ void main() {
             categoryName: category, accountName: bank, memberName: who, memberId: id, date: DateTime.now()),
       TxItem(id: 't3', description: 'Taxi', amount: 4, type: 2, categoryName: category, accountName: bank,
           memberName: 'Ana Demo', memberId: '1', date: DateTime.now().subtract(const Duration(days: 345))),
+      // One that does not count for the SRI, and two that do not say their type.
+      for (final name in ['Uber', 'Netlife', 'Booking'])
+        TxItem(id: name, description: name, amount: 1234.56, type: 2, categoryName: category, accountName: bank,
+            memberName: 'Luis Demo', memberId: '2', date: DateTime(sriYearOf(DateTime.now()), 3)),
     ]);
     await CashStorageEngine.saveMembers(_email, [
       ...CashStorageEngine.getMembers(_email),
@@ -129,6 +134,21 @@ void main() {
       await tester.pumpAndSettle();
       await screens.checkForm();
     }
+
+    container.read(navIndexProvider.notifier).state = 2;
+    container.read(copilotSubTabProvider.notifier).state = 2;
+    await tester.pumpAndSettle();
+    screens.place = 'Expenses for the SRI';
+    await screens.press(find.byType(ListView).first, find.text(shown('Gastos personales para el SRI')));
+    final expenses = find.byType(ListView).last;
+    for (final type in SriType.values) {
+      await screens.press(expenses, find.text(type.label));
+    }
+    await screens.goDown(expenses);
+    screens.place = 'The type of an expense';
+    if (await screens.press(expenses, find.text('Netlife'))) await screens.checkForm();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     container.read(navIndexProvider.notifier).state = 0;
     await tester.pumpAndSettle();

@@ -39,7 +39,7 @@ Future<void> saveMovements(
     await save(
         button,
         '${appName.toLowerCase()}-movimientos-$day.xlsx',
-        writeSpreadsheet(tr('Movimientos'), [
+        writeSpreadsheet({tr('Movimientos'): [
           [
             tr('Fecha'), tr('Tipo'), tr('Categoría'), tr('Descripción'), //
             tr('Cuenta'), tr('Cuenta destino'), tr('Persona'), tr('Monto (USD)')
@@ -59,8 +59,8 @@ Future<void> saveMovements(
               t.memberName,
               t.amount,
             ]
-        ]),
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        ]}),
+        spreadsheetType);
   });
 }
 

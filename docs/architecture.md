@@ -84,6 +84,7 @@ The app has two modes, chosen when it is built. Without `CASH_API_URL`, the data
 - **Photos of invoices** are read by the phone. `packages/text_reader` gives the lines and where they are, and `receipt.dart` decides which one is the shop, the date, the VAT and the total. If it finds no total, the field stays empty: it does not guess.
 - **Excel files** are read and written by `spreadsheet.dart`, without a plugin. A written date or amount keeps its type, because a CSV depends on the language of each Excel.
 - **Bank statements** end as rows of text cells, whatever the file is. `spreadsheet.dart` turns `.xlsx`, `.xls` and HTML tables into them, and `bank_statement.dart` finds the columns by their titles.
+- **The types of the SRI** are not stored in the movements. `sri_expenses.dart` works them out each time from what the person chose, the words of the text and the category, in that order. `KnownWords` has the words that say both the category and the type. The choices stay on the device, because each person files their own annex.
 - **What is owed** is an account with a negative balance: a loan with the name of the person, or a credit card. Paying it is a transfer, so nothing is counted twice as an expense.
 - **Release builds** leave out the code that seems unused, so what only exists by its name needs a keep rule, as in `packages/text_reader/android/consumer-rules.pro`. `tool/test_release.sh` runs one on the emulator.
 - **Rules about money**, such as due dates, budgets and who owes whom, are functions without state in `money.dart` and `planning.dart`.

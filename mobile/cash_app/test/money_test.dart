@@ -106,7 +106,7 @@ void main() {
       expect({
         for (final text in [
           'POS 0012 PRIMAX QUITO', 'UBER *TRIP', 'UBER *EATS', 'Netflix.com', 'FYBECA 120', 'CNEL EP PLANILLA', //
-          'Restaurante El Sol', "McDonald's", 'MI COMISARIATO', 'SUPERMAXI'
+          'Restaurante El Sol', "McDonald's", 'MI COMISARIATO', 'SUPERMAXI', 'Gas'
         ])
           text: SmartInputParser.suggestCategory(text, own, 2)!.name.split(RegExp('[ ,]')).first
       }, {
@@ -120,7 +120,16 @@ void main() {
         "McDonald's": 'Restaurantes',
         'MI COMISARIATO': 'Supermercado',
         'SUPERMAXI': 'Supermercado',
+        'Gas': 'Servicios',
       });
+    });
+
+    test('the cinema is leisure, or goes with the restaurants when they share a category', () {
+      CategoryModel category(String name) => CategoryModel(id: name, name: name, type: 2, monthlyBudget: 0);
+      String of(List<String> names) =>
+          SmartInputParser.suggestCategory('Cine', [for (final name in names) category(name)], 2)!.name;
+      expect(of(['Alimentación', 'Restaurantes', 'Ocio']), 'Ocio');
+      expect(of(['Alimentación', 'Restaurantes']), 'Restaurantes');
     });
 
     test('a named account wins', () {

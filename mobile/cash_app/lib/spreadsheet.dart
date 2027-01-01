@@ -70,11 +70,14 @@ Sheet? readHtmlTables(String text) {
 String _numberText(double value) =>
     value.toStringAsFixed(value == value.roundToDouble() ? 0 : 6);
 
-/// Un .xlsx con una hoja, que se llama [name]. La primera fila son los títulos.
+/// El tipo de lo que escribe [writeSpreadsheet].
+const spreadsheetType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/// Un .xlsx con una hoja por cada nombre de [sheets]. En todas, la primera fila son los títulos.
 ///
 /// Un [DateTime] queda como fecha y un número como monto, para sumar y filtrar en cualquier idioma. Un CSV no sirve
 /// para eso: con el idioma del Ecuador, Excel usa la coma para los decimales y lo abre todo en una columna.
-Uint8List writeSpreadsheet(String name, List<List<Object>> rows) {
+Uint8List writeSpreadsheet(Map<String, List<List<Object>>> sheets) {
   // Hay signos que XML no admite, como los que quedan al copiar de algunos programas.
   String escape(String text) => XmlText(
           text.replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]'), ''))
@@ -91,20 +94,33 @@ Uint8List writeSpreadsheet(String name, List<List<Object>> rows) {
   const package = 'http://schemas.openxmlformats.org/package/2006';
   const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   const font = '<sz val="11"/><name val="Calibri"/>';
+  final numbered = [
+    for (final (i, MapEntry(:key, :value)) in sheets.entries.indexed)
+      (i + 1, key, value)
+  ];
   final parts = {
     '[Content_Types].xml': '<Types xmlns="$package/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
         '<Override PartName="/xl/workbook.xml" ContentType="$type.sheet.main+xml"/>'
         '<Override PartName="/xl/styles.xml" ContentType="$type.styles+xml"/>'
-        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="$type.worksheet+xml"/></Types>',
+        '${[
+      for (final (n, _, _) in numbered)
+        '<Override PartName="/xl/worksheets/sheet$n.xml" ContentType="$type.worksheet+xml"/>'
+    ].join()}</Types>',
     '_rels/.rels': '<Relationships xmlns="$package/relationships">'
         '<Relationship Id="rId1" Type="$links/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     'xl/workbook.xml': '<workbook xmlns="$main" xmlns:r="$links"><bookViews><workbookView/></bookViews>'
-        '<sheets><sheet name="${escape(name)}" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        '<sheets>${[
+      for (final (n, name, _) in numbered)
+        '<sheet name="${escape(name)}" sheetId="$n" r:id="rId$n"/>'
+    ].join()}</sheets></workbook>',
     'xl/_rels/workbook.xml.rels': '<Relationships xmlns="$package/relationships">'
-        '<Relationship Id="rId1" Type="$links/worksheet" Target="worksheets/sheet1.xml"/>'
-        '<Relationship Id="rId2" Type="$links/styles" Target="styles.xml"/></Relationships>',
+        '${[
+      for (final (n, _, _) in numbered)
+        '<Relationship Id="rId$n" Type="$links/worksheet" Target="worksheets/sheet$n.xml"/>'
+    ].join()}'
+        '<Relationship Id="rId0" Type="$links/styles" Target="styles.xml"/></Relationships>',
     // Los formatos 14 y 4 son la fecha y el monto como se escriben en el idioma de cada Excel.
     'xl/styles.xml': '<styleSheet xmlns="$main">'
         '<fonts count="2"><font>$font</font><font><b/>$font</font></fonts>'
@@ -112,14 +128,15 @@ Uint8List writeSpreadsheet(String name, List<List<Object>> rows) {
         '<borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0"/></cellStyleXfs>'
         '<cellXfs count="4"><xf numFmtId="0" fontId="0"/><xf numFmtId="14" fontId="0" applyNumberFormat="1"/>'
         '<xf numFmtId="4" fontId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" applyFont="1"/></cellXfs></styleSheet>',
-    'xl/worksheets/sheet1.xml': '<worksheet xmlns="$main"><sheetViews><sheetView workbookViewId="0">'
-        '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
-        '<cols><col min="1" max="${rows.first.length}" width="22" customWidth="1"/></cols><sheetData>'
-        '${[
-      for (final (i, row) in rows.indexed)
-        '<row>${row.map((v) => cell(v, isTitle: i == 0)).join()}</row>'
-    ].join()}'
-        '</sheetData></worksheet>',
+    for (final (n, _, rows) in numbered)
+      'xl/worksheets/sheet$n.xml': '<worksheet xmlns="$main"><sheetViews><sheetView workbookViewId="0">'
+          '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+          '<cols><col min="1" max="${rows.first.length}" width="22" customWidth="1"/></cols><sheetData>'
+          '${[
+        for (final (i, row) in rows.indexed)
+          '<row>${row.map((v) => cell(v, isTitle: i == 0)).join()}</row>'
+      ].join()}'
+          '</sheetData></worksheet>',
   };
   final zip = Archive();
   for (final MapEntry(:key, :value) in parts.entries) {
