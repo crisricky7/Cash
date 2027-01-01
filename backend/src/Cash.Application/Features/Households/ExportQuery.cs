@@ -34,7 +34,8 @@ public class ExportQueryHandler(IUnitOfWork unitOfWork) : IRequestHandler<Export
             [.. (await unitOfWork.Goals.GetAllAsync(ct)).OrderBy(g => g.TargetDate).Select(g => new ImportedGoal(g.Title, g.TargetAmount, g.CurrentAmount, g.TargetDate))],
             await ChildrenAsync(ct),
             [.. (await unitOfWork.Shopping.GetAllAsync(ct)).OrderBy(i => i.CreatedAt).Select(i => new ImportedShoppingItem(
-                i.Name, i.Quantity, i.Price, i.IsChecked, i.CreatedAt, i.BoughtAt, i.AddedBy))]);
+                i.Name, i.Quantity, i.Price, i.IsChecked, i.CreatedAt, i.BoughtAt, i.AddedBy))],
+            [.. (await unitOfWork.Pantry.GetAllAsync(ct)).OrderBy(i => i.Name).Select(i => new ImportedPantryItem(i.Name, i.Level, i.ExpiresOn))]);
     }, ct);
 
     private async Task<IReadOnlyList<ImportedChild>> ChildrenAsync(CancellationToken ct)

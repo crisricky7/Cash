@@ -194,6 +194,7 @@ app.MapPlanningEndpoints();
 app.MapFamilyEndpoints();
 app.MapChoresEndpoints();
 app.MapShoppingEndpoints();
+app.MapPantryEndpoints();
 
 app.Run();
 

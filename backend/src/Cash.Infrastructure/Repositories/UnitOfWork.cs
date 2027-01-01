@@ -140,6 +140,24 @@ public class ShoppingRepository(CashDbContext context) : Repository<ShoppingItem
         _context.ShoppingItems.Where(i => ids.Contains(i.Id) && i.BoughtAt == null).ExecuteUpdateAsync(s => s.SetProperty(i => i.BoughtAt, boughtAtUtc), ct);
 }
 
+public class PantryRepository(CashDbContext context) : Repository<PantryItem>(context), IPantryRepository
+{
+    public Task<PantryItem?> FindByNameAsync(string name, CancellationToken ct = default)
+    {
+        var text = PlainText.Of(name);
+        return _context.PantryItems.AsNoTracking().FirstOrDefaultAsync(i => PlainText.Sql(i.Name) == text, ct);
+    }
+
+    public async Task RestockAsync(IReadOnlyCollection<Guid> shoppingItemIds, CancellationToken ct = default)
+    {
+        var names = await _context.ShoppingItems.Where(i => shoppingItemIds.Contains(i.Id)).Select(i => i.Name).ToListAsync(ct);
+        var texts = names.Select(PlainText.Of).ToArray();
+        foreach (var item in await _context.PantryItems.Where(i => texts.Contains(PlainText.Sql(i.Name))).ToListAsync(ct))
+            item.SetLevel(PantryLevel.Enough);
+        await _context.SaveChangesAsync(ct);
+    }
+}
+
 public class InvitationRepository(CashDbContext context) : Repository<HouseholdInvitation>(context), IInvitationRepository
 {
     public Task<HouseholdInvitation?> GetByTokenAsync(string token, CancellationToken ct = default) =>
@@ -166,6 +184,7 @@ public class UnitOfWork(CashDbContext context) : IUnitOfWork
     public IRepository<ChoreCompletion> ChoreCompletions { get; } = new Repository<ChoreCompletion>(context);
     public IRepository<ScreenTimeEntry> ScreenTime { get; } = new Repository<ScreenTimeEntry>(context);
     public IShoppingRepository Shopping { get; } = new ShoppingRepository(context);
+    public IPantryRepository Pantry { get; } = new PantryRepository(context);
 
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {

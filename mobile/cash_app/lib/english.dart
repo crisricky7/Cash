@@ -901,6 +901,38 @@ const english = <String, String>{
   '¿Quitar {} de la lista de compras?': 'Remove {} from the shopping list?',
   'Editar producto': 'Edit product',
   'Producto': 'Product',
+  'Despensa': 'Pantry',
+  'Anota lo que hay en casa': 'Write down what you have at home',
+  'No falta nada': 'Nothing is missing',
+  'Caducados: {}': 'Expired: {}',
+  'Por caducar: {}': 'Expiring soon: {}',
+  'Por reponer: {}': 'To restock: {}',
+  'Hay': 'Enough',
+  'Queda poco': 'Running low',
+  'Se acabó': 'Ran out',
+  'Caduca hoy': 'Expires today',
+  'Caduca mañana': 'Expires tomorrow',
+  'Caducó ayer': 'Expired yesterday',
+  'Caducó hace {} días': 'Expired {} days ago',
+  'Caduca en {} días': 'Expires in {} days',
+  'Caduca el {}': 'Expires on {}',
+  '{} está en la lista de compras.': '{} is on the shopping list.',
+  '{} sigue en la lista de compras.': '{} is still on the shopping list.',
+  'Agregar lo que hay en casa': 'Add what you have at home',
+  'Arroz, aceite, jabón': 'Rice, oil, soap',
+  'La despensa está vacía. Escribe lo que siempre tienes en casa y separa varios productos con comas.':
+      'The pantry is empty. Write what you always keep at home, with commas between products.',
+  'Cuando algo se acabe o quede poco, cámbialo aquí y pasa a la lista de compras. Al registrar la compra, vuelve a "Hay".':
+      'When something runs out or is running low, change it here and it goes to the shopping list. When you record the purchase, it goes back to "Enough".',
+  'Pasar a la lista de compras ({})': 'Move to the shopping list ({})',
+  'En la lista de compras': 'On the shopping list',
+  'Cuánto queda de {}': 'How much {} is left',
+  'Poner fecha de caducidad (opcional)': 'Set an expiry date (optional)',
+  'Escribe un nombre.': 'Enter a name.',
+  'Quitar de la despensa': 'Remove from the pantry',
+  '¿Quitar {} de la despensa?': 'Remove {} from the pantry?',
+  'Ya hay un producto con ese nombre en la despensa.':
+      'There is already a product with that name in the pantry.',
   'Cantidad (opcional)': 'Quantity (optional)',
   'Precio total aproximado (opcional)': 'Approximate total price (optional)',
   'Escribe concepto y monto. Ejemplo: "Almuerzo 8.50 deuna" o "Sueldo 1200"':
@@ -1193,6 +1225,7 @@ const englishFilled = <String, String>{
   'Los minutos de una tarea no son válidos.':
       'The minutes of a chore are not valid.',
   'Marca lo que compraste.': 'Check what you bought.',
+  'Elige cuánto queda.': 'Choose how much is left.',
   'No hay un hogar activo.': 'There is no active household.',
   'Otra persona cambió este dato. Vuelve a intentarlo.':
       'Another person changed this. Try again.',
@@ -1239,6 +1272,7 @@ const englishFilled = <String, String>{
   'La contraseña debe tener al menos {} caracteres.':
       'The password must have at least {} characters.',
   'La lista admite hasta {} productos.': 'The list can have up to {} products.',
+  'La despensa admite hasta {} productos.': 'The pantry can have up to {} products.',
   'Los minutos de {} no son válidos.': 'The minutes of {} are not valid.',
   'Pide entre 1 y {} movimientos.': 'Ask for between 1 and {} transactions.',
   'Se pueden pasar hasta {} movimientos.':

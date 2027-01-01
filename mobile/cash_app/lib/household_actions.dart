@@ -14,6 +14,7 @@ import 'movements.dart';
 import 'offline.dart';
 import 'planning.dart';
 import 'providers.dart';
+import 'pantry.dart';
 import 'shopping.dart';
 import 'sri_expenses.dart';
 import 'storage.dart';
@@ -618,6 +619,7 @@ class LocalHouseholdActions implements HouseholdActions {
       householdMembersProvider,
       childrenProvider,
       shoppingProvider,
+      pantryProvider,
       sriSettingsProvider,
     ]) {
       _ref.invalidate(provider);
@@ -731,6 +733,7 @@ class SharedHouseholdActions implements HouseholdActions {
         'family',
         'children',
         'shopping',
+        'pantry',
         'reports/months'
       ];
       final answers =
@@ -1021,6 +1024,10 @@ class SharedHouseholdActions implements HouseholdActions {
     _ref.read(shoppingProvider.notifier).state = ShoppingList.fromServer(
         data['shopping'],
         _snapshotUser == null ? const {} : PendingChecks.load(_snapshotUser!));
+    _ref.read(pantryProvider.notifier).state = [
+      // Lo guardado por una versión anterior no la tiene.
+      for (final i in data['pantry'] ?? []) PantryItem.fromJson(i)
+    ];
   }
 
   static EmailInvitation _invitation(dynamic i) => EmailInvitation(
@@ -1520,6 +1527,7 @@ final isHouseholdEmptyProvider = Provider<bool>((ref) {
       ref.watch(childrenProvider).isEmpty &&
       shopping.items.isEmpty &&
       shopping.frequent.isEmpty &&
+      ref.watch(pantryProvider).isEmpty &&
       ref.watch(accountsProvider).every((a) => a.balance == 0);
 });
 
@@ -1604,5 +1612,6 @@ Map<String, dynamic> deviceData(String email) {
     ],
     'children': LocalChores(email).forServer(),
     'shopping': LocalShopping(email).forServer(),
+    'pantry': LocalPantry.forServer(LocalPantry(email).list()),
   };
 }

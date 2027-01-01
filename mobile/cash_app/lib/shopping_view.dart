@@ -8,12 +8,13 @@ import 'language.dart';
 import 'payments.dart';
 import 'money.dart';
 import 'offline.dart';
+import 'pantry_view.dart';
 import 'providers.dart';
 import 'shopping.dart';
 import 'theme.dart';
 
 
-/// El acceso a la lista desde Hoy.
+/// El acceso a la lista y a la despensa desde Hoy.
 class ShoppingCard extends ConsumerWidget {
   const ShoppingCard({super.key});
 
@@ -24,21 +25,25 @@ class ShoppingCard extends ConsumerWidget {
     return Card(
       margin: const EdgeInsets.only(top: 16),
       clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        leading: Icon(Icons.shopping_cart_outlined,
-            color: context.scheme.primary),
-        title: Text(tr('Lista de compras'),
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-        subtitle: Text(items.isEmpty
-            ? tr('Anota lo que falta en casa')
-            : [
-                tr('{} por comprar', [items.length]),
-                if (total > 0) tr('cerca de {}', [currency.format(total)])
-              ].join(' • ')),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const ShoppingPage())),
-      ),
+      child: Column(children: [
+        ListTile(
+          leading: Icon(Icons.shopping_cart_outlined,
+              color: context.scheme.primary),
+          title: Text(tr('Lista de compras'),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          subtitle: Text(items.isEmpty
+              ? tr('Anota lo que falta en casa')
+              : [
+                  tr('{} por comprar', [items.length]),
+                  if (total > 0) tr('cerca de {}', [currency.format(total)])
+                ].join(' • ')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ShoppingPage())),
+        ),
+        const Divider(height: 1),
+        const PantryTile(),
+      ]),
     );
   }
 }

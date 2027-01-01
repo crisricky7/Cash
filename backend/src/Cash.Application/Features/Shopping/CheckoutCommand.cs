@@ -6,7 +6,7 @@ using MediatR;
 
 namespace Cash.Application.Features.Shopping;
 
-/// <summary>Records one expense for the items bought and takes them off the list. Sending the same <paramref name="Id"/> again changes nothing.</summary>
+/// <summary>Records one expense for the items bought and takes them off the list. The pantry has enough of them again. Sending the same <paramref name="Id"/> again changes nothing.</summary>
 public record CheckoutCommand(Guid Id, Guid AccountId, Guid CategoryId, decimal Amount, string? Description, IReadOnlyList<Guid>? ItemIds) : IRequest<Guid>;
 
 public class CheckoutCommandHandler(IUnitOfWork unitOfWork, Ledger ledger) : IRequestHandler<CheckoutCommand, Guid>
@@ -25,6 +25,7 @@ public class CheckoutCommandHandler(IUnitOfWork unitOfWork, Ledger ledger) : IRe
             if (await unitOfWork.Transactions.AnyAsync(t => t.Id == request.Id, ct)) return request.Id;
             throw new ConflictException("Otra persona cambió la lista. Revísala y vuelve a intentarlo.");
         }
+        await unitOfWork.Pantry.RestockAsync(ids, ct);
         var description = string.IsNullOrWhiteSpace(request.Description) ? "Compras" : request.Description;
         await ledger.RecordAsync(request.AccountId, request.CategoryId, request.Amount, TransactionType.Expense, description, id: request.Id, ct: ct);
         return request.Id;

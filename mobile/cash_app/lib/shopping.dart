@@ -7,6 +7,7 @@ import 'household_actions.dart';
 import 'language.dart';
 import 'models.dart';
 import 'offline.dart';
+import 'pantry.dart';
 import 'providers.dart';
 import 'storage.dart';
 
@@ -62,11 +63,19 @@ class ShoppingList {
   List<ShoppingItem> get checked => items.where((i) => i.isChecked).toList();
 
   /// Lo frecuente que falta en la lista.
-  List<ShoppingItem> get suggestions {
-    final onList = items.map((i) => i.name.toLowerCase()).toSet();
-    return frequent
-        .where((i) => !onList.contains(i.name.toLowerCase()))
-        .toList();
+  List<ShoppingItem> get suggestions =>
+      frequent.where((i) => find(i.name) == null).toList();
+
+  /// El producto de la lista que se llama así, si está.
+  ShoppingItem? find(String name) =>
+      items.where((i) => isSameProduct(i.name, name)).firstOrNull;
+
+  /// Uno nuevo con la cantidad y el precio de la última vez.
+  ShoppingItem again(String name) {
+    final before =
+        frequent.where((i) => isSameProduct(i.name, name)).firstOrNull;
+    return ShoppingItem(newMovementId(), name,
+        quantity: before?.quantity ?? '', price: before?.price);
   }
 
   /// Lee "arroz, 2 kg de papas, leche" como tres productos, con el precio de la última vez.
@@ -82,9 +91,8 @@ class ShoppingList {
         .firstMatch(text);
     final name = amount?.group(2) ?? text;
     final quantity = amount?.group(1) ?? '';
-    final before = frequent
-        .where((i) => i.name.toLowerCase() == name.toLowerCase())
-        .firstOrNull;
+    final before =
+        frequent.where((i) => isSameProduct(i.name, name)).firstOrNull;
     final sameQuantity = quantity.isEmpty || quantity == before?.quantity;
     return ShoppingItem(newMovementId(), name,
         quantity: quantity.isEmpty ? before?.quantity ?? '' : quantity,
@@ -292,7 +300,7 @@ class LocalShopping {
     final all = load();
     final bought = <String, List<Map<String, dynamic>>>{};
     for (final i in all.where((i) => i['boughtAt'] != null)) {
-      bought.putIfAbsent((i['name'] as String).toLowerCase(), () => []).add(i);
+      bought.putIfAbsent(productKey(i['name']), () => []).add(i);
     }
     int compareDates(Map<String, dynamic> a, Map<String, dynamic> b) =>
         (b['boughtAt'] as String).compareTo(a['boughtAt']);
@@ -387,5 +395,6 @@ class LocalShoppingActions implements ShoppingActions {
         _edit(all, i.id, {'boughtAt': now});
       }
     });
+    await LocalPantryActions(_ref).restock(items.map((i) => i.name));
   }
 }

@@ -228,7 +228,8 @@ public sealed class MembershipTests(CashApiFixture api)
                     [new(20, "Leer mucho", At(2)), new(-10, "Tiempo de uso", At(3))], 60, 480, 1200, new(2026, 1, 3), 10, new(90, 600, 1300)),
                 new("Bruno", null, [], [], [new(30, "Premio", At(4))])
             ],
-            [new("Arroz", "2 kg", 3.50m, true, At(4), null, "Luis Demo"), new("Leche", "", null, false, At(5), At(6), "Luis Demo")]);
+            [new("Arroz", "2 kg", 3.50m, true, At(4), null, "Luis Demo"), new("Leche", "", null, false, At(5), At(6), "Luis Demo")],
+            [new("Aceite", PantryLevel.Low), new("Yogur", PantryLevel.Enough, new(2026, 1, 9))]);
         var owner = await RegisterAsync();
         (await owner.Client.PostAsJsonAsync("/api/import", copy)).EnsureSuccessStatusCode();
         // Minutes in use do not run while the copy waits in a file.

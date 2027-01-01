@@ -12,6 +12,7 @@ import 'package:cash_app/movements.dart';
 import 'package:cash_app/offline.dart';
 import 'package:cash_app/planning.dart';
 import 'package:cash_app/providers.dart';
+import 'package:cash_app/pantry.dart';
 import 'package:cash_app/shopping.dart';
 import 'package:cash_app/sri_expenses.dart';
 import 'package:cash_app/storage.dart';
@@ -402,6 +403,17 @@ void main() {
     expect(listOf(member).items.where((i) => i.name == 'huevos'), hasLength(1));
     await shopping(member).delete(listOf(member).items.last);
 
+    // The pantry is shared too, and what is bought is there again.
+    SharedPantryActions pantry(_Person p) => SharedPantryActions(p.api, p.actions.refresh);
+    List<(String, PantryLevel, DateTime?)> pantryOf(_Person p) =>
+        [for (final i in p.read(pantryProvider)) (i.name, i.level, i.expiresOn)];
+    await pantry(owner).add(['arroz', 'Café']);
+    await pantry(owner).update(PantryItem(owner.read(pantryProvider).last.id, 'Café', expiresOn: DateTime(2027, 5, 2)));
+    await member.refresh();
+    await pantry(member).setLevel(member.read(pantryProvider).first, PantryLevel.out);
+    await owner.refresh();
+    expect(pantryOf(owner).toSet(), {('arroz', PantryLevel.out, null), ('Café', PantryLevel.enough, DateTime(2027, 5, 2))});
+
     // Paid once, even if the answer is lost and the person tries again.
     final beforeShopping = member.balance('Bolsillo');
     final purchase = newMovementId();
@@ -414,6 +426,9 @@ void main() {
     expect(member.balance('Bolsillo'), closeTo(beforeShopping - 4.75, 0.001));
     expect(listOf(member).items.map((i) => i.name), ['Leche']);
     expect(listOf(member).suggestions.map((i) => (i.name, i.price)), [('Arroz', 4.5)]);
+    expect(pantryOf(member).map((i) => i.$2).toSet(), {PantryLevel.enough});
+    await pantry(member).delete(member.read(pantryProvider).last);
+    expect(pantryOf(member), hasLength(1));
 
     // Errors arrive as text for the person.
     final used = owner.read(accountsProvider).firstWhere((a) => a.name == 'Banco Familiar');

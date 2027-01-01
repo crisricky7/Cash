@@ -256,11 +256,19 @@ class _AccountField extends ConsumerWidget {
       );
 }
 
-/// Una fecha de pago de un préstamo o de una tarjeta, que se puede dejar vacía.
+/// Una fecha que se puede dejar vacía: el pago de un préstamo o de una tarjeta, o cuándo caduca un producto.
 class DueDateField extends StatelessWidget {
   final DateTime? value;
   final ValueChanged<DateTime?> onChanged;
-  const DueDateField({required this.value, required this.onChanged});
+
+  /// Lo que dice sin fecha, y con ella. Si faltan, habla de un pago.
+  final String? emptyLabel;
+  final String Function(String date)? labelOf;
+  const DueDateField(
+      {required this.value,
+      required this.onChanged,
+      this.emptyLabel,
+      this.labelOf});
 
   Future<void> _pick(BuildContext context) async {
     final today = DateUtils.dateOnly(DateTime.now());
@@ -282,8 +290,9 @@ class DueDateField extends StatelessWidget {
               onPressed: () => _pick(context),
               icon: const Icon(Icons.event),
               label: Text(value == null
-                  ? tr('Poner fecha de pago (opcional)')
-                  : tr('Fecha de pago: {}', [_dateLabel(value!)])),
+                  ? emptyLabel ?? tr('Poner fecha de pago (opcional)')
+                  : labelOf?.call(_dateLabel(value!)) ??
+                      tr('Fecha de pago: {}', [_dateLabel(value!)])),
             ),
           ),
           if (value != null)

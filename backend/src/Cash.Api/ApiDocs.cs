@@ -75,7 +75,13 @@ public static class ApiDocs
         ["PUT /api/shopping/{id}"] = "Change a shopping item",
         ["PUT /api/shopping/{id}/checked"] = "Mark an item as in the cart, or not",
         ["DELETE /api/shopping/{id}"] = "Remove a shopping item",
-        ["POST /api/shopping/checkout"] = "Record one expense and remove what was bought",
+        ["POST /api/shopping/checkout"] = "Record one expense, remove what was bought and fill it up in the pantry",
+
+        ["GET /api/pantry"] = "List what there is at home",
+        ["POST /api/pantry"] = "Add a product to the pantry",
+        ["PUT /api/pantry/{id}"] = "Change the name or the expiry date of a product",
+        ["PUT /api/pantry/{id}/level"] = "Say how much is left of a product",
+        ["DELETE /api/pantry/{id}"] = "Remove a product from the pantry",
 
         ["GET /api/children"] = "List the children with their chores, requests and minutes",
         ["POST /api/children"] = "Add a child",
