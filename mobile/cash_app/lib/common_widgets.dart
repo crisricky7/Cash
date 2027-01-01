@@ -29,6 +29,18 @@ class SlowServerNote extends ConsumerWidget {
   }
 }
 
+/// La hora elegida, en minutos desde la medianoche. Es [minute] si se cancela.
+Future<int> pickHour(BuildContext context, int minute) async {
+  final picked = await showTimePicker(
+    context: context,
+    initialTime: TimeOfDay(hour: minute ~/ 60 % 24, minute: minute % 60),
+    builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!),
+  );
+  return picked == null ? minute : picked.hour * 60 + picked.minute;
+}
+
 // ============================================================================
 // UTILIDAD RESPONSIVA GLOBAL: MODAL ADAPTATIVO A PRUEBA DE TECLADO MÓVIL
 // ============================================================================

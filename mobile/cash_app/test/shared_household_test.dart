@@ -264,7 +264,8 @@ void main() {
             categoryName: food.name,
             accountName: 'Bolsillo',
             memberName: bought.memberName,
-            date: bought.date.subtract(const Duration(days: 62))));
+            // Two months before, on any day of the year.
+            date: DateTime(bought.date.year, bought.date.month - 2, 15)));
     await owner.actions.updateCategory(food,
         CategoryModel(id: food.id, name: 'Mercado', type: 2, monthlyBudget: 90));
     await owner.actions.updateBill(

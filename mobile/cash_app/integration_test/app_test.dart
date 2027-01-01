@@ -22,7 +22,17 @@ void main() {
       for (var i = 0; i < 300 && finder.evaluate().isEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      expect(finder, findsWidgets);
+      final texts = tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).nonNulls;
+      expect(finder, findsWidgets, reason: 'The screen shows: ${texts.join(' | ')}');
+    }
+
+    // The keyboard of the phone opens at its own pace, and moves what the test is about to touch.
+    Future<void> closeKeyboard() async {
+      FocusManager.instance.primaryFocus?.unfocus();
+      for (var i = 0; i < 50; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        if (i >= 5 && tester.view.viewInsets.bottom == 0) break;
+      }
     }
 
     Future<void> tap(Finder finder) async {
@@ -51,6 +61,7 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, label).first, text);
       await tester.pump();
     }
+    await closeKeyboard();
     await tap(find.text('Crear cuenta'));
     await tap(find.text('Ya lo guardé'));
 
@@ -74,6 +85,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Nombre del Familiar'), 'Luis');
     await tester.enterText(
         find.widgetWithText(TextField, 'Correo Electrónico del Familiar'), 'luis.$email');
+    await closeKeyboard();
     await tap(find.text('Crear invitación'));
     for (var i = 0; i < 300 && container.read(pendingInvitationsProvider).isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));
