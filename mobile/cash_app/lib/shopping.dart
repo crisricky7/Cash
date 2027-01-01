@@ -7,6 +7,7 @@ import 'household_actions.dart';
 import 'language.dart';
 import 'models.dart';
 import 'offline.dart';
+import 'pantry.dart';
 import 'providers.dart';
 import 'storage.dart';
 
@@ -67,6 +68,18 @@ class ShoppingList {
     return frequent
         .where((i) => !onList.contains(i.name.toLowerCase()))
         .toList();
+  }
+
+  /// El producto de la lista que se llama así, si está.
+  ShoppingItem? find(String name) =>
+      items.where((i) => isSameProduct(i.name, name)).firstOrNull;
+
+  /// Uno nuevo con la cantidad y el precio de la última vez.
+  ShoppingItem again(String name) {
+    final before =
+        frequent.where((i) => isSameProduct(i.name, name)).firstOrNull;
+    return ShoppingItem(newMovementId(), name,
+        quantity: before?.quantity ?? '', price: before?.price);
   }
 
   /// Lee "arroz, 2 kg de papas, leche" como tres productos, con el precio de la última vez.
@@ -387,5 +400,6 @@ class LocalShoppingActions implements ShoppingActions {
         _edit(all, i.id, {'boughtAt': now});
       }
     });
+    await LocalPantryActions(_ref).restock(items.map((i) => i.name));
   }
 }

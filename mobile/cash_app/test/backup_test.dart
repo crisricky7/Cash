@@ -7,6 +7,7 @@ import 'package:cash_app/files.dart';
 import 'package:cash_app/household_actions.dart';
 import 'package:cash_app/models.dart';
 import 'package:cash_app/providers.dart';
+import 'package:cash_app/pantry.dart';
 import 'package:cash_app/shopping.dart';
 import 'package:cash_app/storage.dart';
 import 'package:cash_app/today_view.dart';
@@ -53,6 +54,7 @@ void main() {
     await actions.addBill(RecurringBillModel(
         id: 'b1', title: 'Seguro', category: 'Transporte y Combustible', amount: 240, dueDay: 15, everyMonths: 12, dueMonth: 3));
     await container.read(shoppingActionsProvider).add(const [ShoppingItem('', 'Leche')]);
+    await container.read(pantryActionsProvider).add(['Arroz']);
     container.dispose();
     return Backup.of(ana.email, DateTime(2026, 12, 24)).text;
   }
@@ -89,6 +91,7 @@ void main() {
     final bill = container.read(recurringBillsProvider).single;
     expect((bill.title, bill.everyMonths, bill.dueMonth), ('Seguro', 12, 3));
     expect(container.read(shoppingProvider).items.single.name, 'Leche');
+    expect(container.read(pantryProvider).single.name, 'Arroz');
     final member = container.read(householdMembersProvider).single;
     expect((member.id, member.name, member.email, member.isOwner), (other.id, 'Ana Nueva', other.email, true));
     expect(container.read(transactionsListProvider).single.memberName, 'Ana Nueva');
@@ -132,6 +135,7 @@ void main() {
     expect(data['accounts'].first['balance'], -12.5);
     expect((data['bills'].single['name'], data['bills'].single['everyMonths']), ('Seguro', 12));
     expect(data['shopping'].single['name'], 'Leche');
+    expect(data['pantry'].single['name'], 'Arroz');
     expect({for (final key in globalPrefs.getKeys()) key: globalPrefs.get(key)}, before);
   });
 

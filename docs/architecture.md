@@ -52,6 +52,7 @@ erDiagram
     Household ||--o{ Category : has
     Household ||--o{ SavingsGoal : has
     Household ||--o{ ShoppingItem : has
+    Household ||--o{ PantryItem : has
     Household ||--o{ Child : has
     Account ||--o{ Transaction : "source of"
     Account |o--o{ Transaction : "destination of"

@@ -48,6 +48,7 @@ These features work in both modes:
 - Credit cards. The balance of a card is what is owed, so it is taken off the money to spend and the credit limit is never counted as money. A card can have a payment date each month, with reminders, and paying it is a transfer, because its purchases are already expenses.
 - Marking a bill as paid with a movement that is already recorded, without a second expense
 - A shopping list for the household. What was bought becomes one expense, and items can be checked without a connection.
+- A pantry with what there is at home. Each product is enough, running low or out, and can have an expiry date. What is running low or out goes to the shopping list, and recording the purchase fills it up again. Hoy counts what is missing and what expires within a week.
 - Bills that repeat every 1, 2, 3, 6 or 12 months, with how much to set aside each month
 - A backup file with everything recorded. The one of a device can be restored there, on another device or in an empty shared household, and the one of a shared household in another empty one. While the data is only on the device, Hoy asks for a new backup about once a month, and a new account can start from one.
 - Correcting movements, categories, bills and goals after saving them
@@ -81,7 +82,8 @@ In a shared household:
 | Transactions | `GET` and `POST /api/transactions`, `GET /api/transactions/recent`, `GET /api/transactions/search`, `PUT` and `DELETE /api/transactions/{id}` | List a month or the last 500, find any by text, amount, type, category, account, person and dates, in pages, record a movement, correct it, or delete it. Balances follow |
 | Catalogs | `GET /api/catalogs`, `POST`, `PUT` and `DELETE` under `/api/catalogs/accounts`, `POST`, `PUT` and `DELETE` under `/api/catalogs/categories`, `POST /api/catalogs/accounts/transfer` | Manage accounts and categories, and transfer between accounts |
 | Planning | `/api/bills`, `/api/installments`, `/api/goals` | Recurring bills, card installments and savings goals. `POST .../pay` records the expense, and `POST /api/bills/{id}/payments` links a recorded one. A bill in an income category is a recurring income. |
-| Shopping | `/api/shopping`, `POST /api/shopping/checkout` | The shared list. Checkout records one expense and removes what was bought. |
+| Shopping | `/api/shopping`, `POST /api/shopping/checkout` | The shared list. Checkout records one expense, removes what was bought and fills it up in the pantry. |
+| Pantry | `/api/pantry`, `PUT /api/pantry/{id}/level` | What there is at home, how much is left and when it expires |
 | Household | `GET /api/family`, `POST` and `DELETE` under `/api/family/invitations` | Members and invitations. Only the owner can invite. |
 | Membership | `PUT /api/family/owner`, `DELETE /api/family/members/{id}`, `POST /api/family/members/{id}/recovery-code`, `POST /api/family/join` | Change the owner, remove a person or leave, help someone recover their password, and join with an existing account |
 | Chores | `/api/children`, `/api/chores`, `/api/chore-requests` | Children, their chores, approvals, minutes, limits, timer and linked devices |
@@ -100,6 +102,7 @@ In a shared household:
 | Invoice reading | The web app does not read photos. The reader is tested with a drawn receipt on an emulator and a simulator, not with receipts from real shops, so it can miss a value or misread it. On Android it is [ML Kit](https://developers.google.com/ml-kit/terms), which sends Google metrics about its use, but never the photo or its text. |
 | Bank statements | Tested with files that six programs write, not with one from a real bank. A PDF is not read, and an Excel file with a password has to be opened and copied. |
 | Expenses for the SRI | An estimate. The VAT, which does not count, is only known for the invoices that say it, so the totals without it are a range. The app does not know which expenses have a valid invoice, and sends nothing to the SRI. `sri_expenses.dart` needs the values of each new year: the basic basket of January and the income that pays no tax. The limit of 2027 still uses the basket of 2026, and the higher one of Galápagos is missing. |
+| Pantry | It matches products by name, so "Papa" and "Papas" are two. It does not count units, and the phone does not notify what expires. |
 | Invitations | The owner sends the link themselves. Casmy sends no emails. Invitations expire after 7 days and only work for the invited email. |
 | Members | Up to 7 people per household. A person with data in their own household cannot join another one. |
 | Backup | The app reminds, but someone has to save the file. In a shared household only the owner can restore one, while the household is empty, and the other people and the children's devices join again. A copy with more than 50,000 movements cannot be restored in one. |

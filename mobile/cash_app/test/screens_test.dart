@@ -6,6 +6,7 @@ import 'package:cash_app/device_lock_view.dart';
 import 'package:cash_app/home_shell.dart';
 import 'package:cash_app/language.dart';
 import 'package:cash_app/models.dart';
+import 'package:cash_app/pantry.dart';
 import 'package:cash_app/providers.dart';
 import 'package:cash_app/sri_expenses.dart';
 import 'package:cash_app/storage.dart';
@@ -151,6 +152,28 @@ void main() {
     await tester.pumpAndSettle();
 
     container.read(navIndexProvider.notifier).state = 0;
+    await tester.pumpAndSettle();
+    screens.place = 'An empty pantry';
+    await screens.press(find.byType(ListView).first, find.text(shown('Despensa')));
+    await screens.goDown(find.byType(ListView).last);
+    final now = DateTime.now();
+    await LocalPantry(_email).save([
+      for (final (i, level) in [(0, PantryLevel.out), (1, PantryLevel.low), (2, PantryLevel.enough)])
+        PantryItem('$i', 'Compra de la semana en el supermercado', level: level),
+      for (final days in [-3, -1, 0, 1, 5, 90])
+        PantryItem('d$days', 'Sofía', expiresOn: DateTime(now.year, now.month, now.day + days)),
+    ]);
+    container.invalidate(pantryProvider);
+    screens.place = 'The pantry';
+    await screens.goDown(find.byType(ListView).last);
+    screens.place = 'How much is left';
+    await screens.press(find.byType(ListView).last, find.byTooltip(tr('Cuánto queda de {}', ['Sofía'])));
+    await screens.check();
+    await tester.tap(find.text(shown('Queda poco')).last);
+    await tester.pumpAndSettle();
+    screens.place = 'A product of the pantry';
+    if (await screens.press(find.byType(ListView).last, find.text('Sofía'))) await screens.checkForm();
+    await tester.pageBack();
     await tester.pumpAndSettle();
     screens.place = 'Movements';
     await screens.press(find.byType(ListView).first, find.text(shown('Buscar y ver todos')));

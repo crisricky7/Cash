@@ -94,6 +94,15 @@ public interface IShoppingRepository : IRepository<ShoppingItem>
     Task<int> MarkBoughtAsync(IReadOnlyCollection<Guid> ids, DateTime boughtAtUtc, CancellationToken cancellationToken = default);
 }
 
+public interface IPantryRepository : IRepository<PantryItem>
+{
+    /// <summary>Finds a product by its name, without looking at capitals or accents.</summary>
+    Task<PantryItem?> FindByNameAsync(string name, CancellationToken cancellationToken = default);
+
+    /// <summary>There is enough again of the products of the pantry that have the name of one of these shopping items.</summary>
+    Task RestockAsync(IReadOnlyCollection<Guid> shoppingItemIds, CancellationToken cancellationToken = default);
+}
+
 public interface IInvitationRepository : IRepository<HouseholdInvitation>
 {
     /// <summary>Finds an invitation from any household, for someone who has no account yet.</summary>
@@ -128,6 +137,7 @@ public interface IUnitOfWork : IDisposable
     IRepository<ChoreCompletion> ChoreCompletions { get; }
     IRepository<ScreenTimeEntry> ScreenTime { get; }
     IShoppingRepository Shopping { get; }
+    IPantryRepository Pantry { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken = default);
 

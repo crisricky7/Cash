@@ -16,6 +16,7 @@ import 'files.dart';
 import 'household_actions.dart';
 import 'language.dart';
 import 'models.dart';
+import 'pantry.dart';
 import 'providers.dart';
 import 'shopping.dart';
 import 'storage.dart';
@@ -32,7 +33,7 @@ class Backup {
   static const _ofDevice = 1, _ofHousehold = 2;
   static const _parts = [
     'accounts', 'categories', 'tx', 'installments', 'goals', 'bills', //
-    'members', 'children', 'shopping', 'sri'
+    'members', 'children', 'shopping', 'sri', 'pantry'
   ];
 
   final DateTime savedAt;
@@ -189,6 +190,7 @@ class Backup {
     CashStorageEngine.getMembers(email);
     LocalChores(email).profiles();
     LocalShopping(email).list();
+    LocalPantry(email).list();
   }
 }
 

@@ -6,6 +6,7 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Added
 
+- A pantry, `/api/pantry`: what there is at home, what is running low or ran out, and what expires. What runs out goes to the shopping list, and recording the purchase fills it up again. It is in the copies of a device and of a shared household. Adds the `Pantry` migration.
 - The personal expenses of a year for the SRI, in Copiloto: how much was spent in each of the six types that lower the income tax, the limit for the person's dependants, the estimated reduction and what is missing. `lib/sri_expenses.dart` gives each expense its type and remembers the corrections on the device and in its backup. The Excel file has a sheet with the totals and another one with every expense, so `writeSpreadsheet` takes several sheets.
 - "Gas" goes to the category of utilities.
 - "Ideas de tareas" adds several chores at a time from a list, with minutes and days already filled in. It only offers a child the ones they do not have.

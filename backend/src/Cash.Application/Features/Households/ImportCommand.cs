@@ -19,6 +19,7 @@ public record ImportedChild(string? Name, DateTimeOffset? TimerStartedAt, IReadO
     int? DailyLimitMinutes = null, int? AllowedFromMinute = null, int? AllowedToMinute = null, DateOnly? UsageDay = null, int UsageDayMinutes = 0,
     Chores.DayLimits? Weekend = null);
 public record ImportedShoppingItem(string? Name, string? Quantity, decimal? Price, bool IsChecked, DateTimeOffset CreatedAt, DateTimeOffset? BoughtAt, string? AddedBy = null);
+public record ImportedPantryItem(string? Name, PantryLevel Level = PantryLevel.Enough, DateOnly? ExpiresOn = null);
 public record ImportedGoal(string? Title, decimal TargetAmount, decimal CurrentAmount, DateTimeOffset TargetDate);
 
 /// <summary>
@@ -28,7 +29,8 @@ public record ImportedGoal(string? Title, decimal TargetAmount, decimal CurrentA
 public record ImportCommand(
     IReadOnlyList<ImportedAccount> Accounts, IReadOnlyList<ImportedCategory> Categories, IReadOnlyList<ImportedMovement> Movements,
     IReadOnlyList<ImportedBill> Bills, IReadOnlyList<ImportedInstallment> Installments, IReadOnlyList<ImportedGoal> Goals,
-    IReadOnlyList<ImportedChild>? Children = null, IReadOnlyList<ImportedShoppingItem>? Shopping = null) : IRequest;
+    IReadOnlyList<ImportedChild>? Children = null, IReadOnlyList<ImportedShoppingItem>? Shopping = null,
+    IReadOnlyList<ImportedPantryItem>? Pantry = null) : IRequest;
 
 public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUser, HouseholdCalendar calendar) : IRequestHandler<ImportCommand>
 {
@@ -105,6 +107,8 @@ public class ImportCommandHandler(IUnitOfWork unitOfWork, ICurrentUser currentUs
                 Name = Text(i.Name, "Producto"), Quantity = i.Quantity?.Trim() ?? "", Price = i.Price is > 0 ? Round(i.Price.Value) : null,
                 AddedBy = Text(i.AddedBy, currentUser.FullName), IsChecked = i.IsChecked, CreatedAt = i.CreatedAt.UtcDateTime, BoughtAt = i.BoughtAt?.UtcDateTime
             }, ct);
+        foreach (var i in request.Pantry ?? [])
+            await unitOfWork.Pantry.AddAsync(new PantryItem { Name = Text(i.Name, "Producto"), Level = Enum.IsDefined(i.Level) ? i.Level : PantryLevel.Enough, ExpiresOn = i.ExpiresOn }, ct);
         await unitOfWork.SaveChangesAsync(ct);
         return true;
     }, ct);

@@ -386,6 +386,32 @@ namespace Cash.Infrastructure.Persistence.Migrations
                     b.ToTable("Invitations");
                 });
 
+            modelBuilder.Entity("Cash.Domain.Entities.PantryItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("ExpiresOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HouseholdId");
+
+                    b.ToTable("PantryItems");
+                });
+
             modelBuilder.Entity("Cash.Domain.Entities.RecurringBill", b =>
                 {
                     b.Property<Guid>("Id")
@@ -725,6 +751,15 @@ namespace Cash.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Cash.Domain.Entities.HouseholdInvitation", b =>
+                {
+                    b.HasOne("Cash.Domain.Entities.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Cash.Domain.Entities.PantryItem", b =>
                 {
                     b.HasOne("Cash.Domain.Entities.Household", null)
                         .WithMany()
