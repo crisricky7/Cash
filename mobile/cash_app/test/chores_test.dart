@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cash_app/chores.dart';
 import 'package:cash_app/chores_view.dart';
 import 'package:cash_app/main.dart';
@@ -27,6 +29,17 @@ class _ChildApi extends ApiClient {
       : throw const CashActionException('No connection', noConnection: true);
   @override
   Future<dynamic> post(String path, Map<String, dynamic> body) async => stopped = path.endsWith('stop');
+}
+
+/// Saves each chore only when the test says so.
+class _SlowChores extends LocalChoreActions {
+  final gate = Completer<void>();
+  _SlowChores(super.ref);
+  @override
+  Future<void> addChore(List<String> childIds, String title, int minutes, ChoreRepeat repeat, {int days = everyDay}) async {
+    await gate.future;
+    await super.addChore(childIds, title, minutes, repeat, days: days);
+  }
 }
 
 void main() {
@@ -165,6 +178,35 @@ void main() {
     await tester.pump();
     expect(idea('Poner la mesa'), findsNothing);
     expect(idea('Leer un rato'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+  });
+
+  testWidgets('all the chosen chores are saved when the list closes before', (tester) async {
+    tester.view.physicalSize = const Size(500, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late final _SlowChores slow;
+    final container = ProviderContainer(overrides: [choreActionsProvider.overrideWith((ref) => slow = _SlowChores(ref))]);
+    container.read(authSessionProvider.notifier).state =
+        RegisteredUser(id: '1', fullName: 'Alex', email: _email, role: 'Titular', passwordHash: '');
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: container, child: const MaterialApp(home: Scaffold(body: ChoresView()))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ideas de tareas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Poner la mesa'));
+    await tester.tap(find.text('Leer un rato'));
+    await tester.pump();
+    await tester.tap(find.text('Agregar tareas'));
+    await tester.pump();
+    await tester.tapAt(const Offset(250, 5));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ChoreIdeasForm), findsNothing);
+    slow.gate.complete();
+    await tester.pumpAndSettle();
+    expect(container.read(childrenProvider).single.chores.map((c) => c.title), ['Poner la mesa', 'Leer un rato']);
     await tester.pumpWidget(const SizedBox());
     container.dispose();
   });

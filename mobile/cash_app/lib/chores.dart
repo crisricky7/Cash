@@ -149,7 +149,8 @@ class UseLimits {
   bool get isEmpty =>
       dailyMinutes == null && from == null && (weekend?.isEmpty ?? true);
 
-  DateTime _local(DateTime date) {
+  /// [date] con el reloj del hogar. Un teléfono en otro país puede estar en otro día.
+  DateTime atHome(DateTime date) {
     final offset = utcOffsetMinutes;
     return offset == null
         ? date
@@ -157,7 +158,7 @@ class UseLimits {
   }
 
   UseLimits _on(DateTime date) =>
-      _local(date).weekday >= DateTime.saturday ? weekend ?? this : this;
+      atHome(date).weekday >= DateTime.saturday ? weekend ?? this : this;
 
   /// Hasta cuándo se pueden usar los minutos si se empieza en [start]. Es [start] cuando no se puede.
   DateTime endFrom(DateTime start, int balance, int usedToday) {
@@ -165,7 +166,7 @@ class UseLimits {
     final minutes =
         daily == null ? balance : min(balance, max(0, daily - usedToday));
     final end = start.add(Duration(minutes: minutes));
-    final local = _local(start);
+    final local = atHome(start);
     // El viernes y el domingo terminan a medianoche si al día siguiente hay otros límites.
     final changesAtMidnight = weekend != null &&
         (local.weekday == DateTime.friday || local.weekday == DateTime.sunday);

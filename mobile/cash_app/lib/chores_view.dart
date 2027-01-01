@@ -744,7 +744,11 @@ class _ChoreIdeasFormState extends ConsumerState<ChoreIdeasForm> {
       ];
 
   Future<void> _save() async {
-    final chosen = _offered.where(_chosen.contains).toList();
+    // Se decide antes de guardar, porque la ventana puede cerrarse mientras tanto.
+    final chosen = [
+      for (final idea in _offered)
+        if (_chosen.contains(idea)) (idea, _missing(idea))
+    ];
     setState(() => _error = _childIds.isEmpty
         ? tr('Elige quién hará las tareas.')
         : chosen.isEmpty
@@ -753,9 +757,9 @@ class _ChoreIdeasFormState extends ConsumerState<ChoreIdeasForm> {
     if (_error != null) return;
     final actions = ref.read(choreActionsProvider);
     final saved = await runAction(context, () async {
-      for (final idea in chosen) {
+      for (final (idea, childIds) in chosen) {
         await actions.addChore(
-            _missing(idea), idea.title, idea.minutes, idea.repeat,
+            childIds, idea.title, idea.minutes, idea.repeat,
             days: idea.days);
         // Si otra falla, esta no se agrega dos veces.
         _chosen.remove(idea);

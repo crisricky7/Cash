@@ -91,14 +91,16 @@ const _choreDays = 14; // Con los de pagos, no pasa de los 64 de iPhone
 /// Uno por día con las tareas que faltan, desde el minuto [at] contado desde la medianoche.
 List<Reminder> choreReminders(
     List<ChildProfile> children, DateTime now, int at) {
-  final today = DateTime(now.year, now.month, now.day);
   final waiting = children.fold(0, (s, c) => s + c.requests.length);
   final reminders = <Reminder>[];
   for (var i = 0; i < _choreDays; i++) {
-    final day = DateTime(now.year, now.month, now.day + i);
+    final day = DateTime(now.year, now.month, now.day + i, at ~/ 60, at % 60);
     final parts = [
       for (final child in children)
-        if (child.chores.where((c) => c.isLeftOn(day, today)).toList()
+        if (child.chores
+                .where((c) => c.isLeftOn(
+                    child.limits.atHome(day), child.limits.atHome(now)))
+                .toList()
             case final left when left.isNotEmpty)
           '${child.name}: ${left.map((c) => c.title).join(', ')}',
       if (waiting > 0) tr('Por aprobar: {}', [waiting]),
@@ -110,7 +112,7 @@ List<Reminder> choreReminders(
     reminders.add((
       // Negativo, para no repetir el de un pago. Con otra hora es otro aviso.
       id: -(dayNumber * 24 * 60 + at),
-      at: DateTime(day.year, day.month, day.day, at ~/ 60, at % 60),
+      at: day,
       title: tr('Tareas de hoy'),
       body: parts.join(' • '),
     ));
@@ -230,29 +232,21 @@ const _choresKey = 'cash_chore_reminder_v1';
 final choreReminderProvider =
     StateProvider<int?>((ref) => globalPrefs.getInt(_choresKey));
 
-/// Mantiene los avisos al día con lo que falta pagar y hacer. Se observa mientras la app está abierta.
-final reminderSyncProvider = Provider<void>((ref) {
+/// Todos los avisos que tocan según lo que falta pagar y hacer, o null si los datos del hogar todavía no llegan.
+final _planProvider = Provider<List<Reminder>?>((ref) {
   final hasPayments = ref.watch(remindersOnProvider);
   final choresAt = ref.watch(choreReminderProvider);
-  if (!hasPayments && choresAt == null) return;
-  final device = ref.watch(reminderDeviceProvider);
   // Los avisos ya programados pasan al idioma nuevo.
   ref.watch(languageProvider);
-  ref.listen(authSessionProvider, (before, _) {
-    // Al salir o cambiar de hogar, los avisos anteriores ya no corresponden.
-    // Los del hogar nuevo se programan cuando llegan sus datos.
-    if (before != null) unawaited(device.replaceAll(const []));
-  });
   if (ref.watch(authSessionProvider) == null ||
-      // Los datos del hogar todavía no llegan.
-      ref.watch(accountsProvider).isEmpty) return;
+      ref.watch(accountsProvider).isEmpty) return null;
   ref.watch(todayProvider);
   final now = ref.read(clockProvider)();
   List<Reminder> ofChores(List<ChildProfile> children) =>
       choresAt == null ? const [] : choreReminders(children, now, choresAt);
   // Los perfiles se leen otra vez cada minuto, y casi siempre los avisos quedan iguales.
   ref.watch(childrenProvider.select((c) => ofChores(c).join()));
-  final reminders = [
+  return [
     if (hasPayments)
       ...plannedReminders(
           ref.watch(recurringBillsProvider),
@@ -262,6 +256,20 @@ final reminderSyncProvider = Provider<void>((ref) {
           loans: ref.watch(debtsProvider)),
     ...ofChores(ref.read(childrenProvider)),
   ];
+});
+
+/// Mantiene los avisos del teléfono al día. Se observa mientras la app está abierta.
+final reminderSyncProvider = Provider<void>((ref) {
+  if (!ref.watch(remindersOnProvider) &&
+      ref.watch(choreReminderProvider) == null) return;
+  final device = ref.watch(reminderDeviceProvider);
+  ref.listen(authSessionProvider, (before, _) {
+    // Al salir o cambiar de hogar, los avisos anteriores ya no corresponden.
+    // Los del hogar nuevo se programan cuando llegan sus datos.
+    if (before != null) unawaited(device.replaceAll(const []));
+  });
+  final reminders = ref.watch(_planProvider);
+  if (reminders == null) return;
   // Una actualización cambia varias listas seguidas.
   final timer = Timer(const Duration(seconds: 1),
       () => unawaited(device.replaceAll(reminders)));
@@ -287,8 +295,9 @@ class RemindersSwitch extends ConsumerWidget {
     if (isOn && !await _isAllowed(context, device)) return;
     // Primero se apaga, para que nada los programe otra vez mientras se quitan.
     state.state = isOn;
+    final others = ref.read(_planProvider) ?? const [];
     await globalPrefs.setBool(_onKey, isOn);
-    if (!isOn) await device.replaceAll(const []);
+    if (!isOn) await device.replaceAll(others);
   }
 
   @override
@@ -322,9 +331,10 @@ class ChoreReminderSwitch extends ConsumerWidget {
     final state = ref.read(choreReminderProvider.notifier);
     if (!isOn) {
       state.state = null;
+      // No se quitan todos, porque uno de pagos puede estar por mostrarse.
+      final others = ref.read(_planProvider) ?? const [];
       await globalPrefs.remove(_choresKey);
-      // Los de pagos vuelven a programarse enseguida.
-      return device.replaceAll(const []);
+      return device.replaceAll(others);
     }
     if (!await _isAllowed(context, device)) return;
     state.state = _firstTime;

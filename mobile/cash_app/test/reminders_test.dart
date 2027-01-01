@@ -94,6 +94,19 @@ void main() {
     expect(chores([ChildProfile(id: 'e', name: 'Emma', requests: [ChoreRequest('r', 'Leer', 10, now)])]).first.$2, 'Por aprobar: 1');
   });
 
+  test('the chores follow the day of the household, and the hour is the one of the phone', () {
+    // Saturday at 00:30 on the phone, still Friday at home.
+    final night = DateTime(2026, 2, 21, 0, 30);
+    final plan = choreReminders([
+      ChildProfile(
+          id: 'e',
+          name: 'Emma',
+          limits: UseLimits(utcOffsetMinutes: night.timeZoneOffset.inMinutes - 180),
+          chores: const [Chore('1', 'Deberes', 10, ChoreRepeat.daily, days: 31)]),
+    ], night, 60);
+    expect(plan.take(2).map((r) => r.at), [DateTime(2026, 2, 21, 1), DateTime(2026, 2, 24, 1)]);
+  });
+
   test('a reminder of chores never replaces one of a payment or one at another time', () {
     const emma = [ChildProfile(id: 'e', name: 'Emma', chores: [Chore('1', 'Leer', 10, ChoreRepeat.daily)])];
     final ids = [
@@ -158,8 +171,10 @@ void main() {
     expect(device.calls.last.first.at, DateTime(2026, 2, 21, 16));
 
     expect(await after(find.byType(Switch).last), containsAll(['Tareas de hoy', 'Hoy vence un pago']));
+    device.calls.clear();
     expect(await after(find.byType(Switch).first), isNot(contains('Tareas de hoy')));
-    expect(device.calls.last, isNotEmpty);
+    // The phone may not have shown one of the payments yet, so they are never removed.
+    expect(device.calls.every((c) => c.any((r) => r.body == 'Luz')), isTrue);
     expect(globalPrefs.containsKey('cash_chore_reminder_v1'), isFalse);
     await tester.pumpWidget(const SizedBox());
     container.dispose();
