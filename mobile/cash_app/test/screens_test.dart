@@ -12,6 +12,7 @@ import 'package:cash_app/sri_expenses.dart';
 import 'package:cash_app/storage.dart';
 import 'package:cash_app/theme.dart';
 import 'package:cash_app/updates.dart';
+import 'package:cash_app/upkeep.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -79,6 +80,15 @@ void main() {
     await CashStorageEngine.saveBills(_email, [
       RecurringBillModel(id: 'b', title: 'Seguro', category: category, amount: 90, dueDay: 5, everyMonths: 12, dueMonth: 6),
       RecurringBillModel(id: 's', title: 'Sueldo', category: 'Sueldo', amount: 50, dueDay: 28, isIncome: true),
+    ]);
+    await LocalUpkeep(_email).save([
+      for (final (title, kind, due, done) in [
+        ('Biblioteca de la escuela', UpkeepKind.maintenance, DateTime(2020, 5, 30), DateTime(2019, 11, 30)),
+        ('Ordenar el cuarto', UpkeepKind.expiry, DateTime.now(), null),
+        ('Poner la mesa y lavar los platos después de cenar', UpkeepKind.expiry, DateTime(2060, 12, 30), null),
+        ('Pasear al perro', UpkeepKind.maintenance, null, DateTime(2020, 5, 30)),
+      ])
+        UpkeepItem(title, title, kind, dueDate: due, everyMonths: 24, noticeDays: 30, note: 'Demo', lastDoneOn: done),
     ]);
     await screens.show(const CompleteHomeShell(), container: container);
 
@@ -175,6 +185,34 @@ void main() {
     if (await screens.press(find.byType(ListView).last, find.text('Sofía'))) await screens.checkForm();
     await tester.pageBack();
     await tester.pumpAndSettle();
+    screens.place = 'Maintenance and expiry dates';
+    await screens.press(find.byType(ListView).first, find.text(shown('Mantenimiento y vencimientos')));
+    final upkeep = find.byType(ListView).last;
+    for (final form in ['Agregar', 'Ya se hizo', 'Renovar']) {
+      screens.place = 'Maintenance and expiry dates, "$form"';
+      if (form == 'Agregar') {
+        await tester.tap(find.text(tr('Agregar')));
+        await tester.pumpAndSettle();
+        // Sent empty, it says what is missing.
+        await tester.ensureVisible(find.text(tr('Guardar')));
+        await tester.tap(find.text(tr('Guardar')));
+        await tester.pumpAndSettle();
+      } else {
+        await screens.press(upkeep, find.text(tr(form)));
+        await tester.ensureVisible(find.byType(TextField));
+        await tester.enterText(find.byType(TextField), '1234.56');
+        await tester.pumpAndSettle();
+      }
+      await screens.checkForm();
+    }
+    screens.place = 'Ideas of maintenance and expiry dates';
+    for (final ideas in ['Ideas de mantenimiento', 'Ideas de vencimientos']) {
+      await screens.press(upkeep, find.text(shown(ideas)));
+    }
+    await screens.goDown(upkeep);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
     screens.place = 'Movements';
     await screens.press(find.byType(ListView).first, find.text(shown('Buscar y ver todos')));
     await screens.goDown(find.byType(ListView).last);

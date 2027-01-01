@@ -228,6 +228,15 @@ DateTime? _date(List<_Row> rows, DateTime today) {
 final _isNotAName = RegExp(
     r'factura|nota de venta|ticket|recibo|comprobante|r\s?\.?\s?u\s?\.?\s?c\b|matriz|sucursal|direcc|\bdir\b|telf|\btel|fecha|\bhora\b|cliente|consumidor|contribuyente|obligado|contabilidad|autoriz|ambiente|emision|clave|regimen|rimpe|agente|retencion|resolucion|www|https?|@|bienvenid|gracias|original|\bcopia|\bcaja|cajer|\bav\b|avenida|\bcalle|razon social|documento');
 
+/// El teléfono a veces lee un cero donde hay una O. En una palabra de varias letras y sin otras cifras, es una letra.
+String _withLetters(String name) =>
+    name.replaceAllMapped(RegExp(r'[a-zA-ZÀ-ÿ0]+(?![1-9])\b'), (m) {
+      final word = m[0]!;
+      final letters = word.replaceAll('0', '');
+      if (letters.length < 4 || (m.start > 0 && RegExp('[1-9]').hasMatch(name[m.start - 1]))) return word;
+      return word.replaceAll('0', letters == letters.toUpperCase() ? 'O' : 'o');
+    });
+
 /// El nombre va arriba, antes de la dirección y del RUC.
 String? _merchant(List<_Row> rows) {
   for (final piece in rows.take(10).expand((r) => r.pieces)) {
@@ -235,7 +244,7 @@ String? _merchant(List<_Row> rows) {
     if (letters >= 4 &&
         letters > piece.text.replaceAll(' ', '').length * 0.6 &&
         !_isNotAName.hasMatch(normalizeText(piece.text))) {
-      return piece.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      return _withLetters(piece.text.replaceAll(RegExp(r'\s+'), ' ').trim());
     }
   }
   return null;

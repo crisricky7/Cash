@@ -20,6 +20,7 @@ import 'pantry.dart';
 import 'providers.dart';
 import 'shopping.dart';
 import 'storage.dart';
+import 'upkeep.dart';
 
 // ============================================================================
 // COPIA DE SEGURIDAD
@@ -33,7 +34,8 @@ class Backup {
   static const _ofDevice = 1, _ofHousehold = 2;
   static const _parts = [
     'accounts', 'categories', 'tx', 'installments', 'goals', 'bills', //
-    'members', 'children', 'shopping', 'sri', 'pantry'
+    'members', 'children', 'shopping', 'sri', 'pantry',
+    'upkeep'
   ];
 
   final DateTime savedAt;
@@ -191,6 +193,7 @@ class Backup {
     LocalChores(email).profiles();
     LocalShopping(email).list();
     LocalPantry(email).list();
+    LocalUpkeep(email).list();
   }
 }
 

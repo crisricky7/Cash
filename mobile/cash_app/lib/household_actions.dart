@@ -18,6 +18,7 @@ import 'pantry.dart';
 import 'shopping.dart';
 import 'sri_expenses.dart';
 import 'storage.dart';
+import 'upkeep.dart';
 
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient(
     baseUrl: AppConfig.apiUrl,
@@ -620,6 +621,7 @@ class LocalHouseholdActions implements HouseholdActions {
       childrenProvider,
       shoppingProvider,
       pantryProvider,
+      upkeepProvider,
       sriSettingsProvider,
     ]) {
       _ref.invalidate(provider);
@@ -734,6 +736,7 @@ class SharedHouseholdActions implements HouseholdActions {
         'children',
         'shopping',
         'pantry',
+        'upkeep',
         'reports/months'
       ];
       final answers =
@@ -1028,6 +1031,7 @@ class SharedHouseholdActions implements HouseholdActions {
       // Lo guardado por una versión anterior no la tiene.
       for (final i in data['pantry'] ?? []) PantryItem.fromJson(i)
     ];
+    _ref.read(upkeepProvider.notifier).state = upkeepFromServer(data['upkeep']);
   }
 
   static EmailInvitation _invitation(dynamic i) => EmailInvitation(
@@ -1528,6 +1532,7 @@ final isHouseholdEmptyProvider = Provider<bool>((ref) {
       shopping.items.isEmpty &&
       shopping.frequent.isEmpty &&
       ref.watch(pantryProvider).isEmpty &&
+      ref.watch(upkeepProvider).isEmpty &&
       ref.watch(accountsProvider).every((a) => a.balance == 0);
 });
 
@@ -1613,5 +1618,6 @@ Map<String, dynamic> deviceData(String email) {
     'children': LocalChores(email).forServer(),
     'shopping': LocalShopping(email).forServer(),
     'pantry': LocalPantry.forServer(LocalPantry(email).list()),
+    'upkeep': LocalUpkeep(email).forServer(),
   };
 }

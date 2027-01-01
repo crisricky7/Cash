@@ -22,6 +22,7 @@ import 'providers.dart';
 import 'shopping_view.dart';
 import 'theme.dart';
 import 'updates.dart';
+import 'upkeep_view.dart';
 
 // ============================================================================
 // PESTAÑA 1: "HOY" (RESUMEN Y MOVIMIENTOS)
@@ -351,6 +352,7 @@ class _TodayDashboardViewState extends ConsumerState<TodayDashboardView> {
         ),
         const BackupReminder(),
         const ShoppingCard(),
+        const UpkeepCard(),
         const SizedBox(height: 18),
 
         // 3. ÚLTIMOS MOVIMIENTOS

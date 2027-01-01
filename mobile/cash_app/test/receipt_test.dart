@@ -51,6 +51,15 @@ CAMBIO | 5.62
 ''';
 
 void main() {
+  test('a zero inside a word of the name is a letter', () {
+    String? shop(String name) => _read('$name\nTOTAL | 5.00').$1;
+    expect(shop('SUPERMERCAD0 EJEMPLO S.A.'), 'SUPERMERCADO EJEMPLO S.A.');
+    expect(shop('P0ll0s Ejempl0'), 'Pollos Ejemplo');
+    for (final name in ['Tienda 100', 'Mercado 20', 'Farmacia10', 'Estudio A0']) {
+      expect(shop(name), name);
+    }
+  });
+
   test('the total, the tax, the shop and the day of a supermarket receipt', () {
     final expected = ('SUPERMERCADO EJEMPLO S.A.', 14.38, 1.18, DateTime(2026, 12, 28));
     expect(_read(_supermarket), expected);

@@ -14,6 +14,7 @@ import 'package:cash_app/planning.dart';
 import 'package:cash_app/providers.dart';
 import 'package:cash_app/pantry.dart';
 import 'package:cash_app/shopping.dart';
+import 'package:cash_app/upkeep.dart';
 import 'package:cash_app/sri_expenses.dart';
 import 'package:cash_app/storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -429,6 +430,30 @@ void main() {
     expect(pantryOf(member).map((i) => i.$2).toSet(), {PantryLevel.enough});
     await pantry(member).delete(member.read(pantryProvider).last);
     expect(pantryOf(member), hasLength(1));
+
+    // A maintenance that one person adds is done by the other one, and its cost counts once.
+    SharedUpkeepActions upkeep(_Person p) => SharedUpkeepActions(
+        p.container.read(_refProvider), p.api, refresh: p.actions.refresh);
+    await upkeep(owner).add(UpkeepItem(newMovementId(), 'Cisterna', UpkeepKind.maintenance,
+        dueDate: DateTime(2026, 1, 15), everyMonths: 6, noticeDays: 7, note: 'Techo'));
+    await member.refresh();
+    final tank = member.read(upkeepProvider).single;
+    expect((tank.title, tank.dueDate, tank.everyMonths, tank.noticeDays, tank.note), ('Cisterna', DateTime(2026, 1, 15), 6, 7, 'Techo'));
+    final beforeUpkeep = member.balance('Bolsillo');
+    final (cleaning, day) = (newMovementId(), DateTime(2026, 1, 20));
+    const cost = (amount: 12.5, account: 'Bolsillo', category: 'Mercado');
+    member.api.network = _Network.losesAnswers;
+    await expectLater(upkeep(member).complete(cleaning, tank, day, tank.nextAfter(day), cost: cost),
+        throwsA(isA<CashActionException>()));
+    member.api.network = _Network.on;
+    await upkeep(member).complete(cleaning, tank, day, tank.nextAfter(day), cost: cost);
+    expect(member.balance('Bolsillo'), closeTo(beforeUpkeep - 12.5, 0.001));
+    // The owner still sees the old date, so theirs is not recorded.
+    await expectLater(upkeep(owner).complete(newMovementId(), tank, day, tank.nextAfter(day), cost: cost),
+        throwsA(isA<CashActionException>().having((e) => e.message, 'message', contains('Otra persona'))));
+    expect(owner.read(upkeepProvider).map((i) => (i.dueDate, i.lastDoneOn)), [(DateTime(2026, 7, 20), day)]);
+    await upkeep(owner).delete(owner.read(upkeepProvider).single);
+    expect(owner.read(upkeepProvider), isEmpty);
 
     // Errors arrive as text for the person.
     final used = owner.read(accountsProvider).firstWhere((a) => a.name == 'Banco Familiar');

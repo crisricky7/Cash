@@ -158,6 +158,12 @@ public class PantryRepository(CashDbContext context) : Repository<PantryItem>(co
     }
 }
 
+public class UpkeepRepository(CashDbContext context) : Repository<UpkeepItem>(context), IUpkeepRepository
+{
+    public Task<UpkeepItem?> LockAsync(Guid id, CancellationToken ct = default) =>
+        _context.UpkeepItems.FromSql($"SELECT * FROM \"UpkeepItems\" WHERE \"Id\" = {id} FOR UPDATE").FirstOrDefaultAsync(ct);
+}
+
 public class InvitationRepository(CashDbContext context) : Repository<HouseholdInvitation>(context), IInvitationRepository
 {
     public Task<HouseholdInvitation?> GetByTokenAsync(string token, CancellationToken ct = default) =>
@@ -185,6 +191,7 @@ public class UnitOfWork(CashDbContext context) : IUnitOfWork
     public IRepository<ScreenTimeEntry> ScreenTime { get; } = new Repository<ScreenTimeEntry>(context);
     public IShoppingRepository Shopping { get; } = new ShoppingRepository(context);
     public IPantryRepository Pantry { get; } = new PantryRepository(context);
+    public IUpkeepRepository Upkeep { get; } = new UpkeepRepository(context);
 
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
