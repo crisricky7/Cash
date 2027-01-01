@@ -6,6 +6,8 @@ Notable changes to this project, built from the git history. Each release of the
 
 ### Added
 
+- The personal expenses of a year for the SRI, in Copiloto: how much was spent in each of the six types that lower the income tax, the limit for the person's dependants, the estimated reduction and what is missing. `lib/sri_expenses.dart` gives each expense its type and remembers the corrections on the device and in its backup. The Excel file has a sheet with the totals and another one with every expense, so `writeSpreadsheet` takes several sheets.
+- "Gas" goes to the category of utilities.
 - "Ideas de tareas" adds several chores at a time from a list, with minutes and days already filled in. It only offers a child the ones they do not have.
 - A daily phone notification with each child's chores that are left and how many wait for approval, from the hour the person chooses. It is planned for the next 14 days, so it stops two weeks after the app was last opened.
 - A bank statement can be an Excel file, `.xlsx` or `.xls`, or a web page with that name. `lib/spreadsheet.dart` reads them. The manuals of Banco Pichincha, Banco del Pacífico and Produbanco offer Excel, and none of them CSV.

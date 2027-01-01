@@ -60,10 +60,11 @@ String shown(String spanish) {
   return key == null ? spanish : tr(key).split('{').first;
 }
 
-/// What the person or their bank wrote stays as it is.
+/// What the person or their bank wrote stays as it is, and so do the names on the website of the SRI.
 final _ownWords = RegExp(
     'Idioma / Language|Español|Compra de la semana en el supermercado|Ordenar el cuarto|Sofía|Biblioteca de la escuela|'
-    'Poner la mesa y lavar los platos después de cenar|Pasear al perro');
+    'Poner la mesa y lavar los platos después de cenar|Pasear al perro|'
+    'SRI en Línea|Anexos, Anexo de Gastos Personales en línea');
 final _spanish = RegExp(
     r'[áéíóúñ¿¡]|\b(de|del|el|la|los|las|que|para|con|por|un|una|tu|tus|su|sus|se|es|y|al|hoy|mes|pago|cuenta)\b',
     caseSensitive: false);

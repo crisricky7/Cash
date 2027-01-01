@@ -136,8 +136,11 @@ void main() {
   });
 
   test('a backup of a shared household needs a server', () async {
-    final copy = Backup.parse(Backup.shared({'accounts': [], 'movements': [{}, {}], 'other': 1}, DateTime(2026, 12, 31)).text);
+    final household = {'accounts': [], 'movements': [{}, {}], 'other': 1, 'sri': [{'text': 'farmacia', 'type': 'health'}]};
+    final copy = Backup.parse(Backup.shared(household, DateTime(2026, 12, 31)).text);
     expect((copy.isShared, copy.movements, copy.savedAt), (true, 2, DateTime(2026, 12, 31)));
+    // What a person chose for the SRI is only for their own device.
+    expect(copy.sri, household['sri']);
     expect(await copy.forServer(ana), {'accounts': [], 'movements': [{}, {}]});
 
     final container = await device(ana);

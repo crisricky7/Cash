@@ -729,6 +729,87 @@ const english = <String, String>{
   '{} en {}, {} en total. A ese ritmo serían {} al año.':
       '{} in {}, {} in total. At that pace it would be {} a year.',
   'Guardar {} en Excel': 'Save {} in Excel',
+  'Gastos personales para el SRI': 'Personal expenses for the SRI',
+  'Cuánto gastaste en lo que rebaja tu impuesto a la renta, y cuál es el tope.':
+      'How much you spent on what lowers your income tax, and what the limit is.',
+  'Gastos para el SRI': 'Expenses for the SRI',
+  'Año anterior': 'Previous year',
+  'Año siguiente': 'Next year',
+  'Cada persona presenta su propio anexo, con sus facturas.':
+      'Each person files their own annex, with their own invoices.',
+  'Todo el hogar': 'The whole household',
+  'Llevas {} de un tope de {}': 'You have {} of a limit of {}',
+  'entre {} y {}': 'between {} and {}',
+  'Sin el IVA, que no cuenta, son {}.':
+      'Without VAT, which does not count, that is {}.',
+  'Ya llegaste al tope: más gastos no suben la rebaja.':
+      'You have reached the limit: more expenses do not raise the reduction.',
+  'Puede que ya llegues al tope.': 'You may have reached the limit.',
+  'Te faltan al menos {} para llegar al tope.':
+      'You are at least {} short of the limit.',
+  'Rebaja estimada: {}': 'Estimated reduction: {}',
+  'Es lo que baja tu impuesto a la renta. Con ingresos gravados de hasta {} en {} no se paga ese impuesto, así que no hay nada que rebajar.':
+      'It is how much your income tax goes down. With a taxable income of up to {} in {} there is no tax to pay, so there is nothing to reduce.',
+  'Cargas familiares': 'Dependants',
+  'Tu pareja, tus padres y tus hijos de hasta 21 años o con discapacidad, si dependen de ti y no tienen ingresos gravados.':
+      'Your partner, your parents, and your children up to 21 or with a disability, if they depend on you and have no taxable income.',
+  'Ninguna': 'None',
+  '5 o más': '5 or more',
+  'Tú o una carga tiene una discapacidad o una enfermedad catastrófica, rara o huérfana':
+      'You or a dependant has a disability, or a catastrophic, rare or orphan disease',
+  'Es el tope de {}. El de {} depende de la canasta básica de enero, que se publica en febrero.':
+      'This is the limit for {}. The one for {} depends on the basic basket of January, which is published in February.',
+  'Hay un mes de {} sin gastos anotados. Puedes traerlos de tu banco.':
+      'There is a month of {} with no expenses. You can bring them in from your bank.',
+  'Hay {} meses de {} sin gastos anotados. Puedes traerlos de tu banco.':
+      'There are {} months of {} with no expenses. You can bring them in from your bank.',
+  'Vivienda': 'Housing',
+  'Educación, arte y cultura': 'Education, art and culture',
+  'Salud': 'Health',
+  'Vestimenta': 'Clothing',
+  'Alimentación': 'Food',
+  'Turismo': 'Tourism',
+  'No cuenta': 'Does not count',
+  'Falta elegir el tipo': 'Type still to choose',
+  'De la casa donde vives: arriendo, luz, agua, gas, teléfono fijo, condominio, predial, arreglos e intereses de la hipoteca.':
+      'Of the home where you live: rent, power, water, gas, landline, building fees, property tax, repairs and mortgage interest.',
+  'Pensión y matrícula, útiles, uniformes, transporte escolar, cursos, libros, cine, e internet si es para estudiar.':
+      'School fees, supplies, uniforms, school transport, courses, books, cinema, and internet if it is for studying.',
+  'Médicos, medicinas, exámenes, lentes, seguro médico y veterinario.':
+      'Doctors, medicines, tests, glasses, health insurance and vets.',
+  'Ropa y zapatos.': 'Clothes and shoes.',
+  'Comida, restaurantes, comida de mascotas y pensiones alimenticias.':
+      'Food, restaurants, pet food and child support.',
+  'Hoteles, pasajes y paseos dentro del Ecuador.':
+      'Hotels, tickets and outings within Ecuador.',
+  'Gasolina, taxis, celular y lo que no entra en los demás tipos.':
+      'Petrol, taxis, mobile phone and whatever does not fit in the other types.',
+  'Toca cada gasto y elige en qué tipo va. {} lo recuerda para los que se llaman igual.':
+      'Tap each expense and choose its type. {} remembers it for the ones with the same name.',
+  '{} gastos, el último el {}': '{} expenses, the last one on {}',
+  '¿En qué tipo va "{}"?': 'Which type is "{}"?',
+  'También los demás de "{}"': 'The others in "{}" too',
+  'Antes de presentarlo': 'Before you file it',
+  'Solo sirven las facturas a tu nombre, o al de tu pareja, tus padres o tus hijos que dependen de ti. Las de "Consumidor final" no cuentan.':
+      'Only invoices in your name, or in the name of your partner, parents or children who depend on you, are valid. The ones for "Consumidor final" do not count.',
+  'El anexo de {} se presenta en febrero de {} en SRI en Línea: Anexos, Anexo de Gastos Personales en línea. El día depende del noveno dígito de tu cédula.':
+      'The annex for {} is filed in February {} in SRI en Línea: Anexos, Anexo de Gastos Personales en línea. The day depends on the ninth digit of your ID number.',
+  'Ahí ya aparecen muchas de tus facturas electrónicas. Compáralas con esta lista: {} no envía nada al SRI.':
+      'Many of your electronic invoices are already there. Compare them with this list: {} sends nothing to the SRI.',
+  'Si tienes un empleador, estos totales te sirven también para la proyección de gastos que le entregas.':
+      'If you have an employer, these totals also help with the forecast of expenses that you give them.',
+  'Guardar en Excel': 'Save in Excel',
+  'Abrir SRI en Línea': 'Open SRI en Línea',
+  'Resumen': 'Summary',
+  'Detalle': 'Details',
+  'Tipo de gasto': 'Type of expense',
+  'Pagado (USD)': 'Paid (USD)',
+  'Sin IVA, al menos (USD)': 'Without VAT, at least (USD)',
+  'Sin IVA, hasta (USD)': 'Without VAT, up to (USD)',
+  'Total': 'Total',
+  'Tope de {}': 'Limit for {}',
+  'Rebaja estimada': 'Estimated reduction',
+  'IVA (USD)': 'VAT (USD)',
   ' • En {}: {}': ' • In {}: {}',
   '{}% de los gastos{}': '{}% of the expenses{}',
   'Máximo {}': 'Highest {}',

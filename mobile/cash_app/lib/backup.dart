@@ -32,7 +32,7 @@ class Backup {
   static const _ofDevice = 1, _ofHousehold = 2;
   static const _parts = [
     'accounts', 'categories', 'tx', 'installments', 'goals', 'bills', //
-    'members', 'children', 'shopping'
+    'members', 'children', 'shopping', 'sri'
   ];
 
   final DateTime savedAt;
@@ -100,9 +100,12 @@ class Backup {
 
   int get movements => _data[isShared ? 'movements' : 'tx']?.length ?? 0;
 
+  /// Lo que la persona eligió para el SRI. El servidor no lo guarda.
+  List<dynamic> get sri => _data['sri'] ?? const [];
+
   /// Como la recibe el servidor. Quien era titular en un dispositivo pasa a ser [user].
   Future<Map<String, dynamic>> forServer(RegisteredUser user) async {
-    if (isShared) return _data;
+    if (isShared) return {..._data}..remove('sri');
     // Pasa un momento por este dispositivo, para leerla igual que lo guardado en él por cualquier versión.
     const nobody = 'copia';
     await restore(RegisteredUser(

@@ -401,15 +401,16 @@ Set<int> alreadyRecorded(
   return found;
 }
 
-/// Si dos movimientos se llaman igual. Los números cambian en cada compra: "POS 0012 MI COMISARIATO". El IVA lo
-/// añade una factura.
-bool isSameText(String a, String b) {
-  String key(String text) => normalizeText(text)
-      .replaceAll(RegExp(r'\(iva:[^)]*\)'), '')
-      .replaceAll(RegExp(r'[^a-zñ]+'), ' ')
-      .trim();
-  return key(a).isNotEmpty && key(a) == key(b);
-}
+/// Lo que no cambia en el texto de un gasto que se repite. Los números sí: "POS 0012 MI COMISARIATO". El IVA lo añade
+/// una factura.
+String textKey(String text) => normalizeText(text)
+    .replaceAll(RegExp(r'\(iva:[^)]*\)'), '')
+    .replaceAll(RegExp(r'[^a-zñ]+'), ' ')
+    .trim();
+
+/// Si dos movimientos se llaman igual.
+bool isSameText(String a, String b) =>
+    textKey(a).isNotEmpty && textKey(a) == textKey(b);
 
 /// Los movimientos de [existing] que se llaman como [row], primero los más recientes.
 List<TxItem> _sameText(StatementRow row, List<TxItem> existing) => [

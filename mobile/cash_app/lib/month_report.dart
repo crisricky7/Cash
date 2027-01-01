@@ -9,8 +9,8 @@ import 'movements.dart';
 import 'movements_view.dart';
 import 'planning.dart';
 import 'providers.dart';
+import 'sri_expenses_view.dart';
 import 'theme.dart';
-
 
 const monthNames = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', //
@@ -196,6 +196,8 @@ class _MonthReportViewState extends ConsumerState<MonthReportView> {
             label: Text(tr('Guardar {} en Excel', [monthName(month.month)])),
           ),
         ),
+        const SizedBox(height: 14),
+        const SriExpensesCard(),
       ],
     );
   }

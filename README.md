@@ -57,6 +57,7 @@ These features work in both modes:
 - A child's screen with only their chores and minutes. In a shared household it opens on the child's own device, linked with a code; in local mode an adult hands over the device and needs the password to come back.
 - A lock that keeps other apps closed while no minutes are being used, on Android and, still untested on real devices, on iPhone and iPad
 - An Excel file (`.xlsx`) of the transactions of a month. Its dates and amounts work in any language of Excel.
+- The expenses of a year in the six types that lower the income tax in Ecuador, for the SRI's annex of personal expenses, compared with the limit for the person's dependants. The words and the category of each expense give its type, and a correction is remembered for the ones with the same name. An Excel file has the totals and every expense.
 - Dark mode and a responsive layout for mobile and web
 - Spanish and English. The app starts in the language of the device, and it can be changed in Familia or before signing in.
 
@@ -98,6 +99,7 @@ In a shared household:
 | Connection | Only income, expenses and transfers can be recorded without a connection. Other changes need it. |
 | Invoice reading | The web app does not read photos. The reader is tested with a drawn receipt on an emulator and a simulator, not with receipts from real shops, so it can miss a value or misread it. On Android it is [ML Kit](https://developers.google.com/ml-kit/terms), which sends Google metrics about its use, but never the photo or its text. |
 | Bank statements | Tested with files that six programs write, not with one from a real bank. A PDF is not read, and an Excel file with a password has to be opened and copied. |
+| Expenses for the SRI | An estimate. The VAT, which does not count, is only known for the invoices that say it, so the totals without it are a range. The app does not know which expenses have a valid invoice, and sends nothing to the SRI. `sri_expenses.dart` needs the values of each new year: the basic basket of January and the income that pays no tax. The limit of 2027 still uses the basket of 2026, and the higher one of Galápagos is missing. |
 | Invitations | The owner sends the link themselves. Casmy sends no emails. Invitations expire after 7 days and only work for the invited email. |
 | Members | Up to 7 people per household. A person with data in their own household cannot join another one. |
 | Backup | The app reminds, but someone has to save the file. In a shared household only the owner can restore one, while the household is empty, and the other people and the children's devices join again. A copy with more than 50,000 movements cannot be restored in one. |
@@ -335,6 +337,7 @@ Cash/
 │   │   ├── receipt.dart       # What a photo of an invoice says
 │   │   ├── planning.dart      # Months, due payments, budgets and who owes whom
 │   │   ├── month_report.dart, household_cards.dart  # Months, reminders and split
+│   │   ├── sri_expenses.dart, sri_expenses_view.dart  # Personal expenses for the SRI
 │   │   ├── shopping.dart, shopping_view.dart  # Shopping list
 │   │   ├── models.dart, providers.dart, storage.dart
 │   ├── test/                  # Flutter tests

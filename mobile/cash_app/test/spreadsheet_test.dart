@@ -14,16 +14,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('what is written can be read, whatever the text has', () {
-    final (sheets, :from1904) = readSpreadsheet(writeSpreadsheet('Hoja & más', [
-      ['Fecha', 'Texto', 'Monto'],
-      [DateTime(2026, 12, 24, 23, 59), 'Ñandú "A&B" <1>, 😀\n=1+1', 1234.5],
-      [DateTime(2024, 2, 29), 'Sin el signo\u0001', 0.1 + 0.2],
-    ]))!;
-    expect((sheets.length, from1904), (1, false));
-    expect(sheets.single, [
-      ['Fecha', 'Texto', 'Monto'],
-      ['46380', 'Ñandú "A&B" <1>, 😀\n=1+1', '1234.500000'],
-      ['45351', 'Sin el signo', '0.300000'],
+    final (sheets, :from1904) = readSpreadsheet(writeSpreadsheet({
+      'Hoja & más': [
+        ['Fecha', 'Texto', 'Monto'],
+        [DateTime(2026, 12, 24, 23, 59), 'Ñandú "A&B" <1>, 😀\n=1+1', 1234.5],
+        [DateTime(2024, 2, 29), 'Sin el signo\u0001', 0.1 + 0.2],
+      ],
+      'Otra': [['Una sola celda']],
+    }))!;
+    expect(from1904, isFalse);
+    expect(sheets, [
+      [
+        ['Fecha', 'Texto', 'Monto'],
+        ['46380', 'Ñandú "A&B" <1>, 😀\n=1+1', '1234.500000'],
+        ['45351', 'Sin el signo', '0.300000'],
+      ],
+      [['Una sola celda']],
     ]);
   });
 
