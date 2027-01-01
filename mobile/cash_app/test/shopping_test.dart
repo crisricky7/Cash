@@ -41,6 +41,15 @@ void main() {
         ]);
   });
 
+  test('the last purchase counts, with or without accents', () async {
+    await LocalShopping(user.email).save([
+      for (final (i, name, price) in [(1, 'Azucar', 1.0), (2, 'Azucar', 1.1), (3, 'Azúcar', 1.5)])
+        {'id': '$i', 'name': name, 'price': price, 'boughtAt': '2026-0$i-01T00:00:00Z'}
+    ]);
+    final list = LocalShopping(user.email).list();
+    expect((list.frequent.single.name, list.again('azucar').price), ('Azúcar', 1.5));
+  });
+
   testWidgets('a list is bought and suggested again', (tester) async {
     tester.view.physicalSize = const Size(900, 1800);
     tester.view.devicePixelRatio = 1;

@@ -11,6 +11,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Someone else put the product on the list, and this device only finds out now.
+class _SomeoneElse implements PantryActions {
+  final Ref _ref;
+  _SomeoneElse(this._ref);
+  @override
+  Future<void> setLevel(PantryItem item, PantryLevel level) async =>
+      _ref.read(shoppingProvider.notifier).state = ShoppingList([ShoppingItem('theirs', item.name)]);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   final user = RegisteredUser(id: '1', fullName: 'Ana Demo', email: 'ana@example.com', passwordHash: '', role: 'Usuario');
   final today = DateTime(2026, 3, 10);
@@ -50,6 +61,23 @@ void main() {
     await actions.update(PantryItem(rice.id, 'arroz', expiresOn: DateTime(2026, 5, 2)));
     expect(pantry().last, ('arroz', PantryLevel.low, DateTime(2026, 5, 2)));
     expect(deviceData(user.email)['pantry'].last, {'id': rice.id, 'name': 'arroz', 'level': 1, 'expiresOn': '2026-05-02'});
+  });
+
+  testWidgets('what someone else put on the list is not repeated', (tester) async {
+    await LocalPantry(user.email).save(const [PantryItem('1', 'Leche')]);
+    final device = ProviderContainer(overrides: [
+      todayProvider.overrideWithValue(today),
+      pantryActionsProvider.overrideWith(_SomeoneElse.new),
+    ]);
+    addTearDown(device.dispose);
+    device.read(authSessionProvider.notifier).state = user;
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: device, child: const MaterialApp(home: PantryPage())));
+    await tester.tap(find.byTooltip('Cuánto queda de Leche'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Se acabó').last);
+    await tester.pumpAndSettle();
+    expect(device.read(shoppingProvider).items.map((i) => i.id), ['theirs']);
   });
 
   testWidgets('what runs out goes to the shopping list, and comes back when it is bought', (tester) async {
